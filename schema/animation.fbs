@@ -1,0 +1,346 @@
+namespace YggAnimation;
+
+// ─── Enums ──────────────────────────────────────────────────────────
+
+enum LayerType : byte {
+  Precomp = 0,
+  Solid = 1,
+  Null = 3,
+  Shape = 4
+}
+
+enum ShapeType : byte {
+  Group = 0,
+  Rect = 1,
+  Ellipse = 2,
+  Path = 3,
+  Fill = 4,
+  Stroke = 5,
+  GradientFill = 6,
+  GradientStroke = 7,
+  Trim = 8,
+  Transform = 9
+}
+
+enum GradientType : byte {
+  Linear = 0,
+  Radial = 1
+}
+
+enum LineCap : byte {
+  Butt = 0,
+  Round = 1,
+  Square = 2
+}
+
+enum LineJoin : byte {
+  Miter = 0,
+  Round = 1,
+  Bevel = 2
+}
+
+enum TrimMode : byte {
+  Simultaneously = 1,
+  Individually = 2
+}
+
+enum BlendMode : byte {
+  Normal = 0,
+  Multiply = 1,
+  Screen = 2,
+  Overlay = 3,
+  Darken = 4,
+  Lighten = 5,
+  ColorDodge = 6,
+  ColorBurn = 7,
+  HardLight = 8,
+  SoftLight = 9,
+  Difference = 10,
+  Exclusion = 11,
+  Hue = 12,
+  Saturation = 13,
+  Color = 14,
+  Luminosity = 15
+}
+
+enum MatteType : byte {
+  None = 0,
+  Alpha = 1,
+  InvertedAlpha = 2,
+  Luma = 3,
+  InvertedLuma = 4
+}
+
+enum MaskMode : byte {
+  Add = 0,
+  Subtract = 1,
+  Intersect = 2,
+  Difference = 3
+}
+
+enum FillRule : byte {
+  NonZero = 0,
+  EvenOdd = 1
+}
+
+// ─── Keyframe types ─────────────────────────────────────────────────
+
+/// Cubic bezier easing handle: 4 floats (outX, outY, inX, inY)
+struct BezierHandle {
+  out_x: float;
+  out_y: float;
+  in_x: float;
+  in_y: float;
+}
+
+table ScalarKeyframe {
+  time: float;
+  value: float;
+  easing: BezierHandle;
+}
+
+table VectorKeyframe {
+  time: float;
+  x: float;
+  y: float;
+  easing: BezierHandle;
+}
+
+table PathKeyframe {
+  time: float;
+  /// Interleaved: [x, y, inX, inY, outX, outY] per vertex, absolute coords
+  vertices: [float];
+  closed: bool;
+  easing: BezierHandle;
+}
+
+table ColorKeyframe {
+  time: float;
+  r: float;
+  g: float;
+  b: float;
+  a: float;
+  easing: BezierHandle;
+}
+
+// ─── Animated property unions ────────────────────────────────────────
+
+table StaticScalar {
+  value: float;
+}
+
+table AnimatedScalar {
+  keyframes: [ScalarKeyframe];
+}
+
+union ScalarValue {
+  StaticScalar,
+  AnimatedScalar
+}
+
+table StaticVector {
+  x: float;
+  y: float;
+}
+
+table AnimatedVector {
+  keyframes: [VectorKeyframe];
+}
+
+union VectorValue {
+  StaticVector,
+  AnimatedVector
+}
+
+table StaticPath {
+  /// Interleaved: [x, y, inX, inY, outX, outY] per vertex, absolute coords
+  vertices: [float];
+  closed: bool;
+}
+
+table AnimatedPath {
+  keyframes: [PathKeyframe];
+}
+
+union PathValue {
+  StaticPath,
+  AnimatedPath
+}
+
+table StaticColor {
+  r: float;
+  g: float;
+  b: float;
+  a: float;
+}
+
+table AnimatedColor {
+  keyframes: [ColorKeyframe];
+}
+
+union ColorValue {
+  StaticColor,
+  AnimatedColor
+}
+
+// ─── Transform ──────────────────────────────────────────────────────
+
+table Transform {
+  anchor: VectorValue;
+  position: VectorValue;
+  scale: VectorValue;
+  rotation: ScalarValue;
+  opacity: ScalarValue;
+}
+
+// ─── Shapes ─────────────────────────────────────────────────────────
+
+table RectShape {
+  position: VectorValue;
+  size: VectorValue;
+  roundness: ScalarValue;
+}
+
+table EllipseShape {
+  position: VectorValue;
+  size: VectorValue;
+}
+
+table PathShape {
+  path: PathValue;
+}
+
+table FillShape {
+  color: ColorValue;
+  opacity: ScalarValue;
+  rule: FillRule = NonZero;
+}
+
+table StrokeShape {
+  color: ColorValue;
+  opacity: ScalarValue;
+  width: ScalarValue;
+  line_cap: LineCap = Butt;
+  line_join: LineJoin = Miter;
+  miter_limit: float = 4.0;
+}
+
+table GradientFillShape {
+  gradient_type: GradientType;
+  start_point: VectorValue;
+  end_point: VectorValue;
+  /// Merged stops: [stop, r, g, b, a, ...] — 5 floats per stop
+  stops: [float];
+  opacity: ScalarValue;
+  rule: FillRule = NonZero;
+}
+
+table GradientStrokeShape {
+  gradient_type: GradientType;
+  start_point: VectorValue;
+  end_point: VectorValue;
+  /// Merged stops: [stop, r, g, b, a, ...] — 5 floats per stop
+  stops: [float];
+  opacity: ScalarValue;
+  width: ScalarValue;
+  line_cap: LineCap = Butt;
+  line_join: LineJoin = Miter;
+  miter_limit: float = 4.0;
+}
+
+table TrimShape {
+  start: ScalarValue;
+  end: ScalarValue;
+  offset: ScalarValue;
+  mode: TrimMode = Simultaneously;
+}
+
+table TransformShape {
+  transform: Transform;
+}
+
+table GroupShape {
+  shapes: [Shape];
+  transform: Transform;
+}
+
+union ShapeItem {
+  GroupShape,
+  RectShape,
+  EllipseShape,
+  PathShape,
+  FillShape,
+  StrokeShape,
+  GradientFillShape,
+  GradientStrokeShape,
+  TrimShape,
+  TransformShape
+}
+
+/// Wrapper to allow vectors of union types
+table Shape {
+  type: ShapeType;
+  item: ShapeItem;
+}
+
+// ─── Masks ──────────────────────────────────────────────────────────
+
+table Mask {
+  path: PathValue;
+  opacity: ScalarValue;
+  mode: MaskMode = Add;
+  inverted: bool = false;
+}
+
+// ─── Layers ─────────────────────────────────────────────────────────
+
+table Layer {
+  type: LayerType;
+  index: int;
+  name: string;
+  parent_index: int = -1;
+  in_point: float;
+  out_point: float;
+  start_time: float = 0.0;
+  transform: Transform;
+  blend_mode: BlendMode = Normal;
+  matte_type: MatteType = None;
+  masks: [Mask];
+
+  /// Shape layers only
+  shapes: [Shape];
+
+  /// Precomp layers only
+  ref_id: string;
+  time_remap: ScalarValue;
+
+  /// Solid layers only
+  solid_width: int;
+  solid_height: int;
+  solid_color: string;
+}
+
+// ─── Precomp assets ─────────────────────────────────────────────────
+
+table Precomp {
+  id: string;
+  layers: [Layer];
+}
+
+// ─── Root ───────────────────────────────────────────────────────────
+
+table Animation {
+  version: string;
+  name: string;
+  width: float;
+  height: float;
+  frame_rate: float;
+  in_point: float;
+  out_point: float;
+  layers: [Layer];
+  precomps: [Precomp];
+}
+
+root_type Animation;
+file_identifier "YGGA";
+file_extension "ygganim";
