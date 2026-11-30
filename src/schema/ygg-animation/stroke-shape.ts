@@ -7,6 +7,7 @@ import * as flatbuffers from 'flatbuffers';
 import { AnimatedColor, AnimatedColorT } from '../ygg-animation/animated-color.js';
 import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scalar.js';
 import { ColorValue, unionToColorValue, unionListToColorValue } from '../ygg-animation/color-value.js';
+import { Dash, DashT } from '../ygg-animation/dash.js';
 import { LineCap } from '../ygg-animation/line-cap.js';
 import { LineJoin } from '../ygg-animation/line-join.js';
 import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
@@ -77,8 +78,18 @@ miterLimit():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 4.0;
 }
 
+dashes(index: number, obj?:Dash):Dash|null {
+  const offset = this.bb!.__offset(this.bb_pos, 22);
+  return offset ? (obj || new Dash()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+dashesLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 22);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
 static startStrokeShape(builder:flatbuffers.Builder) {
-  builder.startObject(9);
+  builder.startObject(10);
 }
 
 static addColorType(builder:flatbuffers.Builder, colorType:ColorValue) {
@@ -117,12 +128,28 @@ static addMiterLimit(builder:flatbuffers.Builder, miterLimit:number) {
   builder.addFieldFloat32(8, miterLimit, 4.0);
 }
 
+static addDashes(builder:flatbuffers.Builder, dashesOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(9, dashesOffset, 0);
+}
+
+static createDashesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startDashesVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
 static endStrokeShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createStrokeShape(builder:flatbuffers.Builder, colorType:ColorValue, colorOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, widthType:ScalarValue, widthOffset:flatbuffers.Offset, lineCap:LineCap, lineJoin:LineJoin, miterLimit:number):flatbuffers.Offset {
+static createStrokeShape(builder:flatbuffers.Builder, colorType:ColorValue, colorOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, widthType:ScalarValue, widthOffset:flatbuffers.Offset, lineCap:LineCap, lineJoin:LineJoin, miterLimit:number, dashesOffset:flatbuffers.Offset):flatbuffers.Offset {
   StrokeShape.startStrokeShape(builder);
   StrokeShape.addColorType(builder, colorType);
   StrokeShape.addColor(builder, colorOffset);
@@ -133,6 +160,7 @@ static createStrokeShape(builder:flatbuffers.Builder, colorType:ColorValue, colo
   StrokeShape.addLineCap(builder, lineCap);
   StrokeShape.addLineJoin(builder, lineJoin);
   StrokeShape.addMiterLimit(builder, miterLimit);
+  StrokeShape.addDashes(builder, dashesOffset);
   return StrokeShape.endStrokeShape(builder);
 }
 
@@ -158,7 +186,8 @@ unpack(): StrokeShapeT {
   })(),
     this.lineCap(),
     this.lineJoin(),
-    this.miterLimit()
+    this.miterLimit(),
+    this.bb!.createObjList<Dash, DashT>(this.dashes.bind(this), this.dashesLength())
   );
 }
 
@@ -185,6 +214,7 @@ unpackTo(_o: StrokeShapeT): void {
   _o.lineCap = this.lineCap();
   _o.lineJoin = this.lineJoin();
   _o.miterLimit = this.miterLimit();
+  _o.dashes = this.bb!.createObjList<Dash, DashT>(this.dashes.bind(this), this.dashesLength());
 }
 }
 
@@ -198,7 +228,8 @@ constructor(
   public width: AnimatedScalarT|StaticScalarT|null = null,
   public lineCap: LineCap = LineCap.Butt,
   public lineJoin: LineJoin = LineJoin.Miter,
-  public miterLimit: number = 4.0
+  public miterLimit: number = 4.0,
+  public dashes: (DashT)[] = []
 ){}
 
 
@@ -206,6 +237,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const color = builder.createObjectOffset(this.color);
   const opacity = builder.createObjectOffset(this.opacity);
   const width = builder.createObjectOffset(this.width);
+  const dashes = StrokeShape.createDashesVector(builder, builder.createObjectOffsetList(this.dashes));
 
   return StrokeShape.createStrokeShape(builder,
     this.colorType,
@@ -216,7 +248,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     width,
     this.lineCap,
     this.lineJoin,
-    this.miterLimit
+    this.miterLimit,
+    dashes
   );
 }
 }

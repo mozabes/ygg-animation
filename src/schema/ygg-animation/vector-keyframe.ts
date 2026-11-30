@@ -40,13 +40,59 @@ y():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
+/**
+ * Easing for x (and for y too when easing_y is absent).
+ */
 easing(obj?:BezierHandle):BezierHandle|null {
   const offset = this.bb!.__offset(this.bb_pos, 10);
   return offset ? (obj || new BezierHandle()).__init(this.bb_pos + offset, this.bb!) : null;
 }
 
+hold():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 12);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+/**
+ * Separate easing for the y axis, when the source eases the axes differently.
+ */
+easingY(obj?:BezierHandle):BezierHandle|null {
+  const offset = this.bb!.__offset(this.bb_pos, 14);
+  return offset ? (obj || new BezierHandle()).__init(this.bb_pos + offset, this.bb!) : null;
+}
+
+/**
+ * Motion path: when set, the segment from this keyframe to the next travels along a cubic
+ * at constant speed (eased by `easing`). Both tangents belong to this segment (Lottie
+ * `to` / `ti`): control points are (x, y) + out_tangent and next + in_tangent.
+ */
+spatial():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+outTangentX():number {
+  const offset = this.bb!.__offset(this.bb_pos, 18);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+outTangentY():number {
+  const offset = this.bb!.__offset(this.bb_pos, 20);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+inTangentX():number {
+  const offset = this.bb!.__offset(this.bb_pos, 22);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+inTangentY():number {
+  const offset = this.bb!.__offset(this.bb_pos, 24);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
 static startVectorKeyframe(builder:flatbuffers.Builder) {
-  builder.startObject(4);
+  builder.startObject(11);
 }
 
 static addTime(builder:flatbuffers.Builder, time:number) {
@@ -65,6 +111,34 @@ static addEasing(builder:flatbuffers.Builder, easingOffset:flatbuffers.Offset) {
   builder.addFieldStruct(3, easingOffset, 0);
 }
 
+static addHold(builder:flatbuffers.Builder, hold:boolean) {
+  builder.addFieldInt8(4, +hold, +false);
+}
+
+static addEasingY(builder:flatbuffers.Builder, easingYOffset:flatbuffers.Offset) {
+  builder.addFieldStruct(5, easingYOffset, 0);
+}
+
+static addSpatial(builder:flatbuffers.Builder, spatial:boolean) {
+  builder.addFieldInt8(6, +spatial, +false);
+}
+
+static addOutTangentX(builder:flatbuffers.Builder, outTangentX:number) {
+  builder.addFieldFloat32(7, outTangentX, 0.0);
+}
+
+static addOutTangentY(builder:flatbuffers.Builder, outTangentY:number) {
+  builder.addFieldFloat32(8, outTangentY, 0.0);
+}
+
+static addInTangentX(builder:flatbuffers.Builder, inTangentX:number) {
+  builder.addFieldFloat32(9, inTangentX, 0.0);
+}
+
+static addInTangentY(builder:flatbuffers.Builder, inTangentY:number) {
+  builder.addFieldFloat32(10, inTangentY, 0.0);
+}
+
 static endVectorKeyframe(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -76,7 +150,14 @@ unpack(): VectorKeyframeT {
     this.time(),
     this.x(),
     this.y(),
-    (this.easing() !== null ? this.easing()!.unpack() : null)
+    (this.easing() !== null ? this.easing()!.unpack() : null),
+    this.hold(),
+    (this.easingY() !== null ? this.easingY()!.unpack() : null),
+    this.spatial(),
+    this.outTangentX(),
+    this.outTangentY(),
+    this.inTangentX(),
+    this.inTangentY()
   );
 }
 
@@ -86,6 +167,13 @@ unpackTo(_o: VectorKeyframeT): void {
   _o.x = this.x();
   _o.y = this.y();
   _o.easing = (this.easing() !== null ? this.easing()!.unpack() : null);
+  _o.hold = this.hold();
+  _o.easingY = (this.easingY() !== null ? this.easingY()!.unpack() : null);
+  _o.spatial = this.spatial();
+  _o.outTangentX = this.outTangentX();
+  _o.outTangentY = this.outTangentY();
+  _o.inTangentX = this.inTangentX();
+  _o.inTangentY = this.inTangentY();
 }
 }
 
@@ -94,7 +182,14 @@ constructor(
   public time: number = 0.0,
   public x: number = 0.0,
   public y: number = 0.0,
-  public easing: BezierHandleT|null = null
+  public easing: BezierHandleT|null = null,
+  public hold: boolean = false,
+  public easingY: BezierHandleT|null = null,
+  public spatial: boolean = false,
+  public outTangentX: number = 0.0,
+  public outTangentY: number = 0.0,
+  public inTangentX: number = 0.0,
+  public inTangentY: number = 0.0
 ){}
 
 
@@ -104,6 +199,13 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   VectorKeyframe.addX(builder, this.x);
   VectorKeyframe.addY(builder, this.y);
   VectorKeyframe.addEasing(builder, (this.easing !== null ? this.easing!.pack(builder) : 0));
+  VectorKeyframe.addHold(builder, this.hold);
+  VectorKeyframe.addEasingY(builder, (this.easingY !== null ? this.easingY!.pack(builder) : 0));
+  VectorKeyframe.addSpatial(builder, this.spatial);
+  VectorKeyframe.addOutTangentX(builder, this.outTangentX);
+  VectorKeyframe.addOutTangentY(builder, this.outTangentY);
+  VectorKeyframe.addInTangentX(builder, this.inTangentX);
+  VectorKeyframe.addInTangentY(builder, this.inTangentY);
 
   return VectorKeyframe.endVectorKeyframe(builder);
 }

@@ -1,0 +1,136 @@
+/**
+ * Dev harness: plays a sample with ygg-animation next to lottie-web (svg renderer, the
+ * reference) and measures the pixel difference at a frame. Also drives scripts/compare.mjs
+ * through window.__ygg.
+ */
+import lottie, { type AnimationItem } from 'lottie-web';
+import { convertLottieToYgganim, createPlayer, deserialize, type YggPlayer } from '../src/index.js';
+
+const samples = import.meta.glob('../samples/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
+const names = Object.keys(samples).map((p) => p.replace(/^.*\/(.*)\.json$/, '$1')).sort();
+const adHoc = new Map<string, unknown>();
+const byName = (n: string) => (adHoc.get(n) ?? samples[`../samples/${n}.json`]) as { w: number; h: number; ip: number; op: number; fr: number };
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const select = $<HTMLSelectElement>('sample');
+const yggCanvas = $<HTMLCanvasElement>('ygg');
+const lottieBox = $<HTMLDivElement>('lottie');
+const diffView = $<HTMLCanvasElement>('diffview');
+const scrub = $<HTMLInputElement>('scrub');
+const frameLabel = $<HTMLSpanElement>('frame');
+const stats = $<HTMLSpanElement>('stats');
+
+let player: YggPlayer | null = null;
+let ref: AnimationItem | null = null;
+let current = '';
+
+for (const n of names) select.add(new Option(n, n));
+
+function load(name: string) {
+  current = name;
+  // Before lottie-web loads: it bakes the full page URL into its mask / clip references.
+  // (A query string, not a hash, which would end up inside those references.)
+  history.replaceState(null, '', `?s=${name}`);
+  const json = structuredClone(byName(name));
+  player?.destroy();
+  ref?.destroy();
+  lottieBox.innerHTML = '';
+  for (const el of [yggCanvas, lottieBox, diffView]) {
+    el.style.width = `${json.w}px`;
+    el.style.height = `${json.h}px`;
+  }
+  yggCanvas.width = yggCanvas.height = 0;
+  ref = lottie.loadAnimation({ container: lottieBox, renderer: 'svg', loop: false, autoplay: false, animationData: structuredClone(json) });
+  player = createPlayer(yggCanvas, convertLottieToYgganim(json as never), { loop: true, dpr: 1 });
+  scrub.min = String(json.ip);
+  scrub.max = String(json.op);
+  player.onFrame = (f) => {
+    scrub.value = String(f);
+    frameLabel.textContent = `${f.toFixed(2)} / ${json.op}`;
+    ref?.goToAndStop(f - json.ip, true);
+  };
+  player.play();
+  $('play').textContent = 'Pause';
+}
+
+/** Rasterize lottie-web's SVG at its current frame. */
+async function rasterizeSvg(w: number, h: number): Promise<ImageData> {
+  const svg = lottieBox.querySelector('svg')!;
+  let markup = new XMLSerializer().serializeToString(svg);
+  // lottie-web writes mask / clip references as absolute URLs; make them local to the image.
+  markup = markup.split(location.href).join('');
+  if (!markup.includes('xmlns=')) markup = markup.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  const img = new Image(w, h);
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+  await img.decode();
+  const c = new OffscreenCanvas(w, h);
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(img, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h);
+}
+
+/** Render both players at `frame` (1x) and compare, composited over mid-grey. */
+async function compare(name: string, frame: number, show = false) {
+  if (name !== current) load(name);
+  const json = byName(name);
+  const { w, h } = json;
+  await player!.ready;
+  player!.pause();
+  player!.seek(frame);
+  ref!.goToAndStop(frame - json.ip, true);
+  const a = yggCanvas.getContext('2d')!.getImageData(0, 0, w, h);
+  const b = await rasterizeSvg(w, h);
+  const over = (d: Uint8ClampedArray, i: number, c: number) => (d[i + c] * d[i + 3] + 128 * (255 - d[i + 3])) / 255;
+  let sum = 0;
+  let bad = 0;
+  let maxDiff = 0;
+  const out = new ImageData(w, h);
+  for (let i = 0; i < a.data.length; i += 4) {
+    let m = 0;
+    for (let c = 0; c < 3; c++) m = Math.max(m, Math.abs(over(a.data, i, c) - over(b.data, i, c)));
+    sum += m;
+    if (m > 48) bad++;
+    if (m > maxDiff) maxDiff = m;
+    out.data[i] = out.data[i + 1] = out.data[i + 2] = Math.min(255, m * 3);
+    out.data[i + 3] = 255;
+  }
+  const px = w * h;
+  const result = { name, frame, meanDiff: +(sum / px).toFixed(3), badPct: +((bad / px) * 100).toFixed(3), maxDiff: Math.round(maxDiff) };
+  if (show) {
+    diffView.width = w;
+    diffView.height = h;
+    diffView.getContext('2d')!.putImageData(out, 0, 0);
+    stats.textContent = `mean ${result.meanDiff} · ${result.badPct}% px off by >48 · max ${result.maxDiff}`;
+  }
+  return result;
+}
+
+select.onchange = () => load(select.value);
+$('play').onclick = () => {
+  if (!player) return;
+  if (player.playing) player.pause();
+  else player.play();
+  $('play').textContent = player.playing ? 'Pause' : 'Play';
+};
+scrub.oninput = () => player?.seek(parseFloat(scrub.value));
+$('diff').onclick = () => void compare(current, player!.currentFrame, true);
+
+declare global {
+  interface Window {
+    __ygg: { names: string[]; compare: typeof compare; compareJson: (json: unknown, frame: number, show?: boolean) => ReturnType<typeof compare>; meta: (n: string) => unknown; deserialize: typeof deserialize };
+  }
+}
+/** Compare an arbitrary Lottie JSON (for bisecting a sample down to one layer). */
+async function compareJson(json: unknown, frame: number, show = false) {
+  const name = `adhoc-${adHoc.size}`;
+  adHoc.set(name, json);
+  current = '';
+  return compare(name, frame, show);
+}
+window.__ygg = { names, compare, compareJson, meta: byName, deserialize };
+(window as unknown as { __lottie: typeof lottie }).__lottie = lottie;
+
+const wanted = new URLSearchParams(location.search).get('s') ?? '';
+const initial = names.includes(wanted) ? wanted : names[0];
+select.value = initial;
+load(initial);

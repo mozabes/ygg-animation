@@ -566,7 +566,10 @@ function nestedPrecomps() {
         op: 60,
         st: 0,
         refId: 'comp_outer',
-        ks: ks({ p: [50, 50] }),
+        // Precomp layers clip to their w x h box, like every After Effects export.
+        w: 100,
+        h: 100,
+        ks: ks({ p: [50, 50], a: [50, 50] }),
       },
     ],
     assets: [
@@ -582,7 +585,9 @@ function nestedPrecomps() {
             op: 60,
             st: 0,
             refId: 'comp_inner',
-            ks: ks(),
+            w: 100,
+            h: 100,
+            ks: ks({ p: [50, 50], a: [50, 50] }),
           },
           // Extra shape in outer
           {
@@ -592,7 +597,7 @@ function nestedPrecomps() {
             ip: 0,
             op: 60,
             st: 0,
-            ks: ks(),
+            ks: ks({ p: [50, 50] }),
             shapes: [
               group([
                 ellipseShape(0, 0, 80, 80),
@@ -614,7 +619,7 @@ function nestedPrecomps() {
             st: 0,
             ks: {
               a: { a: 0, k: [0, 0] },
-              p: { a: 0, k: [0, 0] },
+              p: { a: 0, k: [50, 50] },
               s: {
                 a: 1,
                 k: [

@@ -1,6 +1,6 @@
 import React from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
-import { ComparisonStory } from './PlayerContext.js';
+import { ComparisonStory } from './story-helpers.js';
 
 // ─── Stories ─────────────────────────────────────────────────────────────
 

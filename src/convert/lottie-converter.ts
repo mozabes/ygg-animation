@@ -1,4 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+/**
+ * Lottie JSON -> .ygganim.
+ *
+ * Semantics follow lottie-web (the reference player): keyframe values come from `s` (or the
+ * previous keyframe's `e` in the older format), `h: 1` holds, per-axis easing arrays are kept,
+ * and `to` / `ti` make a keyframe travel along a motion path. Hidden shapes and unsupported
+ * shape modifiers are dropped; everything the player can draw is carried through.
+ */
 import * as flatbuffers from 'flatbuffers';
 import {
   AnimationT,
@@ -14,6 +22,7 @@ import {
   VectorKeyframeT,
   ColorKeyframeT,
   PathKeyframeT,
+  GradientKeyframeT,
   BezierHandleT,
   TransformT,
   LayerT,
@@ -28,8 +37,13 @@ import {
   GradientStrokeShapeT,
   TrimShapeT,
   TransformShapeT,
+  PolystarShapeT,
+  RoundedCornersShapeT,
+  RepeaterShapeT,
+  DashT,
   MaskT,
   PrecompT,
+  ImageAssetT,
 } from '../schema/ygg-animation.js';
 import {
   LayerType,
@@ -47,12 +61,15 @@ import {
   LineCap,
   LineJoin,
   TrimMode,
+  PolystarType,
+  RepeaterComposite,
+  DashKind,
 } from '../schema/ygg-animation.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
 
 // ─── Lottie JSON types (minimal, just what we read) ────────────────────
 
-interface LottieAnimation {
+export interface LottieAnimation {
   v?: string;
   nm?: string;
   w: number;
@@ -67,6 +84,14 @@ interface LottieAnimation {
 interface LottieAsset {
   id: string;
   layers?: LottieLayer[];
+  w?: number;
+  h?: number;
+  /** Image file name, or a data URI when embedded. */
+  p?: string;
+  /** Image folder. */
+  u?: string;
+  /** 1 when `p` is embedded. */
+  e?: number;
 }
 
 interface LottieLayer {
@@ -77,538 +102,533 @@ interface LottieLayer {
   ip: number;
   op: number;
   st?: number;
+  sr?: number;
   ks?: any;
   bm?: number;
   tt?: number;
+  td?: number;
+  tp?: number;
+  ao?: number;
+  hd?: boolean;
   masksProperties?: any[];
   shapes?: any[];
   refId?: string;
   tm?: any;
+  w?: number;
+  h?: number;
   sw?: number;
   sh?: number;
   sc?: string;
 }
 
-// ─── Easing ────────────────────────────────────────────────────────────
+export interface ConvertOptions {
+  /**
+   * Supplies the bytes of an image that isn't embedded in the JSON (`u` + `p`). Without it,
+   * such images are left out and their layers draw nothing.
+   */
+  resolveImage?: (folder: string, file: string) => Uint8Array | null;
+  /** Called for each Lottie feature that was dropped because the player can't draw it. */
+  onUnsupported?: (feature: string) => void;
+}
 
-function convertEasing(kf: any): BezierHandleT | null {
+/** Build a generated object-API record from named fields (every field has a default). */
+function make<T extends object>(Ctor: new () => T, fields: Partial<T>): T {
+  return Object.assign(new Ctor(), fields);
+}
+
+// ─── Keyframes ─────────────────────────────────────────────────────────
+
+/** A Lottie property is animated when `k` is a list of keyframe objects. */
+function isAnimated(prop: any): boolean {
+  return Array.isArray(prop?.k) && prop.k.length > 0 && typeof prop.k[0] === 'object' && prop.k[0] !== null && 't' in prop.k[0];
+}
+
+const first = (v: any) => (Array.isArray(v) ? v[0] : v);
+
+/** Easing for one axis of a keyframe's out (o) / in (i) handles. */
+function easingAxis(kf: any, axis: number): BezierHandleT | null {
   if (!kf.o || !kf.i) return null;
-  const ox = Array.isArray(kf.o.x) ? kf.o.x[0] : kf.o.x;
-  const oy = Array.isArray(kf.o.y) ? kf.o.y[0] : kf.o.y;
-  const ix = Array.isArray(kf.i.x) ? kf.i.x[0] : kf.i.x;
-  const iy = Array.isArray(kf.i.y) ? kf.i.y[0] : kf.i.y;
-  return new BezierHandleT(ox ?? 0, oy ?? 0, ix ?? 0, iy ?? 0);
+  const pick = (v: any) => (Array.isArray(v) ? (v[axis] ?? v[0]) : v);
+  return new BezierHandleT(pick(kf.o.x) ?? 0, pick(kf.o.y) ?? 0, pick(kf.i.x) ?? 1, pick(kf.i.y) ?? 1);
+}
+
+/** True when the y-axis easing differs from x (Lottie per-dimension easing). */
+function hasAxisEasing(kf: any): boolean {
+  const differs = (v: any) => Array.isArray(v) && v.length > 1 && v[1] !== v[0];
+  return !!kf.o && !!kf.i && (differs(kf.o.x) || differs(kf.o.y) || differs(kf.i.x) || differs(kf.i.y));
+}
+
+/**
+ * Keyframes with their start values resolved. Lottie's older format stores a segment's end
+ * value in `e` and leaves the last keyframe without `s`; newer files put every value in `s`.
+ */
+function keyframesWithValues(kfs: any[]): { kf: any; value: any }[] {
+  const out: { kf: any; value: any }[] = [];
+  for (let i = 0; i < kfs.length; i++) {
+    const kf = kfs[i];
+    if (kf?.t === undefined) continue;
+    let value = kf.s;
+    if (value === undefined) value = kfs[i - 1]?.e;
+    if (value === undefined) value = out[out.length - 1]?.value;
+    if (value === undefined) continue;
+    out.push({ kf, value });
+  }
+  return out;
 }
 
 // ─── Scalar properties ─────────────────────────────────────────────────
 
-function convertScalarProp(prop: any): {
-  type: ScalarValue;
-  value: StaticScalarT | AnimatedScalarT | null;
-} {
-  if (!prop) return { type: ScalarValue.NONE, value: null };
-
-  if (prop.a === 1 && Array.isArray(prop.k)) {
-    const keyframes = convertScalarKeyframes(prop.k);
-    return {
-      type: ScalarValue.AnimatedScalar,
-      value: new AnimatedScalarT(keyframes),
-    };
+function convertScalarProp(prop: any, fallback = 0): { type: ScalarValue; value: StaticScalarT | AnimatedScalarT } {
+  if (isAnimated(prop)) {
+    const keyframes = keyframesWithValues(prop.k).map(
+      ({ kf, value }) =>
+        new ScalarKeyframeT(kf.t, first(value) ?? 0, easingAxis(kf, 0), kf.h === 1),
+    );
+    return { type: ScalarValue.AnimatedScalar, value: new AnimatedScalarT(keyframes) };
   }
-
-  const val = Array.isArray(prop.k) ? prop.k[0] : (prop.k ?? 0);
-  return {
-    type: ScalarValue.StaticScalar,
-    value: new StaticScalarT(val),
-  };
+  const k = prop?.k;
+  const v = first(k);
+  return { type: ScalarValue.StaticScalar, value: new StaticScalarT(typeof v === 'number' ? v : fallback) };
 }
 
-function convertScalarKeyframes(kfs: any[]): ScalarKeyframeT[] {
-  const result: ScalarKeyframeT[] = [];
-  for (let i = 0; i < kfs.length; i++) {
-    const kf = kfs[i];
-    if (kf.t === undefined) continue;
-
-    // Value: prefer "s" (start value), fall back to "e" from previous keyframe
-    let value = 0;
-    if (kf.s !== undefined) {
-      value = Array.isArray(kf.s) ? kf.s[0] : kf.s;
-    }
-
-    result.push(new ScalarKeyframeT(kf.t, value, convertEasing(kf)));
-  }
-  return result;
+/** Optional scalar: NONE when the property is absent. */
+function optionalScalar(prop: any): { type: ScalarValue; value: StaticScalarT | AnimatedScalarT | null } {
+  if (prop === undefined || prop === null) return { type: ScalarValue.NONE, value: null };
+  return convertScalarProp(prop);
 }
 
 // ─── Vector properties ─────────────────────────────────────────────────
 
-function convertVectorProp(prop: any): {
-  type: VectorValue;
-  value: StaticVectorT | AnimatedVectorT | null;
-} {
-  if (!prop) return { type: VectorValue.NONE, value: null };
-
-  if (prop.a === 1 && Array.isArray(prop.k)) {
-    const keyframes = convertVectorKeyframes(prop.k);
-    return {
-      type: VectorValue.AnimatedVector,
-      value: new AnimatedVectorT(keyframes),
-    };
+function convertVectorProp(prop: any, fallback: [number, number] = [0, 0]): { type: VectorValue; value: StaticVectorT | AnimatedVectorT } {
+  if (isAnimated(prop)) {
+    const keyframes = keyframesWithValues(prop.k).map(({ kf, value }) => {
+      const s = Array.isArray(value) ? value : [value, value];
+      const spatial = Array.isArray(kf.to) || Array.isArray(kf.ti);
+      return make(VectorKeyframeT, {
+        time: kf.t,
+        x: s[0] ?? 0,
+        y: s[1] ?? 0,
+        easing: easingAxis(kf, 0),
+        easingY: hasAxisEasing(kf) ? easingAxis(kf, 1) : null,
+        hold: kf.h === 1,
+        spatial,
+        outTangentX: kf.to?.[0] ?? 0,
+        outTangentY: kf.to?.[1] ?? 0,
+        inTangentX: kf.ti?.[0] ?? 0,
+        inTangentY: kf.ti?.[1] ?? 0,
+      });
+    });
+    return { type: VectorValue.AnimatedVector, value: new AnimatedVectorT(keyframes) };
   }
-
-  const k = prop.k ?? [0, 0];
-  return {
-    type: VectorValue.StaticVector,
-    value: new StaticVectorT(k[0] ?? 0, k[1] ?? 0),
-  };
-}
-
-function convertVectorKeyframes(kfs: any[]): VectorKeyframeT[] {
-  const result: VectorKeyframeT[] = [];
-  for (const kf of kfs) {
-    if (kf.t === undefined) continue;
-    const s = kf.s ?? [0, 0];
-    result.push(
-      new VectorKeyframeT(kf.t, s[0] ?? 0, s[1] ?? 0, convertEasing(kf))
-    );
-  }
-  return result;
+  const k = prop?.k;
+  const arr = Array.isArray(k) ? k : typeof k === 'number' ? [k, k] : fallback;
+  return { type: VectorValue.StaticVector, value: new StaticVectorT(arr[0] ?? fallback[0], arr[1] ?? fallback[1]) };
 }
 
 // ─── Color properties ──────────────────────────────────────────────────
 
-function convertColorProp(prop: any): {
-  type: ColorValue;
-  value: StaticColorT | AnimatedColorT | null;
-} {
-  if (!prop) return { type: ColorValue.NONE, value: null };
-
-  if (prop.a === 1 && Array.isArray(prop.k)) {
-    const keyframes = convertColorKeyframes(prop.k);
-    return {
-      type: ColorValue.AnimatedColor,
-      value: new AnimatedColorT(keyframes),
-    };
-  }
-
-  const k = prop.k ?? [0, 0, 0, 1];
-  return {
-    type: ColorValue.StaticColor,
-    value: new StaticColorT(k[0] ?? 0, k[1] ?? 0, k[2] ?? 0, k[3] ?? 1),
-  };
-}
-
-function convertColorKeyframes(kfs: any[]): ColorKeyframeT[] {
-  const result: ColorKeyframeT[] = [];
-  for (const kf of kfs) {
-    if (kf.t === undefined) continue;
-    const s = kf.s ?? [0, 0, 0, 1];
-    result.push(
-      new ColorKeyframeT(
-        kf.t,
-        s[0] ?? 0,
-        s[1] ?? 0,
-        s[2] ?? 0,
-        s[3] ?? 1,
-        convertEasing(kf)
-      )
+function convertColorProp(prop: any): { type: ColorValue; value: StaticColorT | AnimatedColorT } {
+  if (isAnimated(prop)) {
+    const keyframes = keyframesWithValues(prop.k).map(({ kf, value: s }) =>
+      make(ColorKeyframeT, {
+        time: kf.t,
+        r: s[0] ?? 0,
+        g: s[1] ?? 0,
+        b: s[2] ?? 0,
+        a: s[3] ?? 1,
+        easing: easingAxis(kf, 0),
+        hold: kf.h === 1,
+      }),
     );
+    return { type: ColorValue.AnimatedColor, value: new AnimatedColorT(keyframes) };
   }
-  return result;
+  const k = prop?.k ?? [0, 0, 0, 1];
+  return { type: ColorValue.StaticColor, value: new StaticColorT(k[0] ?? 0, k[1] ?? 0, k[2] ?? 0, k[3] ?? 1) };
 }
 
 // ─── Path properties ───────────────────────────────────────────────────
 
-function flattenPathData(
-  shapeData: any
-): { vertices: number[]; closed: boolean } {
-  const v = shapeData.v ?? [];
-  const i = shapeData.i ?? [];
-  const o = shapeData.o ?? [];
-  const closed = shapeData.c ?? false;
+/** Lottie path data -> [x, y, inX, inY, outX, outY] per vertex (tangents relative). */
+function flattenPathData(shapeData: any): { vertices: number[]; closed: boolean } {
+  const v = shapeData?.v ?? [];
+  const i = shapeData?.i ?? [];
+  const o = shapeData?.o ?? [];
   const vertices: number[] = [];
   for (let idx = 0; idx < v.length; idx++) {
-    vertices.push(
-      v[idx]?.[0] ?? 0,
-      v[idx]?.[1] ?? 0,
-      i[idx]?.[0] ?? 0,
-      i[idx]?.[1] ?? 0,
-      o[idx]?.[0] ?? 0,
-      o[idx]?.[1] ?? 0
-    );
+    vertices.push(v[idx]?.[0] ?? 0, v[idx]?.[1] ?? 0, i[idx]?.[0] ?? 0, i[idx]?.[1] ?? 0, o[idx]?.[0] ?? 0, o[idx]?.[1] ?? 0);
   }
-  return { vertices, closed };
+  return { vertices, closed: shapeData?.c ?? false };
 }
 
-function convertPathProp(prop: any): {
-  type: PathValue;
-  value: StaticPathT | AnimatedPathT | null;
-} {
+function convertPathProp(prop: any): { type: PathValue; value: StaticPathT | AnimatedPathT | null } {
   if (!prop) return { type: PathValue.NONE, value: null };
-
-  if (prop.a === 1 && Array.isArray(prop.k)) {
-    const keyframes: PathKeyframeT[] = [];
-    for (const kf of prop.k) {
-      if (kf.t === undefined) continue;
-      const s = kf.s?.[0] ?? kf.s ?? {};
-      const { vertices, closed } = flattenPathData(s);
-      keyframes.push(
-        new PathKeyframeT(kf.t, vertices, closed, convertEasing(kf))
-      );
-    }
+  if (isAnimated(prop)) {
+    const keyframes = keyframesWithValues(prop.k).map(({ kf, value }) => {
+      const { vertices, closed } = flattenPathData(first(value));
+      return make(PathKeyframeT, { time: kf.t, vertices, closed, easing: easingAxis(kf, 0), hold: kf.h === 1 });
+    });
     return { type: PathValue.AnimatedPath, value: new AnimatedPathT(keyframes) };
   }
-
-  // Static — prop.k is the shape data directly
-  const shapeData = prop.k ?? {};
-  const { vertices, closed } = flattenPathData(shapeData);
-  return {
-    type: PathValue.StaticPath,
-    value: new StaticPathT(vertices, closed),
-  };
+  const { vertices, closed } = flattenPathData(prop.k);
+  return { type: PathValue.StaticPath, value: new StaticPathT(vertices, closed) };
 }
 
 // ─── Transform ─────────────────────────────────────────────────────────
 
-function convertTransform(ks: any): TransformT | null {
-  if (!ks) return null;
-  const anchor = convertVectorProp(ks.a);
-  const position = convertVectorProp(ks.p);
-  const scale = convertVectorProp(ks.s);
-  const rotation = convertScalarProp(ks.r);
-  const opacity = convertScalarProp(ks.o);
+/**
+ * A static property equal to the player's default is stored as absent, which costs no bytes.
+ * After Effects writes every transform property on every group (skew 0, scale 100, ...).
+ */
+function scalarOrNone(prop: any, dflt: number): { type: ScalarValue; value: StaticScalarT | AnimatedScalarT | null } {
+  if (prop === undefined || prop === null) return { type: ScalarValue.NONE, value: null };
+  const c = convertScalarProp(prop, dflt);
+  return c.type === ScalarValue.StaticScalar && (c.value as StaticScalarT).value === dflt ? { type: ScalarValue.NONE, value: null } : c;
+}
 
-  return new TransformT(
-    anchor.type,
-    anchor.value,
-    position.type,
-    position.value,
-    scale.type,
-    scale.value,
-    rotation.type,
-    rotation.value,
-    opacity.type,
-    opacity.value
-  );
+function vectorOrNone(prop: any, dflt: [number, number]): { type: VectorValue; value: StaticVectorT | AnimatedVectorT | null } {
+  if (prop === undefined || prop === null) return { type: VectorValue.NONE, value: null };
+  const c = convertVectorProp(prop, dflt);
+  if (c.type === VectorValue.StaticVector) {
+    const v = c.value as StaticVectorT;
+    if (v.x === dflt[0] && v.y === dflt[1]) return { type: VectorValue.NONE, value: null };
+  }
+  return c;
+}
+
+function convertTransform(ks: any): TransformT {
+  ks = ks ?? {};
+  const anchor = vectorOrNone(ks.a, [0, 0]);
+  const split = ks.p?.s === true;
+  const position = split ? { type: VectorValue.NONE, value: null } : vectorOrNone(ks.p, [0, 0]);
+  const scale = vectorOrNone(ks.s, [100, 100]);
+  // 3D layers export rz instead of r; the player is 2D, so z rotation is the rotation.
+  const rotation = scalarOrNone(ks.r ?? ks.rz, 0);
+  const opacity = scalarOrNone(ks.o, 100);
+  const skew = scalarOrNone(ks.sk, 0);
+  const skewAxis = scalarOrNone(ks.sa, 0);
+  const px = split ? convertScalarProp(ks.p.x, 0) : { type: ScalarValue.NONE, value: null };
+  const py = split ? convertScalarProp(ks.p.y, 0) : { type: ScalarValue.NONE, value: null };
+  return make(TransformT, {
+    anchorType: anchor.type,
+    anchor: anchor.value,
+    positionType: position.type,
+    position: position.value,
+    scaleType: scale.type,
+    scale: scale.value,
+    rotationType: rotation.type,
+    rotation: rotation.value,
+    opacityType: opacity.type,
+    opacity: opacity.value,
+    skewType: skew.type,
+    skew: skew.value,
+    skewAxisType: skewAxis.type,
+    skewAxis: skewAxis.value,
+    splitPosition: split,
+    positionXType: px.type,
+    positionX: px.value,
+    positionYType: py.type,
+    positionY: py.value,
+  });
 }
 
 // ─── Shapes ────────────────────────────────────────────────────────────
 
-function convertShape(s: any): ShapeT | null {
+const UNSUPPORTED_SHAPES: Record<string, string> = {
+  mm: 'merge paths',
+  pb: 'pucker & bloat',
+  zz: 'zig zag',
+  op: 'offset path',
+  tw: 'twist',
+};
+
+function shape(type: ShapeType, itemType: ShapeItem, item: ShapeT['item']): ShapeT {
+  return new ShapeT(type, itemType, item);
+}
+
+function convertShape(s: any, opts: ConvertOptions): ShapeT | null {
+  if (s.hd === true) return null;
   switch (s.ty) {
-    case 'gr':
-      return convertGroupShape(s);
-    case 'rc':
-      return convertRectShape(s);
-    case 'el':
-      return convertEllipseShape(s);
-    case 'sh':
-      return convertPathShape(s);
-    case 'fl':
-      return convertFillShape(s);
-    case 'st':
-      return convertStrokeShape(s);
+    case 'gr': {
+      const children: ShapeT[] = [];
+      let transform: TransformT | null = null;
+      for (const item of s.it ?? []) {
+        if (item.ty === 'tr') transform = convertTransform(item);
+        else {
+          const child = convertShape(item, opts);
+          if (child) children.push(child);
+        }
+      }
+      return shape(ShapeType.Group, ShapeItem.GroupShape, new GroupShapeT(children, transform));
+    }
+    case 'rc': {
+      const p = convertVectorProp(s.p);
+      const size = convertVectorProp(s.s);
+      const r = convertScalarProp(s.r, 0);
+      return shape(ShapeType.Rect, ShapeItem.RectShape, make(RectShapeT, {
+        positionType: p.type, position: p.value, sizeType: size.type, size: size.value,
+        roundnessType: r.type, roundness: r.value, direction: s.d ?? 1,
+      }));
+    }
+    case 'el': {
+      const p = convertVectorProp(s.p);
+      const size = convertVectorProp(s.s);
+      return shape(ShapeType.Ellipse, ShapeItem.EllipseShape, make(EllipseShapeT, {
+        positionType: p.type, position: p.value, sizeType: size.type, size: size.value, direction: s.d ?? 1,
+      }));
+    }
+    case 'sh': {
+      const path = convertPathProp(s.ks);
+      return shape(ShapeType.Path, ShapeItem.PathShape, new PathShapeT(path.type, path.value));
+    }
+    case 'sr': {
+      const p = convertVectorProp(s.p);
+      const pt = convertScalarProp(s.pt, 5);
+      const r = convertScalarProp(s.r, 0);
+      const or = convertScalarProp(s.or, 0);
+      const os = convertScalarProp(s.os, 0);
+      const ir = optionalScalar(s.ir);
+      const is = optionalScalar(s.is);
+      return shape(ShapeType.Polystar, ShapeItem.PolystarShape, make(PolystarShapeT, {
+        starType: s.sy === 2 ? PolystarType.Polygon : PolystarType.Star,
+        positionType: p.type, position: p.value,
+        pointsType: pt.type, points: pt.value,
+        rotationType: r.type, rotation: r.value,
+        outerRadiusType: or.type, outerRadius: or.value,
+        outerRoundnessType: os.type, outerRoundness: os.value,
+        innerRadiusType: ir.type, innerRadius: ir.value,
+        innerRoundnessType: is.type, innerRoundness: is.value,
+        direction: s.d ?? 1,
+      }));
+    }
+    case 'fl': {
+      const c = convertColorProp(s.c);
+      const o = convertScalarProp(s.o, 100);
+      return shape(ShapeType.Fill, ShapeItem.FillShape, new FillShapeT(c.type, c.value, o.type, o.value, s.r === 2 ? FillRule.EvenOdd : FillRule.NonZero));
+    }
+    case 'st': {
+      const c = convertColorProp(s.c);
+      const o = convertScalarProp(s.o, 100);
+      const w = convertScalarProp(s.w, 1);
+      return shape(ShapeType.Stroke, ShapeItem.StrokeShape, make(StrokeShapeT, {
+        colorType: c.type, color: c.value, opacityType: o.type, opacity: o.value, widthType: w.type, width: w.value,
+        ...strokeStyle(s),
+      }));
+    }
     case 'gf':
-      return convertGradientFillShape(s);
-    case 'gs':
-      return convertGradientStrokeShape(s);
-    case 'tm':
-      return convertTrimShape(s);
+    case 'gs': {
+      const start = convertVectorProp(s.s);
+      const end = convertVectorProp(s.e);
+      const o = convertScalarProp(s.o, 100);
+      const h = optionalScalar(s.h);
+      const a = optionalScalar(s.a);
+      const g = convertGradient(s.g);
+      const common = {
+        gradientType: s.t === 2 ? GradientType.Radial : GradientType.Linear,
+        startPointType: start.type, startPoint: start.value, endPointType: end.type, endPoint: end.value,
+        opacityType: o.type, opacity: o.value,
+        colorStopCount: g.count, rawStops: g.raw, rawStopsKeyframes: g.keyframes,
+        highlightLengthType: h.type, highlightLength: h.value, highlightAngleType: a.type, highlightAngle: a.value,
+      };
+      if (s.ty === 'gf') {
+        return shape(ShapeType.GradientFill, ShapeItem.GradientFillShape, make(GradientFillShapeT, {
+          ...common, rule: s.r === 2 ? FillRule.EvenOdd : FillRule.NonZero,
+        }));
+      }
+      const w = convertScalarProp(s.w, 1);
+      return shape(ShapeType.GradientStroke, ShapeItem.GradientStrokeShape, make(GradientStrokeShapeT, {
+        ...common, widthType: w.type, width: w.value, ...strokeStyle(s),
+      }));
+    }
+    case 'tm': {
+      const st = convertScalarProp(s.s, 0);
+      const e = convertScalarProp(s.e, 100);
+      const o = convertScalarProp(s.o, 0);
+      return shape(ShapeType.Trim, ShapeItem.TrimShape, new TrimShapeT(
+        st.type, st.value, e.type, e.value, o.type, o.value, s.m === 2 ? TrimMode.Individually : TrimMode.Simultaneously,
+      ));
+    }
+    case 'rd': {
+      const r = convertScalarProp(s.r, 0);
+      return shape(ShapeType.RoundedCorners, ShapeItem.RoundedCornersShape, new RoundedCornersShapeT(r.type, r.value));
+    }
+    case 'rp': {
+      const c = convertScalarProp(s.c, 1);
+      const o = convertScalarProp(s.o, 0);
+      const so = convertScalarProp(s.tr?.so, 100);
+      const eo = convertScalarProp(s.tr?.eo, 100);
+      return shape(ShapeType.Repeater, ShapeItem.RepeaterShape, make(RepeaterShapeT, {
+        copiesType: c.type, copies: c.value, offsetType: o.type, offset: o.value,
+        composite: s.m === 2 ? RepeaterComposite.Below : RepeaterComposite.Above,
+        transform: convertTransform(s.tr),
+        startOpacityType: so.type, startOpacity: so.value, endOpacityType: eo.type, endOpacity: eo.value,
+      }));
+    }
     case 'tr':
-      return convertTransformShape(s);
+      return shape(ShapeType.Transform, ShapeItem.TransformShape, new TransformShapeT(convertTransform(s)));
     default:
-      // Unsupported shape types (rp=repeater, sr=polystar, etc.) — skip
+      opts.onUnsupported?.(UNSUPPORTED_SHAPES[s.ty] ?? `shape type "${s.ty}"`);
       return null;
   }
 }
 
-function convertGroupShape(s: any): ShapeT {
-  const children: ShapeT[] = [];
-  let transform: TransformT | null = null;
-
-  for (const item of s.it ?? []) {
-    if (item.ty === 'tr') {
-      transform = convertTransform(item);
-    } else {
-      const child = convertShape(item);
-      if (child) children.push(child);
-    }
-  }
-
-  return new ShapeT(
-    ShapeType.Group,
-    ShapeItem.GroupShape,
-    new GroupShapeT(children, transform)
-  );
+/** Lottie line caps / joins are 1-based and default to round. */
+function strokeStyle(s: any) {
+  const dashes = (Array.isArray(s.d) ? s.d : []).map((d: any) => {
+    const v = convertScalarProp(d.v, 0);
+    const kind = d.n === 'o' ? DashKind.Offset : d.n === 'g' ? DashKind.Gap : DashKind.Dash;
+    return new DashT(kind, v.type, v.value);
+  });
+  return {
+    lineCap: ((s.lc ?? 2) - 1) as LineCap,
+    lineJoin: ((s.lj ?? 2) - 1) as LineJoin,
+    miterLimit: s.ml ?? 4,
+    dashes,
+  };
 }
 
-function convertRectShape(s: any): ShapeT {
-  const pos = convertVectorProp(s.p);
-  const size = convertVectorProp(s.s);
-  const round = convertScalarProp(s.r);
-  return new ShapeT(
-    ShapeType.Rect,
-    ShapeItem.RectShape,
-    new RectShapeT(pos.type, pos.value, size.type, size.value, round.type, round.value)
-  );
-}
-
-function convertEllipseShape(s: any): ShapeT {
-  const pos = convertVectorProp(s.p);
-  const size = convertVectorProp(s.s);
-  return new ShapeT(
-    ShapeType.Ellipse,
-    ShapeItem.EllipseShape,
-    new EllipseShapeT(pos.type, pos.value, size.type, size.value)
-  );
-}
-
-function convertPathShape(s: any): ShapeT {
-  const path = convertPathProp(s.ks);
-  return new ShapeT(
-    ShapeType.Path,
-    ShapeItem.PathShape,
-    new PathShapeT(path.type, path.value)
-  );
-}
-
-function convertFillShape(s: any): ShapeT {
-  const color = convertColorProp(s.c);
-  const opacity = convertScalarProp(s.o);
-  const rule = s.r === 2 ? FillRule.EvenOdd : FillRule.NonZero;
-  return new ShapeT(
-    ShapeType.Fill,
-    ShapeItem.FillShape,
-    new FillShapeT(color.type, color.value, opacity.type, opacity.value, rule)
-  );
-}
-
-function convertStrokeShape(s: any): ShapeT {
-  const color = convertColorProp(s.c);
-  const opacity = convertScalarProp(s.o);
-  const width = convertScalarProp(s.w);
-  const lc = (s.lc ?? 1) - 1; // Lottie 1-indexed → our 0-indexed enum
-  const lj = (s.lj ?? 1) - 1;
-  return new ShapeT(
-    ShapeType.Stroke,
-    ShapeItem.StrokeShape,
-    new StrokeShapeT(
-      color.type,
-      color.value,
-      opacity.type,
-      opacity.value,
-      width.type,
-      width.value,
-      lc as LineCap,
-      lj as LineJoin,
-      s.ml ?? 4
-    )
-  );
-}
-
-function convertGradientFillShape(s: any): ShapeT {
-  const gradType =
-    s.t === 2 ? GradientType.Radial : GradientType.Linear;
-  const start = convertVectorProp(s.s);
-  const end = convertVectorProp(s.e);
-  const opacity = convertScalarProp(s.o);
-  const rule = s.r === 2 ? FillRule.EvenOdd : FillRule.NonZero;
-  const stops = convertGradientStops(s.g);
-  return new ShapeT(
-    ShapeType.GradientFill,
-    ShapeItem.GradientFillShape,
-    new GradientFillShapeT(
-      gradType,
-      start.type,
-      start.value,
-      end.type,
-      end.value,
-      stops,
-      opacity.type,
-      opacity.value,
-      rule
-    )
-  );
-}
-
-function convertGradientStrokeShape(s: any): ShapeT {
-  const gradType =
-    s.t === 2 ? GradientType.Radial : GradientType.Linear;
-  const start = convertVectorProp(s.s);
-  const end = convertVectorProp(s.e);
-  const opacity = convertScalarProp(s.o);
-  const width = convertScalarProp(s.w);
-  const lc = (s.lc ?? 1) - 1;
-  const lj = (s.lj ?? 1) - 1;
-  const stops = convertGradientStops(s.g);
-  return new ShapeT(
-    ShapeType.GradientStroke,
-    ShapeItem.GradientStrokeShape,
-    new GradientStrokeShapeT(
-      gradType,
-      start.type,
-      start.value,
-      end.type,
-      end.value,
-      stops,
-      opacity.type,
-      opacity.value,
-      width.type,
-      width.value,
-      lc as LineCap,
-      lj as LineJoin,
-      s.ml ?? 4
-    )
-  );
-}
-
-function convertGradientStops(g: any): number[] {
-  if (!g?.k?.k) return [];
-  const raw: number[] = Array.isArray(g.k.k) ? g.k.k : [];
-  const count = g.p ?? 0;
-  // Lottie stores color stops as [stop, r, g, b, ...] with count entries,
-  // optionally followed by opacity stops. We merge to [stop, r, g, b, a, ...]
-  const stops: number[] = [];
-  for (let i = 0; i < count; i++) {
-    const base = i * 4;
-    stops.push(
-      raw[base] ?? 0,     // stop position
-      raw[base + 1] ?? 0, // r
-      raw[base + 2] ?? 0, // g
-      raw[base + 3] ?? 0, // b
-      1.0                  // a (default, opacity stops handled separately if present)
+/**
+ * Lottie gradient: `p` color stops as [pos, r, g, b] each, optionally followed by [pos, alpha]
+ * opacity stops (at their own positions). Kept raw; the player merges colors and opacities.
+ */
+function convertGradient(g: any): { count: number; raw: number[]; keyframes: GradientKeyframeT[] } {
+  const count = g?.p ?? 0;
+  const k = g?.k;
+  if (isAnimated(k)) {
+    const keyframes = keyframesWithValues(k.k).map(({ kf, value }) =>
+      make(GradientKeyframeT, { time: kf.t, stops: [...value], easing: easingAxis(kf, 0), hold: kf.h === 1 }),
     );
+    return { count, raw: keyframes[0]?.stops ?? [], keyframes };
   }
-  // If there are opacity stops after the color stops
-  const opacityOffset = count * 4;
-  if (raw.length > opacityOffset) {
-    const opacityCount = Math.floor((raw.length - opacityOffset) / 2);
-    for (let i = 0; i < Math.min(opacityCount, count); i++) {
-      const oi = opacityOffset + i * 2;
-      stops[i * 5 + 4] = raw[oi + 1] ?? 1.0;
-    }
-  }
-  return stops;
-}
-
-function convertTrimShape(s: any): ShapeT {
-  const start = convertScalarProp(s.s);
-  const end = convertScalarProp(s.e);
-  const offset = convertScalarProp(s.o);
-  const mode = s.m === 2 ? TrimMode.Individually : TrimMode.Simultaneously;
-  return new ShapeT(
-    ShapeType.Trim,
-    ShapeItem.TrimShape,
-    new TrimShapeT(
-      start.type,
-      start.value,
-      end.type,
-      end.value,
-      offset.type,
-      offset.value,
-      mode
-    )
-  );
-}
-
-function convertTransformShape(s: any): ShapeT {
-  return new ShapeT(
-    ShapeType.Transform,
-    ShapeItem.TransformShape,
-    new TransformShapeT(convertTransform(s))
-  );
+  return { count, raw: Array.isArray(k?.k) ? [...k.k] : [], keyframes: [] };
 }
 
 // ─── Masks ─────────────────────────────────────────────────────────────
 
-function convertMask(m: any): MaskT {
+const MASK_MODES: Record<string, MaskMode> = {
+  a: MaskMode.Add,
+  s: MaskMode.Subtract,
+  i: MaskMode.Intersect,
+  f: MaskMode.Difference,
+  d: MaskMode.Difference,
+};
+
+function convertMask(m: any): MaskT | null {
+  if (m.mode === 'n') return null; // "None" masks only feed expressions.
   const path = convertPathProp(m.pt);
-  const opacity = convertScalarProp(m.o);
-  const modeMap: Record<string, MaskMode> = {
-    a: MaskMode.Add,
-    s: MaskMode.Subtract,
-    i: MaskMode.Intersect,
-    d: MaskMode.Difference,
-  };
-  return new MaskT(
-    path.type,
-    path.value,
-    opacity.type,
-    opacity.value,
-    modeMap[m.mode] ?? MaskMode.Add,
-    m.inv ?? false
-  );
+  const opacity = convertScalarProp(m.o, 100);
+  const x = optionalScalar(m.x);
+  return make(MaskT, {
+    pathType: path.type, path: path.value, opacityType: opacity.type, opacity: opacity.value,
+    mode: MASK_MODES[m.mode] ?? MaskMode.Add, inverted: m.inv === true, expansionType: x.type, expansion: x.value,
+  });
 }
 
 // ─── Layers ────────────────────────────────────────────────────────────
 
-const LAYER_TYPE_MAP: Record<number, LayerType> = {
+const LAYER_TYPES: Record<number, LayerType> = {
   0: LayerType.Precomp,
   1: LayerType.Solid,
+  2: LayerType.Image,
   3: LayerType.Null,
   4: LayerType.Shape,
+  5: LayerType.Text,
 };
 
-function convertLayer(l: LottieLayer): LayerT {
-  const type = LAYER_TYPE_MAP[l.ty] ?? LayerType.Null;
-  const transform = convertTransform(l.ks);
-  const shapes = (l.shapes ?? [])
-    .map(convertShape)
-    .filter((s): s is ShapeT => s !== null);
-  const masks = (l.masksProperties ?? []).map(convertMask);
-  const timeRemap = l.tm ? convertScalarProp(l.tm) : null;
-
-  return new LayerT(
-    type,
-    l.ind ?? 0,
-    l.nm ?? null,
-    l.parent ?? -1,
-    l.ip,
-    l.op,
-    l.st ?? 0,
-    transform,
-    (l.bm ?? 0) as BlendMode,
-    (l.tt ?? 0) as MatteType,
+function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
+  if (l.ty === 5) opts.onUnsupported?.('text layer (kept, not drawn)');
+  const shapes = (l.shapes ?? []).map((s) => convertShape(s, opts)).filter((s): s is ShapeT => s !== null);
+  const masks = (l.masksProperties ?? []).map(convertMask).filter((m): m is MaskT => m !== null);
+  const tm = l.tm ? convertScalarProp(l.tm, 0) : null;
+  return make(LayerT, {
+    type: LAYER_TYPES[l.ty] ?? LayerType.Null,
+    index: l.ind ?? 0,
+    name: l.nm ?? null,
+    parentIndex: l.parent ?? -1,
+    inPoint: l.ip,
+    outPoint: l.op,
+    startTime: l.st ?? 0,
+    transform: convertTransform(l.ks),
+    blendMode: (l.bm ?? 0) as BlendMode,
+    matteType: (l.tt ?? 0) as MatteType,
     masks,
     shapes,
-    l.refId ?? null,
-    timeRemap?.type ?? ScalarValue.NONE,
-    timeRemap?.value ?? null,
-    l.sw ?? 0,
-    l.sh ?? 0,
-    l.sc ?? null
-  );
+    refId: l.refId ?? null,
+    timeRemapType: tm?.type ?? ScalarValue.NONE,
+    timeRemap: tm?.value ?? null,
+    solidWidth: l.sw ?? 0,
+    solidHeight: l.sh ?? 0,
+    solidColor: l.sc ?? null,
+    timeStretch: l.sr ?? 1,
+    hidden: l.hd === true,
+    isMatteSource: l.td === 1,
+    matteParent: l.tp ?? -1,
+    autoOrient: l.ao === 1,
+    precompWidth: l.w ?? 0,
+    precompHeight: l.h ?? 0,
+  });
+}
+
+// ─── Assets ────────────────────────────────────────────────────────────
+
+function decodeDataUri(uri: string): { mime: string; data: Uint8Array } | null {
+  const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(uri);
+  if (!m) return null;
+  const mime = m[1] ?? 'application/octet-stream';
+  const body = m[3];
+  if (m[2]) {
+    const bin = atob(body);
+    const data = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) data[i] = bin.charCodeAt(i);
+    return { mime, data };
+  }
+  return { mime, data: new TextEncoder().encode(decodeURIComponent(body)) };
+}
+
+function mimeFromName(name: string): string {
+  const ext = name.toLowerCase().split('.').pop();
+  return ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : ext === 'svg' ? 'image/svg+xml' : 'application/octet-stream';
+}
+
+function convertImage(a: LottieAsset, opts: ConvertOptions): ImageAssetT | null {
+  if (!a.p) return null;
+  let found: { mime: string; data: Uint8Array } | null = null;
+  if (a.e === 1 || a.p.startsWith('data:')) found = decodeDataUri(a.p);
+  else {
+    const data = opts.resolveImage?.(a.u ?? '', a.p) ?? null;
+    if (data) found = { mime: mimeFromName(a.p), data };
+    else opts.onUnsupported?.(`image "${a.p}" (not embedded and not resolved)`);
+  }
+  if (!found) return null;
+  return make(ImageAssetT, { id: a.id, width: a.w ?? 0, height: a.h ?? 0, mime: found.mime, data: Array.from(found.data) });
 }
 
 // ─── Root conversion ───────────────────────────────────────────────────
 
-function convertPrecomps(assets: LottieAsset[]): PrecompT[] {
-  return assets
-    .filter((a) => Array.isArray(a.layers))
-    .map(
-      (a) =>
-        new PrecompT(
-          a.id,
-          a.layers!.map(convertLayer)
-        )
-    );
+/** Convert a parsed Lottie animation to the object tree (before packing). */
+export function convertLottie(json: LottieAnimation, opts: ConvertOptions = {}): AnimationT {
+  const assets = json.assets ?? [];
+  return make(AnimationT, {
+    version: json.v ?? '0.0.0',
+    name: json.nm ?? null,
+    width: json.w,
+    height: json.h,
+    frameRate: json.fr,
+    inPoint: json.ip,
+    outPoint: json.op,
+    layers: json.layers.map((l) => convertLayer(l, opts)),
+    precomps: assets.filter((a) => Array.isArray(a.layers)).map((a) => new PrecompT(a.id, a.layers!.map((l) => convertLayer(l, opts)))),
+    images: assets.filter((a) => !Array.isArray(a.layers)).map((a) => convertImage(a, opts)).filter((i): i is ImageAssetT => i !== null),
+  });
 }
 
-export function convertLottieToYgganim(json: LottieAnimation): Uint8Array {
-  const anim = new AnimationT(
-    json.v ?? '0.0.0',
-    json.nm ?? null,
-    json.w,
-    json.h,
-    json.fr,
-    json.ip,
-    json.op,
-    json.layers.map(convertLayer),
-    convertPrecomps(json.assets ?? [])
-  );
-
+/** Pack an object tree into .ygganim bytes. */
+export function packAnimation(anim: AnimationT): Uint8Array {
   const builder = new flatbuffers.Builder(1024);
   const offset = anim.pack(builder);
   Animation.finishAnimationBuffer(builder, offset);
   return builder.asUint8Array();
+}
+
+export function convertLottieToYgganim(json: LottieAnimation, opts: ConvertOptions = {}): Uint8Array {
+  return packAnimation(convertLottie(json, opts));
 }

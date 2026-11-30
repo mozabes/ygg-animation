@@ -12,5 +12,8 @@ export enum ShapeType {
   GradientFill = 6,
   GradientStroke = 7,
   Trim = 8,
-  Transform = 9
+  Transform = 9,
+  Polystar = 10,
+  RoundedCorners = 11,
+  Repeater = 12
 }

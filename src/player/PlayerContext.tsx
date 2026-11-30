@@ -1,7 +1,5 @@
 import React, { useRef, useEffect, useState, useMemo, useContext, createContext, useCallback } from 'react';
-import type { AnimationItem } from 'lottie-web';
-import lottie from 'lottie-web';
-import { createPlayer, createPlayerFromAnimation, type YggPlayer } from './player.js';
+import { createPlayer, createPlayerFromAnimation, type PlayerOptions, type YggPlayer } from './player.js';
 import type { AnimationT } from '../schema/ygg-animation.js';
 
 // ─── Player context ──────────────────────────────────────────────────────
@@ -11,21 +9,27 @@ interface PlayerState {
   frame: number;
   totalFrames: number;
   frameRate: number;
+  inPoint: number;
 }
 
 type FrameCallback = (frame: number) => void;
+type StateCallback = (state: PlayerState) => void;
 
-interface PlayerContextValue {
-  /** Register a callback that fires every frame. Returns unsubscribe fn. */
+export interface PlayerContextValue {
+  /** Register a callback that fires every frame. Returns an unsubscribe function. */
   subscribe(cb: FrameCallback): () => void;
-  /** Register the YGGA canvas element for the player to render into. */
+  /** Register a callback for play / pause / load changes. Returns an unsubscribe function. */
+  subscribeState(cb: StateCallback): () => void;
+  /** Register the canvas the player renders into (YggCanvas does this). */
   registerCanvas(el: HTMLCanvasElement | null): void;
   play(): void;
   pause(): void;
   stop(): void;
   seek(frame: number): void;
-  /** Read current state (ref-based, no re-render). */
+  /** Current state, read from a ref (no re-render). */
   getState(): PlayerState;
+  /** The underlying player, once created. */
+  getPlayer(): YggPlayer | null;
 }
 
 const PlayerContext = createContext<PlayerContextValue | null>(null);
@@ -39,165 +43,107 @@ export function usePlayerContext(): PlayerContextValue {
 // ─── PlayerProvider ──────────────────────────────────────────────────────
 
 interface PlayerProviderProps {
-  data: Uint8Array | null;
+  /** .ygganim bytes. */
+  data?: Uint8Array | null;
+  /** Or an already-decoded animation. */
+  anim?: AnimationT | null;
   autoplay?: boolean;
+  /** Passed through to the player (loop, speed, segment, fit, ...). */
+  options?: Omit<PlayerOptions, 'autoplay'>;
   children: React.ReactNode;
 }
 
-export function PlayerProvider({ data, autoplay = true, children }: PlayerProviderProps) {
+export function PlayerProvider({ data = null, anim = null, autoplay = true, options, children }: PlayerProviderProps) {
   const playerRef = useRef<YggPlayer | null>(null);
-  const subscribersRef = useRef<Set<FrameCallback>>(new Set());
+  const frameSubs = useRef<Set<FrameCallback>>(new Set());
+  const stateSubs = useRef<Set<StateCallback>>(new Set());
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef<PlayerState>({ playing: false, frame: 0, totalFrames: 0, frameRate: 0 });
+  const stateRef = useRef<PlayerState>({ playing: false, frame: 0, totalFrames: 0, frameRate: 0, inPoint: 0 });
 
-  // Stable context value — methods close over refs, never changes identity
-  const ctx = useMemo<PlayerContextValue>(() => ({
-    registerCanvas(el: HTMLCanvasElement | null) {
-      canvasRef.current = el;
-    },
-    subscribe(cb: FrameCallback) {
-      subscribersRef.current.add(cb);
-      return () => { subscribersRef.current.delete(cb); };
-    },
-    play() {
-      playerRef.current?.play();
-      stateRef.current.playing = true;
-    },
-    pause() {
-      playerRef.current?.pause();
-      stateRef.current.playing = false;
-    },
-    stop() {
-      playerRef.current?.stop();
-      stateRef.current.playing = false;
-      stateRef.current.frame = 0;
-      for (const cb of subscribersRef.current) cb(0);
-    },
-    seek(frame: number) {
-      playerRef.current?.seek(frame);
-      stateRef.current.frame = frame;
-      for (const cb of subscribersRef.current) cb(frame);
-    },
-    getState() {
-      return stateRef.current;
-    },
-  }), []);
+  const ctx = useMemo<PlayerContextValue>(() => {
+    const notifyState = () => {
+      const p = playerRef.current;
+      if (p) stateRef.current.playing = p.playing;
+      for (const cb of stateSubs.current) cb(stateRef.current);
+    };
+    const notifyFrame = (f: number) => {
+      stateRef.current.frame = f;
+      for (const cb of frameSubs.current) cb(f);
+    };
+    return {
+      registerCanvas(el) {
+        canvasRef.current = el;
+      },
+      subscribe(cb) {
+        frameSubs.current.add(cb);
+        return () => void frameSubs.current.delete(cb);
+      },
+      subscribeState(cb) {
+        stateSubs.current.add(cb);
+        return () => void stateSubs.current.delete(cb);
+      },
+      play() {
+        playerRef.current?.play();
+        notifyState();
+      },
+      pause() {
+        playerRef.current?.pause();
+        notifyState();
+      },
+      stop() {
+        const p = playerRef.current;
+        p?.stop();
+        notifyState();
+        if (p) notifyFrame(p.currentFrame);
+      },
+      seek(frame) {
+        playerRef.current?.seek(frame);
+      },
+      getState: () => stateRef.current,
+      getPlayer: () => playerRef.current,
+      _notifyState: notifyState,
+      _notifyFrame: notifyFrame,
+    } as PlayerContextValue & { _notifyState(): void; _notifyFrame(f: number): void };
+  }, []);
 
-  // Create/destroy player when data or canvas changes
+  const optionsKey = JSON.stringify(options ?? {});
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !data) return;
-
-    const player = createPlayer(canvas, data);
+    if (!canvas || (!data && !anim)) return;
+    const internal = ctx as PlayerContextValue & { _notifyState(): void; _notifyFrame(f: number): void };
+    const player = anim ? createPlayerFromAnimation(canvas, anim, options) : createPlayer(canvas, data!, options);
     playerRef.current = player;
     stateRef.current = {
       playing: false,
       frame: player.currentFrame,
       totalFrames: player.totalFrames,
       frameRate: player.frameRate,
+      inPoint: player.inPoint,
     };
-
-    player.onFrame = (f) => {
-      stateRef.current.frame = f;
-      for (const cb of subscribersRef.current) cb(f);
-    };
-
-    if (autoplay) {
-      player.play();
-      stateRef.current.playing = true;
-    }
-
+    player.onFrame = (f) => internal._notifyFrame(f);
+    player.onComplete = () => internal._notifyState();
+    if (autoplay) player.play();
+    internal._notifyState();
+    internal._notifyFrame(player.currentFrame);
     return () => {
       player.destroy();
       playerRef.current = null;
     };
-  }, [data, autoplay]);
+    // options are compared by value (optionsKey)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, anim, autoplay, optionsKey, ctx]);
 
   return <PlayerContext.Provider value={ctx}>{children}</PlayerContext.Provider>;
 }
 
-// ─── AnimPlayerProvider ──────────────────────────────────────────────────
-// Like PlayerProvider but takes a deserialized AnimationT directly
-
-interface AnimPlayerProviderProps {
-  anim: AnimationT | null;
-  autoplay?: boolean;
-  children: React.ReactNode;
-}
-
-export function AnimPlayerProvider({ anim, autoplay = true, children }: AnimPlayerProviderProps) {
-  const playerRef = useRef<YggPlayer | null>(null);
-  const subscribersRef = useRef<Set<FrameCallback>>(new Set());
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef<PlayerState>({ playing: false, frame: 0, totalFrames: 0, frameRate: 0 });
-
-  const ctx = useMemo<PlayerContextValue>(() => ({
-    registerCanvas(el: HTMLCanvasElement | null) {
-      canvasRef.current = el;
-    },
-    subscribe(cb: FrameCallback) {
-      subscribersRef.current.add(cb);
-      return () => { subscribersRef.current.delete(cb); };
-    },
-    play() {
-      playerRef.current?.play();
-      stateRef.current.playing = true;
-    },
-    pause() {
-      playerRef.current?.pause();
-      stateRef.current.playing = false;
-    },
-    stop() {
-      playerRef.current?.stop();
-      stateRef.current.playing = false;
-      stateRef.current.frame = 0;
-      for (const cb of subscribersRef.current) cb(0);
-    },
-    seek(frame: number) {
-      playerRef.current?.seek(frame);
-      stateRef.current.frame = frame;
-      for (const cb of subscribersRef.current) cb(frame);
-    },
-    getState() {
-      return stateRef.current;
-    },
-  }), []);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !anim) return;
-
-    const player = createPlayerFromAnimation(canvas, anim);
-    playerRef.current = player;
-    stateRef.current = {
-      playing: false,
-      frame: player.currentFrame,
-      totalFrames: player.totalFrames,
-      frameRate: player.frameRate,
-    };
-
-    player.onFrame = (f) => {
-      stateRef.current.frame = f;
-      for (const cb of subscribersRef.current) cb(f);
-    };
-
-    if (autoplay) {
-      player.play();
-      stateRef.current.playing = true;
-    }
-
-    return () => {
-      player.destroy();
-      playerRef.current = null;
-    };
-  }, [anim, autoplay]);
-
-  return <PlayerContext.Provider value={ctx}>{children}</PlayerContext.Provider>;
+/** PlayerProvider for an already-decoded animation (kept for existing callers). */
+export function AnimPlayerProvider(props: Omit<PlayerProviderProps, 'data'> & { anim: AnimationT | null }) {
+  return <PlayerProvider {...props} />;
 }
 
 // ─── YggCanvas ───────────────────────────────────────────────────────────
 
-export function YggCanvas({ style }: { style?: React.CSSProperties }) {
+export function YggCanvas({ style, className }: { style?: React.CSSProperties; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const ctx = usePlayerContext();
 
@@ -206,43 +152,7 @@ export function YggCanvas({ style }: { style?: React.CSSProperties }) {
     return () => ctx.registerCanvas(null);
   }, [ctx]);
 
-  return <canvas ref={ref} style={{ border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, ...style }} />;
-}
-
-// ─── LottieCanvas ────────────────────────────────────────────────────────
-
-export function LottieCanvas({ jsonUrl, style }: { jsonUrl: string; style?: React.CSSProperties }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const ctx = usePlayerContext();
-
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    const anim: AnimationItem = lottie.loadAnimation({
-      container: containerRef.current,
-      renderer: 'canvas',
-      loop: false,
-      autoplay: false,
-      path: jsonUrl,
-    });
-
-    // Sync lottie-web to YGGA player's frame clock
-    const unsub = ctx.subscribe((frame) => {
-      anim.goToAndStop(frame, true);
-    });
-
-    return () => {
-      unsub();
-      anim.destroy();
-    };
-  }, [jsonUrl, ctx]);
-
-  return (
-    <div
-      ref={containerRef}
-      style={{ border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, overflow: 'hidden', ...style }}
-    />
-  );
+  return <canvas ref={ref} className={className} style={style} />;
 }
 
 // ─── PlayerControls ──────────────────────────────────────────────────────
@@ -251,60 +161,45 @@ export function PlayerControls() {
   const ctx = usePlayerContext();
   const sliderRef = useRef<HTMLInputElement>(null);
   const frameRef = useRef<HTMLSpanElement>(null);
+  const [state, setState] = useState(() => ({ ...ctx.getState() }));
 
-  // One-time read for structural values that don't change per frame
-  const { totalFrames, frameRate } = ctx.getState();
+  useEffect(() => ctx.subscribeState((s) => setState({ ...s })), [ctx]);
 
-  // Subscribe to frame updates — write directly to DOM via refs
   useEffect(() => {
     return ctx.subscribe((frame) => {
+      const { totalFrames, frameRate, inPoint } = ctx.getState();
       if (sliderRef.current) sliderRef.current.value = String(frame);
       if (frameRef.current) {
-        frameRef.current.textContent = `${Math.round(frame)} / ${Math.round(totalFrames)} @ ${frameRate.toFixed(1)}fps`;
+        frameRef.current.textContent = `${Math.round(frame - inPoint)} / ${Math.round(totalFrames)} @ ${frameRate.toFixed(1)}fps`;
       }
     });
-  }, [ctx, totalFrames, frameRate]);
-
-  // Play/pause needs a single re-render for the button label
-  const [playing, setPlaying] = useState(true);
+  }, [ctx]);
 
   const handlePlayPause = useCallback(() => {
-    if (ctx.getState().playing) {
-      ctx.pause();
-      setPlaying(false);
-    } else {
-      ctx.play();
-      setPlaying(true);
-    }
-  }, [ctx]);
-
-  const handleStop = useCallback(() => {
-    ctx.stop();
-    setPlaying(false);
-  }, [ctx]);
-
-  const handleSeek = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    ctx.seek(parseFloat(e.target.value));
+    if (ctx.getState().playing) ctx.pause();
+    else ctx.play();
   }, [ctx]);
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#ccc', fontFamily: 'monospace', fontSize: 12 }}>
       <button onClick={handlePlayPause} style={btnStyle}>
-        {playing ? 'Pause' : 'Play'}
+        {state.playing ? 'Pause' : 'Play'}
       </button>
-      <button onClick={handleStop} style={btnStyle}>Stop</button>
+      <button onClick={() => ctx.stop()} style={btnStyle}>
+        Stop
+      </button>
       <input
         ref={sliderRef}
         type="range"
-        min={0}
-        max={totalFrames}
-        step={1}
-        defaultValue={0}
-        onChange={handleSeek}
+        min={state.inPoint}
+        max={state.inPoint + state.totalFrames}
+        step={0.01}
+        defaultValue={state.inPoint}
+        onChange={(e) => ctx.seek(parseFloat(e.target.value))}
         style={{ width: 200 }}
       />
       <span ref={frameRef}>
-        0 / {Math.round(totalFrames)} @ {frameRate.toFixed(1)}fps
+        0 / {Math.round(state.totalFrames)} @ {state.frameRate.toFixed(1)}fps
       </span>
     </div>
   );
@@ -320,55 +215,3 @@ export const btnStyle: React.CSSProperties = {
   fontFamily: 'monospace',
   fontSize: 12,
 };
-
-// ─── Sample loader ───────────────────────────────────────────────────────
-
-export function useSampleData(name: string): Uint8Array | null {
-  const [data, setData] = useState<Uint8Array | null>(null);
-
-  useEffect(() => {
-    fetch(new URL(`../../samples/${name}`, import.meta.url).href)
-      .then((r) => r.arrayBuffer())
-      .then((buf) => setData(new Uint8Array(buf)))
-      .catch((err) => console.error(`Failed to load ${name}:`, err));
-  }, [name]);
-
-  return data;
-}
-
-// ─── Comparison wrapper ──────────────────────────────────────────────────
-
-const labelStyle: React.CSSProperties = {
-  color: '#888',
-  fontFamily: 'monospace',
-  fontSize: 11,
-  textTransform: 'uppercase',
-  letterSpacing: '0.05em',
-};
-
-export function ComparisonStory({ filename }: { filename: string }) {
-  const data = useSampleData(`${filename}.ygganim`);
-  const jsonUrl = new URL(`../../samples/${filename}.json`, import.meta.url).href;
-
-  if (!data) {
-    return <div style={{ color: '#888', fontFamily: 'monospace' }}>Loading {filename}...</div>;
-  }
-
-  return (
-    <PlayerProvider data={data}>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16 }}>
-        <div style={{ display: 'flex', gap: 32, alignItems: 'flex-start' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-            <span style={labelStyle}>YGGA Player</span>
-            <YggCanvas />
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-            <span style={labelStyle}>lottie-web Reference</span>
-            <LottieCanvas jsonUrl={jsonUrl} />
-          </div>
-        </div>
-        <PlayerControls />
-      </div>
-    </PlayerProvider>
-  );
-}

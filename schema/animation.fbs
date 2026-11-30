@@ -5,8 +5,11 @@ namespace YggAnimation;
 enum LayerType : byte {
   Precomp = 0,
   Solid = 1,
+  Image = 2,
   Null = 3,
-  Shape = 4
+  Shape = 4,
+  /// Text layers are carried through (transform, timing, parenting) but not drawn yet.
+  Text = 5
 }
 
 enum ShapeType : byte {
@@ -19,7 +22,10 @@ enum ShapeType : byte {
   GradientFill = 6,
   GradientStroke = 7,
   Trim = 8,
-  Transform = 9
+  Transform = 9,
+  Polystar = 10,
+  RoundedCorners = 11,
+  Repeater = 12
 }
 
 enum GradientType : byte {
@@ -83,6 +89,22 @@ enum FillRule : byte {
   EvenOdd = 1
 }
 
+enum PolystarType : byte {
+  Star = 1,
+  Polygon = 2
+}
+
+enum RepeaterComposite : byte {
+  Above = 1,
+  Below = 2
+}
+
+enum DashKind : byte {
+  Dash = 0,
+  Gap = 1,
+  Offset = 2
+}
+
 // ─── Keyframe types ─────────────────────────────────────────────────
 
 /// Cubic bezier easing handle: 4 floats (outX, outY, inX, inY)
@@ -97,13 +119,27 @@ table ScalarKeyframe {
   time: float;
   value: float;
   easing: BezierHandle;
+  /// Hold: keep this value until the next keyframe (no interpolation).
+  hold: bool = false;
 }
 
 table VectorKeyframe {
   time: float;
   x: float;
   y: float;
+  /// Easing for x (and for y too when easing_y is absent).
   easing: BezierHandle;
+  hold: bool = false;
+  /// Separate easing for the y axis, when the source eases the axes differently.
+  easing_y: BezierHandle;
+  /// Motion path: when set, the segment from this keyframe to the next travels along a cubic
+  /// at constant speed (eased by `easing`). Both tangents belong to this segment (Lottie
+  /// `to` / `ti`): control points are (x, y) + out_tangent and next + in_tangent.
+  spatial: bool = false;
+  out_tangent_x: float;
+  out_tangent_y: float;
+  in_tangent_x: float;
+  in_tangent_y: float;
 }
 
 table PathKeyframe {
@@ -112,6 +148,7 @@ table PathKeyframe {
   vertices: [float];
   closed: bool;
   easing: BezierHandle;
+  hold: bool = false;
 }
 
 table ColorKeyframe {
@@ -121,6 +158,15 @@ table ColorKeyframe {
   b: float;
   a: float;
   easing: BezierHandle;
+  hold: bool = false;
+}
+
+/// Animated gradient: the raw stop array at each keyframe (same layout as raw_stops).
+table GradientKeyframe {
+  time: float;
+  stops: [float];
+  easing: BezierHandle;
+  hold: bool = false;
 }
 
 // ─── Animated property unions ────────────────────────────────────────
@@ -191,6 +237,15 @@ table Transform {
   scale: VectorValue;
   rotation: ScalarValue;
   opacity: ScalarValue;
+  /// Degrees.
+  skew: ScalarValue;
+  /// Degrees.
+  skew_axis: ScalarValue;
+  /// Separate x / y position (After Effects "Separate Dimensions"); used instead of
+  /// `position` when split_position is set.
+  split_position: bool = false;
+  position_x: ScalarValue;
+  position_y: ScalarValue;
 }
 
 // ─── Shapes ─────────────────────────────────────────────────────────
@@ -199,11 +254,14 @@ table RectShape {
   position: VectorValue;
   size: VectorValue;
   roundness: ScalarValue;
+  /// 1 clockwise, 3 counter-clockwise. Decides where trim paths start and run.
+  direction: byte = 1;
 }
 
 table EllipseShape {
   position: VectorValue;
   size: VectorValue;
+  direction: byte = 1;
 }
 
 table PathShape {
@@ -223,6 +281,12 @@ table StrokeShape {
   line_cap: LineCap = Butt;
   line_join: LineJoin = Miter;
   miter_limit: float = 4.0;
+  dashes: [Dash];
+}
+
+table Dash {
+  kind: DashKind;
+  value: ScalarValue;
 }
 
 table GradientFillShape {
@@ -233,6 +297,15 @@ table GradientFillShape {
   stops: [float];
   opacity: ScalarValue;
   rule: FillRule = NonZero;
+  /// Lottie's own stop layout: color_stop_count x [pos, r, g, b], then optional
+  /// [pos, alpha] opacity stops. Supersedes `stops` when color_stop_count > 0, because the
+  /// opacity stops have their own positions and the stops can be animated.
+  color_stop_count: int;
+  raw_stops: [float];
+  raw_stops_keyframes: [GradientKeyframe];
+  /// Radial only: focal point offset as a fraction of the radius, and its angle (degrees).
+  highlight_length: ScalarValue;
+  highlight_angle: ScalarValue;
 }
 
 table GradientStrokeShape {
@@ -246,6 +319,12 @@ table GradientStrokeShape {
   line_cap: LineCap = Butt;
   line_join: LineJoin = Miter;
   miter_limit: float = 4.0;
+  color_stop_count: int;
+  raw_stops: [float];
+  raw_stops_keyframes: [GradientKeyframe];
+  highlight_length: ScalarValue;
+  highlight_angle: ScalarValue;
+  dashes: [Dash];
 }
 
 table TrimShape {
@@ -257,6 +336,36 @@ table TrimShape {
 
 table TransformShape {
   transform: Transform;
+}
+
+table PolystarShape {
+  star_type: PolystarType = Star;
+  position: VectorValue;
+  points: ScalarValue;
+  /// Degrees.
+  rotation: ScalarValue;
+  outer_radius: ScalarValue;
+  /// Percent.
+  outer_roundness: ScalarValue;
+  /// Star only.
+  inner_radius: ScalarValue;
+  inner_roundness: ScalarValue;
+  direction: byte = 1;
+}
+
+table RoundedCornersShape {
+  radius: ScalarValue;
+}
+
+/// Replaces the items above it with `copies` copies, each further transformed.
+table RepeaterShape {
+  copies: ScalarValue;
+  offset: ScalarValue;
+  composite: RepeaterComposite = Above;
+  transform: Transform;
+  /// Percent, for the first and last copy.
+  start_opacity: ScalarValue;
+  end_opacity: ScalarValue;
 }
 
 table GroupShape {
@@ -274,7 +383,10 @@ union ShapeItem {
   GradientFillShape,
   GradientStrokeShape,
   TrimShape,
-  TransformShape
+  TransformShape,
+  PolystarShape,
+  RoundedCornersShape,
+  RepeaterShape
 }
 
 /// Wrapper to allow vectors of union types
@@ -290,6 +402,8 @@ table Mask {
   opacity: ScalarValue;
   mode: MaskMode = Add;
   inverted: bool = false;
+  /// Grows (positive) or shrinks (negative) the mask outline, in pixels.
+  expansion: ScalarValue;
 }
 
 // ─── Layers ─────────────────────────────────────────────────────────
@@ -318,6 +432,20 @@ table Layer {
   solid_width: int;
   solid_height: int;
   solid_color: string;
+
+  /// Precomp time runs at 1 / time_stretch.
+  time_stretch: float = 1.0;
+  /// Not drawn, but still usable as a parent.
+  hidden: bool = false;
+  /// Track matte source (Lottie `td`): drawn only as another layer's matte.
+  is_matte_source: bool = false;
+  /// Index of this layer's matte source (Lottie `tp`); -1 means the layer above it.
+  matte_parent: int = -1;
+  /// Rotate along the position's motion path.
+  auto_orient: bool = false;
+  /// Precomp layers clip to this box.
+  precomp_width: float;
+  precomp_height: float;
 }
 
 // ─── Precomp assets ─────────────────────────────────────────────────
@@ -325,6 +453,15 @@ table Layer {
 table Precomp {
   id: string;
   layers: [Layer];
+}
+
+/// An embedded bitmap for image layers (which reference it by `ref_id`).
+table ImageAsset {
+  id: string;
+  width: float;
+  height: float;
+  mime: string;
+  data: [ubyte];
 }
 
 // ─── Root ───────────────────────────────────────────────────────────
@@ -339,6 +476,7 @@ table Animation {
   out_point: float;
   layers: [Layer];
   precomps: [Precomp];
+  images: [ImageAsset];
 }
 
 root_type Animation;

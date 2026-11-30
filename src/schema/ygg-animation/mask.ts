@@ -61,8 +61,21 @@ inverted():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+expansionType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+/**
+ * Grows (positive) or shrinks (negative) the mask outline, in pixels.
+ */
+expansion<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 18);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
 static startMask(builder:flatbuffers.Builder) {
-  builder.startObject(6);
+  builder.startObject(8);
 }
 
 static addPathType(builder:flatbuffers.Builder, pathType:PathValue) {
@@ -89,12 +102,20 @@ static addInverted(builder:flatbuffers.Builder, inverted:boolean) {
   builder.addFieldInt8(5, +inverted, +false);
 }
 
+static addExpansionType(builder:flatbuffers.Builder, expansionType:ScalarValue) {
+  builder.addFieldInt8(6, expansionType, ScalarValue.NONE);
+}
+
+static addExpansion(builder:flatbuffers.Builder, expansionOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(7, expansionOffset, 0);
+}
+
 static endMask(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createMask(builder:flatbuffers.Builder, pathType:PathValue, pathOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, mode:MaskMode, inverted:boolean):flatbuffers.Offset {
+static createMask(builder:flatbuffers.Builder, pathType:PathValue, pathOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, mode:MaskMode, inverted:boolean, expansionType:ScalarValue, expansionOffset:flatbuffers.Offset):flatbuffers.Offset {
   Mask.startMask(builder);
   Mask.addPathType(builder, pathType);
   Mask.addPath(builder, pathOffset);
@@ -102,6 +123,8 @@ static createMask(builder:flatbuffers.Builder, pathType:PathValue, pathOffset:fl
   Mask.addOpacity(builder, opacityOffset);
   Mask.addMode(builder, mode);
   Mask.addInverted(builder, inverted);
+  Mask.addExpansionType(builder, expansionType);
+  Mask.addExpansion(builder, expansionOffset);
   return Mask.endMask(builder);
 }
 
@@ -120,7 +143,13 @@ unpack(): MaskT {
       return temp.unpack()
   })(),
     this.mode(),
-    this.inverted()
+    this.inverted(),
+    this.expansionType(),
+    (() => {
+      const temp = unionToScalarValue(this.expansionType(), this.expansion.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })()
   );
 }
 
@@ -140,6 +169,12 @@ unpackTo(_o: MaskT): void {
   })();
   _o.mode = this.mode();
   _o.inverted = this.inverted();
+  _o.expansionType = this.expansionType();
+  _o.expansion = (() => {
+      const temp = unionToScalarValue(this.expansionType(), this.expansion.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
 }
 }
 
@@ -150,13 +185,16 @@ constructor(
   public opacityType: ScalarValue = ScalarValue.NONE,
   public opacity: AnimatedScalarT|StaticScalarT|null = null,
   public mode: MaskMode = MaskMode.Add,
-  public inverted: boolean = false
+  public inverted: boolean = false,
+  public expansionType: ScalarValue = ScalarValue.NONE,
+  public expansion: AnimatedScalarT|StaticScalarT|null = null
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const path = builder.createObjectOffset(this.path);
   const opacity = builder.createObjectOffset(this.opacity);
+  const expansion = builder.createObjectOffset(this.expansion);
 
   return Mask.createMask(builder,
     this.pathType,
@@ -164,7 +202,9 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.opacityType,
     opacity,
     this.mode,
-    this.inverted
+    this.inverted,
+    this.expansionType,
+    expansion
   );
 }
 }

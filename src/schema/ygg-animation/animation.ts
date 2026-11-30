@@ -4,6 +4,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { ImageAsset, ImageAssetT } from '../ygg-animation/image-asset.js';
 import { Layer, LayerT } from '../ygg-animation/layer.js';
 import { Precomp, PrecompT } from '../ygg-animation/precomp.js';
 
@@ -89,8 +90,18 @@ precompsLength():number {
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
+images(index: number, obj?:ImageAsset):ImageAsset|null {
+  const offset = this.bb!.__offset(this.bb_pos, 22);
+  return offset ? (obj || new ImageAsset()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+imagesLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 22);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
 static startAnimation(builder:flatbuffers.Builder) {
-  builder.startObject(9);
+  builder.startObject(10);
 }
 
 static addVersion(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset) {
@@ -153,6 +164,22 @@ static startPrecompsVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
+static addImages(builder:flatbuffers.Builder, imagesOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(9, imagesOffset, 0);
+}
+
+static createImagesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startImagesVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
 static endAnimation(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -166,7 +193,7 @@ static finishSizePrefixedAnimationBuffer(builder:flatbuffers.Builder, offset:fla
   builder.finish(offset, 'YGGA', true);
 }
 
-static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, width:number, height:number, frameRate:number, inPoint:number, outPoint:number, layersOffset:flatbuffers.Offset, precompsOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, width:number, height:number, frameRate:number, inPoint:number, outPoint:number, layersOffset:flatbuffers.Offset, precompsOffset:flatbuffers.Offset, imagesOffset:flatbuffers.Offset):flatbuffers.Offset {
   Animation.startAnimation(builder);
   Animation.addVersion(builder, versionOffset);
   Animation.addName(builder, nameOffset);
@@ -177,6 +204,7 @@ static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Of
   Animation.addOutPoint(builder, outPoint);
   Animation.addLayers(builder, layersOffset);
   Animation.addPrecomps(builder, precompsOffset);
+  Animation.addImages(builder, imagesOffset);
   return Animation.endAnimation(builder);
 }
 
@@ -190,7 +218,8 @@ unpack(): AnimationT {
     this.inPoint(),
     this.outPoint(),
     this.bb!.createObjList<Layer, LayerT>(this.layers.bind(this), this.layersLength()),
-    this.bb!.createObjList<Precomp, PrecompT>(this.precomps.bind(this), this.precompsLength())
+    this.bb!.createObjList<Precomp, PrecompT>(this.precomps.bind(this), this.precompsLength()),
+    this.bb!.createObjList<ImageAsset, ImageAssetT>(this.images.bind(this), this.imagesLength())
   );
 }
 
@@ -205,6 +234,7 @@ unpackTo(_o: AnimationT): void {
   _o.outPoint = this.outPoint();
   _o.layers = this.bb!.createObjList<Layer, LayerT>(this.layers.bind(this), this.layersLength());
   _o.precomps = this.bb!.createObjList<Precomp, PrecompT>(this.precomps.bind(this), this.precompsLength());
+  _o.images = this.bb!.createObjList<ImageAsset, ImageAssetT>(this.images.bind(this), this.imagesLength());
 }
 }
 
@@ -218,7 +248,8 @@ constructor(
   public inPoint: number = 0.0,
   public outPoint: number = 0.0,
   public layers: (LayerT)[] = [],
-  public precomps: (PrecompT)[] = []
+  public precomps: (PrecompT)[] = [],
+  public images: (ImageAssetT)[] = []
 ){}
 
 
@@ -227,6 +258,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const name = (this.name !== null ? builder.createString(this.name!) : 0);
   const layers = Animation.createLayersVector(builder, builder.createObjectOffsetList(this.layers));
   const precomps = Animation.createPrecompsVector(builder, builder.createObjectOffsetList(this.precomps));
+  const images = Animation.createImagesVector(builder, builder.createObjectOffsetList(this.images));
 
   return Animation.createAnimation(builder,
     version,
@@ -237,7 +269,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.inPoint,
     this.outPoint,
     layers,
-    precomps
+    precomps,
+    images
   );
 }
 }

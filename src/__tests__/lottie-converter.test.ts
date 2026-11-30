@@ -77,8 +77,8 @@ describe('convertLottieToYgganim — sample round-trip', () => {
     const gradFill = shapes.find((s) => s.type === ShapeType.GradientFill);
     expect(gradFill).toBeDefined();
     const gf = gradFill!.item as GradientFillShapeT;
-    expect(gf.stops.length).toBeGreaterThan(0);
-    expect(gf.stops.length % 5).toBe(0); // 5 floats per stop
+    expect(gf.colorStopCount).toBeGreaterThan(0);
+    expect(gf.rawStops.length).toBeGreaterThanOrEqual(gf.colorStopCount * 4);
   });
 
   it('converts masks.json', () => {
@@ -516,20 +516,11 @@ describe('gradient stops', () => {
     expect(shape.type).toBe(ShapeType.GradientFill);
     const gf = shape.item as GradientFillShapeT;
     expect(gf.gradientType).toBe(GradientType.Linear);
-    // 2 stops * 5 floats = 10
-    expect(gf.stops.length).toBe(10);
-    // First stop: position=0, r=1, g=0, b=0, a=1
-    expect(gf.stops[0]).toBe(0);
-    expect(gf.stops[1]).toBe(1);
-    expect(gf.stops[2]).toBe(0);
-    expect(gf.stops[3]).toBe(0);
-    expect(gf.stops[4]).toBe(1); // default alpha
-    // Second stop: position=1, r=0, g=0, b=1
-    expect(gf.stops[5]).toBe(1);
-    expect(gf.stops[6]).toBe(0);
-    expect(gf.stops[7]).toBe(0);
-    expect(gf.stops[8]).toBe(1);
-    expect(gf.stops[9]).toBe(1);
+    // Kept in Lottie's raw layout ([pos, r, g, b] per color stop); the player merges in
+    // any opacity stops, which have their own positions.
+    expect(gf.colorStopCount).toBe(2);
+    expect(gf.rawStops).toEqual([0, 1, 0, 0, 1, 0, 0, 1]);
+    expect(gf.rawStopsKeyframes.length).toBe(0);
   });
 
   it('handles radial gradient type', () => {
@@ -655,7 +646,7 @@ describe('edge cases', () => {
     expect(t).not.toBeNull();
   });
 
-  it('skips unsupported shape types (repeater, polystar)', () => {
+  it('keeps repeaters and polystars', () => {
     const anim = roundTrip({
       w: 100, h: 100, fr: 30, ip: 0, op: 30,
       layers: [{
@@ -667,9 +658,28 @@ describe('edge cases', () => {
         ],
       }],
     });
-    // Only the rect should survive; rp and sr are skipped
-    expect(anim.layers[0].shapes.length).toBe(1);
-    expect(anim.layers[0].shapes[0].type).toBe(ShapeType.Rect);
+    expect(anim.layers[0].shapes.map((s) => s.type)).toEqual([ShapeType.Repeater, ShapeType.Polystar, ShapeType.Rect]);
+  });
+
+  it('drops shapes it cannot draw, and reports them', () => {
+    const dropped: string[] = [];
+    const binary = convertLottieToYgganim(
+      {
+        w: 100, h: 100, fr: 30, ip: 0, op: 30,
+        layers: [{
+          ty: 4, ind: 1, ip: 0, op: 30, ks: {},
+          shapes: [
+            { ty: 'mm', mm: 1 },
+            { ty: 'rc', hd: true, p: { a: 0, k: [0, 0] }, s: { a: 0, k: [10, 10] }, r: { a: 0, k: 0 } },
+            { ty: 'rc', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [10, 10] }, r: { a: 0, k: 0 } },
+          ],
+        }],
+      } as never,
+      { onUnsupported: (f) => dropped.push(f) },
+    );
+    const anim = Animation.getRootAsAnimation(new flatbuffers.ByteBuffer(binary)).unpack();
+    expect(anim.layers[0].shapes.map((s) => s.type)).toEqual([ShapeType.Rect]);
+    expect(dropped).toEqual(['merge paths']);
   });
 
   it('produces valid FlatBuffers binary with YGGA identifier', () => {

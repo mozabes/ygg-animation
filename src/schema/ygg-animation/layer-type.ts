@@ -5,6 +5,12 @@
 export enum LayerType {
   Precomp = 0,
   Solid = 1,
+  Image = 2,
   Null = 3,
-  Shape = 4
+  Shape = 4,
+
+  /**
+   * Text layers are carried through (transform, timing, parenting) but not drawn yet.
+   */
+  Text = 5
 }

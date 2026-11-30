@@ -58,8 +58,13 @@ easing(obj?:BezierHandle):BezierHandle|null {
   return offset ? (obj || new BezierHandle()).__init(this.bb_pos + offset, this.bb!) : null;
 }
 
+hold():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 12);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
 static startPathKeyframe(builder:flatbuffers.Builder) {
-  builder.startObject(4);
+  builder.startObject(5);
 }
 
 static addTime(builder:flatbuffers.Builder, time:number) {
@@ -95,6 +100,10 @@ static addEasing(builder:flatbuffers.Builder, easingOffset:flatbuffers.Offset) {
   builder.addFieldStruct(3, easingOffset, 0);
 }
 
+static addHold(builder:flatbuffers.Builder, hold:boolean) {
+  builder.addFieldInt8(4, +hold, +false);
+}
+
 static endPathKeyframe(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -106,7 +115,8 @@ unpack(): PathKeyframeT {
     this.time(),
     this.bb!.createScalarList<number>(this.vertices.bind(this), this.verticesLength()),
     this.closed(),
-    (this.easing() !== null ? this.easing()!.unpack() : null)
+    (this.easing() !== null ? this.easing()!.unpack() : null),
+    this.hold()
   );
 }
 
@@ -116,6 +126,7 @@ unpackTo(_o: PathKeyframeT): void {
   _o.vertices = this.bb!.createScalarList<number>(this.vertices.bind(this), this.verticesLength());
   _o.closed = this.closed();
   _o.easing = (this.easing() !== null ? this.easing()!.unpack() : null);
+  _o.hold = this.hold();
 }
 }
 
@@ -124,7 +135,8 @@ constructor(
   public time: number = 0.0,
   public vertices: (number)[] = [],
   public closed: boolean = false,
-  public easing: BezierHandleT|null = null
+  public easing: BezierHandleT|null = null,
+  public hold: boolean = false
 ){}
 
 
@@ -136,6 +148,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   PathKeyframe.addVertices(builder, vertices);
   PathKeyframe.addClosed(builder, this.closed);
   PathKeyframe.addEasing(builder, (this.easing !== null ? this.easing!.pack(builder) : 0));
+  PathKeyframe.addHold(builder, this.hold);
 
   return PathKeyframe.endPathKeyframe(builder);
 }

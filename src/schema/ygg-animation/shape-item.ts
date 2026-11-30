@@ -8,7 +8,10 @@ import { GradientFillShape, GradientFillShapeT } from '../ygg-animation/gradient
 import { GradientStrokeShape, GradientStrokeShapeT } from '../ygg-animation/gradient-stroke-shape.js';
 import { GroupShape, GroupShapeT } from '../ygg-animation/group-shape.js';
 import { PathShape, PathShapeT } from '../ygg-animation/path-shape.js';
+import { PolystarShape, PolystarShapeT } from '../ygg-animation/polystar-shape.js';
 import { RectShape, RectShapeT } from '../ygg-animation/rect-shape.js';
+import { RepeaterShape, RepeaterShapeT } from '../ygg-animation/repeater-shape.js';
+import { RoundedCornersShape, RoundedCornersShapeT } from '../ygg-animation/rounded-corners-shape.js';
 import { StrokeShape, StrokeShapeT } from '../ygg-animation/stroke-shape.js';
 import { TransformShape, TransformShapeT } from '../ygg-animation/transform-shape.js';
 import { TrimShape, TrimShapeT } from '../ygg-animation/trim-shape.js';
@@ -25,13 +28,16 @@ export enum ShapeItem {
   GradientFillShape = 7,
   GradientStrokeShape = 8,
   TrimShape = 9,
-  TransformShape = 10
+  TransformShape = 10,
+  PolystarShape = 11,
+  RoundedCornersShape = 12,
+  RepeaterShape = 13
 }
 
 export function unionToShapeItem(
   type: ShapeItem,
-  accessor: (obj:EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|RectShape|StrokeShape|TransformShape|TrimShape) => EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|RectShape|StrokeShape|TransformShape|TrimShape|null
-): EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|RectShape|StrokeShape|TransformShape|TrimShape|null {
+  accessor: (obj:EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape) => EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|null
+): EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|null {
   switch(ShapeItem[type]) {
     case 'NONE': return null; 
     case 'GroupShape': return accessor(new GroupShape())! as GroupShape;
@@ -44,15 +50,18 @@ export function unionToShapeItem(
     case 'GradientStrokeShape': return accessor(new GradientStrokeShape())! as GradientStrokeShape;
     case 'TrimShape': return accessor(new TrimShape())! as TrimShape;
     case 'TransformShape': return accessor(new TransformShape())! as TransformShape;
+    case 'PolystarShape': return accessor(new PolystarShape())! as PolystarShape;
+    case 'RoundedCornersShape': return accessor(new RoundedCornersShape())! as RoundedCornersShape;
+    case 'RepeaterShape': return accessor(new RepeaterShape())! as RepeaterShape;
     default: return null;
   }
 }
 
 export function unionListToShapeItem(
   type: ShapeItem, 
-  accessor: (index: number, obj:EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|RectShape|StrokeShape|TransformShape|TrimShape) => EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|RectShape|StrokeShape|TransformShape|TrimShape|null, 
+  accessor: (index: number, obj:EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape) => EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|null, 
   index: number
-): EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|RectShape|StrokeShape|TransformShape|TrimShape|null {
+): EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|null {
   switch(ShapeItem[type]) {
     case 'NONE': return null; 
     case 'GroupShape': return accessor(index, new GroupShape())! as GroupShape;
@@ -65,6 +74,9 @@ export function unionListToShapeItem(
     case 'GradientStrokeShape': return accessor(index, new GradientStrokeShape())! as GradientStrokeShape;
     case 'TrimShape': return accessor(index, new TrimShape())! as TrimShape;
     case 'TransformShape': return accessor(index, new TransformShape())! as TransformShape;
+    case 'PolystarShape': return accessor(index, new PolystarShape())! as PolystarShape;
+    case 'RoundedCornersShape': return accessor(index, new RoundedCornersShape())! as RoundedCornersShape;
+    case 'RepeaterShape': return accessor(index, new RepeaterShape())! as RepeaterShape;
     default: return null;
   }
 }

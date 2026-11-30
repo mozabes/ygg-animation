@@ -10,7 +10,10 @@ import { GradientFillShape, GradientFillShapeT } from '../ygg-animation/gradient
 import { GradientStrokeShape, GradientStrokeShapeT } from '../ygg-animation/gradient-stroke-shape.js';
 import { GroupShape, GroupShapeT } from '../ygg-animation/group-shape.js';
 import { PathShape, PathShapeT } from '../ygg-animation/path-shape.js';
+import { PolystarShape, PolystarShapeT } from '../ygg-animation/polystar-shape.js';
 import { RectShape, RectShapeT } from '../ygg-animation/rect-shape.js';
+import { RepeaterShape, RepeaterShapeT } from '../ygg-animation/repeater-shape.js';
+import { RoundedCornersShape, RoundedCornersShapeT } from '../ygg-animation/rounded-corners-shape.js';
 import { ShapeItem, unionToShapeItem, unionListToShapeItem } from '../ygg-animation/shape-item.js';
 import { ShapeType } from '../ygg-animation/shape-type.js';
 import { StrokeShape, StrokeShapeT } from '../ygg-animation/stroke-shape.js';
@@ -111,7 +114,7 @@ export class ShapeT implements flatbuffers.IGeneratedObject {
 constructor(
   public type: ShapeType = ShapeType.Group,
   public itemType: ShapeItem = ShapeItem.NONE,
-  public item: EllipseShapeT|FillShapeT|GradientFillShapeT|GradientStrokeShapeT|GroupShapeT|PathShapeT|RectShapeT|StrokeShapeT|TransformShapeT|TrimShapeT|null = null
+  public item: EllipseShapeT|FillShapeT|GradientFillShapeT|GradientStrokeShapeT|GroupShapeT|PathShapeT|PolystarShapeT|RectShapeT|RepeaterShapeT|RoundedCornersShapeT|StrokeShapeT|TransformShapeT|TrimShapeT|null = null
 ){}
 
 

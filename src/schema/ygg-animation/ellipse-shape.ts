@@ -47,8 +47,13 @@ size<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
+direction():number {
+  const offset = this.bb!.__offset(this.bb_pos, 12);
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 1;
+}
+
 static startEllipseShape(builder:flatbuffers.Builder) {
-  builder.startObject(4);
+  builder.startObject(5);
 }
 
 static addPositionType(builder:flatbuffers.Builder, positionType:VectorValue) {
@@ -67,17 +72,22 @@ static addSize(builder:flatbuffers.Builder, sizeOffset:flatbuffers.Offset) {
   builder.addFieldOffset(3, sizeOffset, 0);
 }
 
+static addDirection(builder:flatbuffers.Builder, direction:number) {
+  builder.addFieldInt8(4, direction, 1);
+}
+
 static endEllipseShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createEllipseShape(builder:flatbuffers.Builder, positionType:VectorValue, positionOffset:flatbuffers.Offset, sizeType:VectorValue, sizeOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createEllipseShape(builder:flatbuffers.Builder, positionType:VectorValue, positionOffset:flatbuffers.Offset, sizeType:VectorValue, sizeOffset:flatbuffers.Offset, direction:number):flatbuffers.Offset {
   EllipseShape.startEllipseShape(builder);
   EllipseShape.addPositionType(builder, positionType);
   EllipseShape.addPosition(builder, positionOffset);
   EllipseShape.addSizeType(builder, sizeType);
   EllipseShape.addSize(builder, sizeOffset);
+  EllipseShape.addDirection(builder, direction);
   return EllipseShape.endEllipseShape(builder);
 }
 
@@ -94,7 +104,8 @@ unpack(): EllipseShapeT {
       const temp = unionToVectorValue(this.sizeType(), this.size.bind(this));
       if(temp === null) { return null; }
       return temp.unpack()
-  })()
+  })(),
+    this.direction()
   );
 }
 
@@ -112,6 +123,7 @@ unpackTo(_o: EllipseShapeT): void {
       if(temp === null) { return null; }
       return temp.unpack()
   })();
+  _o.direction = this.direction();
 }
 }
 
@@ -120,7 +132,8 @@ constructor(
   public positionType: VectorValue = VectorValue.NONE,
   public position: AnimatedVectorT|StaticVectorT|null = null,
   public sizeType: VectorValue = VectorValue.NONE,
-  public size: AnimatedVectorT|StaticVectorT|null = null
+  public size: AnimatedVectorT|StaticVectorT|null = null,
+  public direction: number = 1
 ){}
 
 
@@ -132,7 +145,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.positionType,
     position,
     this.sizeType,
-    size
+    size,
+    this.direction
   );
 }
 }

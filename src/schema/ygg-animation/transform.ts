@@ -80,8 +80,63 @@ opacity<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
+skewType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 24);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+/**
+ * Degrees.
+ */
+skew<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 26);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+skewAxisType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 28);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+/**
+ * Degrees.
+ */
+skewAxis<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 30);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+/**
+ * Separate x / y position (After Effects "Separate Dimensions"); used instead of
+ * `position` when split_position is set.
+ */
+splitPosition():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 32);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+positionXType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 34);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+positionX<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 36);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+positionYType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 38);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+positionY<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 40);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
 static startTransform(builder:flatbuffers.Builder) {
-  builder.startObject(10);
+  builder.startObject(19);
 }
 
 static addAnchorType(builder:flatbuffers.Builder, anchorType:VectorValue) {
@@ -124,12 +179,48 @@ static addOpacity(builder:flatbuffers.Builder, opacityOffset:flatbuffers.Offset)
   builder.addFieldOffset(9, opacityOffset, 0);
 }
 
+static addSkewType(builder:flatbuffers.Builder, skewType:ScalarValue) {
+  builder.addFieldInt8(10, skewType, ScalarValue.NONE);
+}
+
+static addSkew(builder:flatbuffers.Builder, skewOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(11, skewOffset, 0);
+}
+
+static addSkewAxisType(builder:flatbuffers.Builder, skewAxisType:ScalarValue) {
+  builder.addFieldInt8(12, skewAxisType, ScalarValue.NONE);
+}
+
+static addSkewAxis(builder:flatbuffers.Builder, skewAxisOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(13, skewAxisOffset, 0);
+}
+
+static addSplitPosition(builder:flatbuffers.Builder, splitPosition:boolean) {
+  builder.addFieldInt8(14, +splitPosition, +false);
+}
+
+static addPositionXType(builder:flatbuffers.Builder, positionXType:ScalarValue) {
+  builder.addFieldInt8(15, positionXType, ScalarValue.NONE);
+}
+
+static addPositionX(builder:flatbuffers.Builder, positionXOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(16, positionXOffset, 0);
+}
+
+static addPositionYType(builder:flatbuffers.Builder, positionYType:ScalarValue) {
+  builder.addFieldInt8(17, positionYType, ScalarValue.NONE);
+}
+
+static addPositionY(builder:flatbuffers.Builder, positionYOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(18, positionYOffset, 0);
+}
+
 static endTransform(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createTransform(builder:flatbuffers.Builder, anchorType:VectorValue, anchorOffset:flatbuffers.Offset, positionType:VectorValue, positionOffset:flatbuffers.Offset, scaleType:VectorValue, scaleOffset:flatbuffers.Offset, rotationType:ScalarValue, rotationOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createTransform(builder:flatbuffers.Builder, anchorType:VectorValue, anchorOffset:flatbuffers.Offset, positionType:VectorValue, positionOffset:flatbuffers.Offset, scaleType:VectorValue, scaleOffset:flatbuffers.Offset, rotationType:ScalarValue, rotationOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, skewType:ScalarValue, skewOffset:flatbuffers.Offset, skewAxisType:ScalarValue, skewAxisOffset:flatbuffers.Offset, splitPosition:boolean, positionXType:ScalarValue, positionXOffset:flatbuffers.Offset, positionYType:ScalarValue, positionYOffset:flatbuffers.Offset):flatbuffers.Offset {
   Transform.startTransform(builder);
   Transform.addAnchorType(builder, anchorType);
   Transform.addAnchor(builder, anchorOffset);
@@ -141,6 +232,15 @@ static createTransform(builder:flatbuffers.Builder, anchorType:VectorValue, anch
   Transform.addRotation(builder, rotationOffset);
   Transform.addOpacityType(builder, opacityType);
   Transform.addOpacity(builder, opacityOffset);
+  Transform.addSkewType(builder, skewType);
+  Transform.addSkew(builder, skewOffset);
+  Transform.addSkewAxisType(builder, skewAxisType);
+  Transform.addSkewAxis(builder, skewAxisOffset);
+  Transform.addSplitPosition(builder, splitPosition);
+  Transform.addPositionXType(builder, positionXType);
+  Transform.addPositionX(builder, positionXOffset);
+  Transform.addPositionYType(builder, positionYType);
+  Transform.addPositionY(builder, positionYOffset);
   return Transform.endTransform(builder);
 }
 
@@ -173,6 +273,31 @@ unpack(): TransformT {
     this.opacityType(),
     (() => {
       const temp = unionToScalarValue(this.opacityType(), this.opacity.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.skewType(),
+    (() => {
+      const temp = unionToScalarValue(this.skewType(), this.skew.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.skewAxisType(),
+    (() => {
+      const temp = unionToScalarValue(this.skewAxisType(), this.skewAxis.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.splitPosition(),
+    this.positionXType(),
+    (() => {
+      const temp = unionToScalarValue(this.positionXType(), this.positionX.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.positionYType(),
+    (() => {
+      const temp = unionToScalarValue(this.positionYType(), this.positionY.bind(this));
       if(temp === null) { return null; }
       return temp.unpack()
   })()
@@ -211,6 +336,31 @@ unpackTo(_o: TransformT): void {
       if(temp === null) { return null; }
       return temp.unpack()
   })();
+  _o.skewType = this.skewType();
+  _o.skew = (() => {
+      const temp = unionToScalarValue(this.skewType(), this.skew.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.skewAxisType = this.skewAxisType();
+  _o.skewAxis = (() => {
+      const temp = unionToScalarValue(this.skewAxisType(), this.skewAxis.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.splitPosition = this.splitPosition();
+  _o.positionXType = this.positionXType();
+  _o.positionX = (() => {
+      const temp = unionToScalarValue(this.positionXType(), this.positionX.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.positionYType = this.positionYType();
+  _o.positionY = (() => {
+      const temp = unionToScalarValue(this.positionYType(), this.positionY.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
 }
 }
 
@@ -225,7 +375,16 @@ constructor(
   public rotationType: ScalarValue = ScalarValue.NONE,
   public rotation: AnimatedScalarT|StaticScalarT|null = null,
   public opacityType: ScalarValue = ScalarValue.NONE,
-  public opacity: AnimatedScalarT|StaticScalarT|null = null
+  public opacity: AnimatedScalarT|StaticScalarT|null = null,
+  public skewType: ScalarValue = ScalarValue.NONE,
+  public skew: AnimatedScalarT|StaticScalarT|null = null,
+  public skewAxisType: ScalarValue = ScalarValue.NONE,
+  public skewAxis: AnimatedScalarT|StaticScalarT|null = null,
+  public splitPosition: boolean = false,
+  public positionXType: ScalarValue = ScalarValue.NONE,
+  public positionX: AnimatedScalarT|StaticScalarT|null = null,
+  public positionYType: ScalarValue = ScalarValue.NONE,
+  public positionY: AnimatedScalarT|StaticScalarT|null = null
 ){}
 
 
@@ -235,6 +394,10 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const scale = builder.createObjectOffset(this.scale);
   const rotation = builder.createObjectOffset(this.rotation);
   const opacity = builder.createObjectOffset(this.opacity);
+  const skew = builder.createObjectOffset(this.skew);
+  const skewAxis = builder.createObjectOffset(this.skewAxis);
+  const positionX = builder.createObjectOffset(this.positionX);
+  const positionY = builder.createObjectOffset(this.positionY);
 
   return Transform.createTransform(builder,
     this.anchorType,
@@ -246,7 +409,16 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.rotationType,
     rotation,
     this.opacityType,
-    opacity
+    opacity,
+    this.skewType,
+    skew,
+    this.skewAxisType,
+    skewAxis,
+    this.splitPosition,
+    this.positionXType,
+    positionX,
+    this.positionYType,
+    positionY
   );
 }
 }

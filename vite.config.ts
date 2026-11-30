@@ -3,22 +3,24 @@ import { defineConfig } from 'vite';
 import path from 'path';
 import { fileURLToPath } from 'node:url';
 
-const dirname = typeof __dirname !== 'undefined'
-  ? __dirname
-  : path.dirname(fileURLToPath(import.meta.url));
+const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   plugins: [],
+  // `npm run dev` serves the comparison harness (index.html + harness/).
+  server: { port: 5186, strictPort: true },
   build: {
     lib: {
-      entry: path.resolve(dirname, 'src/index.ts'),
+      entry: {
+        index: path.resolve(dirname, 'src/index.ts'),
+        react: path.resolve(dirname, 'src/react.ts'),
+      },
       formats: ['es'],
-      fileName: 'index',
     },
     sourcemap: true,
     minify: true,
     rollupOptions: {
-      external: ['canvaskit-wasm'],
+      external: ['flatbuffers', 'react', 'react-dom', 'react/jsx-runtime'],
     },
   },
   test: {

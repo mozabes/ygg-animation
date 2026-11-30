@@ -55,8 +55,13 @@ easing(obj?:BezierHandle):BezierHandle|null {
   return offset ? (obj || new BezierHandle()).__init(this.bb_pos + offset, this.bb!) : null;
 }
 
+hold():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
 static startColorKeyframe(builder:flatbuffers.Builder) {
-  builder.startObject(6);
+  builder.startObject(7);
 }
 
 static addTime(builder:flatbuffers.Builder, time:number) {
@@ -83,6 +88,10 @@ static addEasing(builder:flatbuffers.Builder, easingOffset:flatbuffers.Offset) {
   builder.addFieldStruct(5, easingOffset, 0);
 }
 
+static addHold(builder:flatbuffers.Builder, hold:boolean) {
+  builder.addFieldInt8(6, +hold, +false);
+}
+
 static endColorKeyframe(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -96,7 +105,8 @@ unpack(): ColorKeyframeT {
     this.g(),
     this.b(),
     this.a(),
-    (this.easing() !== null ? this.easing()!.unpack() : null)
+    (this.easing() !== null ? this.easing()!.unpack() : null),
+    this.hold()
   );
 }
 
@@ -108,6 +118,7 @@ unpackTo(_o: ColorKeyframeT): void {
   _o.b = this.b();
   _o.a = this.a();
   _o.easing = (this.easing() !== null ? this.easing()!.unpack() : null);
+  _o.hold = this.hold();
 }
 }
 
@@ -118,7 +129,8 @@ constructor(
   public g: number = 0.0,
   public b: number = 0.0,
   public a: number = 0.0,
-  public easing: BezierHandleT|null = null
+  public easing: BezierHandleT|null = null,
+  public hold: boolean = false
 ){}
 
 
@@ -130,6 +142,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   ColorKeyframe.addB(builder, this.b);
   ColorKeyframe.addA(builder, this.a);
   ColorKeyframe.addEasing(builder, (this.easing !== null ? this.easing!.pack(builder) : 0));
+  ColorKeyframe.addHold(builder, this.hold);
 
   return ColorKeyframe.endColorKeyframe(builder);
 }

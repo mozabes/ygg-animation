@@ -148,8 +148,61 @@ solidColor(optionalEncoding?:any):string|Uint8Array|null {
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
+/**
+ * Precomp time runs at 1 / time_stretch.
+ */
+timeStretch():number {
+  const offset = this.bb!.__offset(this.bb_pos, 40);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 1.0;
+}
+
+/**
+ * Not drawn, but still usable as a parent.
+ */
+hidden():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 42);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+/**
+ * Track matte source (Lottie `td`): drawn only as another layer's matte.
+ */
+isMatteSource():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 44);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+/**
+ * Index of this layer's matte source (Lottie `tp`); -1 means the layer above it.
+ */
+matteParent():number {
+  const offset = this.bb!.__offset(this.bb_pos, 46);
+  return offset ? this.bb!.readInt32(this.bb_pos + offset) : -1;
+}
+
+/**
+ * Rotate along the position's motion path.
+ */
+autoOrient():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 48);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
+/**
+ * Precomp layers clip to this box.
+ */
+precompWidth():number {
+  const offset = this.bb!.__offset(this.bb_pos, 50);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+precompHeight():number {
+  const offset = this.bb!.__offset(this.bb_pos, 52);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
 static startLayer(builder:flatbuffers.Builder) {
-  builder.startObject(18);
+  builder.startObject(25);
 }
 
 static addType(builder:flatbuffers.Builder, type:LayerType) {
@@ -248,6 +301,34 @@ static addSolidColor(builder:flatbuffers.Builder, solidColorOffset:flatbuffers.O
   builder.addFieldOffset(17, solidColorOffset, 0);
 }
 
+static addTimeStretch(builder:flatbuffers.Builder, timeStretch:number) {
+  builder.addFieldFloat32(18, timeStretch, 1.0);
+}
+
+static addHidden(builder:flatbuffers.Builder, hidden:boolean) {
+  builder.addFieldInt8(19, +hidden, +false);
+}
+
+static addIsMatteSource(builder:flatbuffers.Builder, isMatteSource:boolean) {
+  builder.addFieldInt8(20, +isMatteSource, +false);
+}
+
+static addMatteParent(builder:flatbuffers.Builder, matteParent:number) {
+  builder.addFieldInt32(21, matteParent, -1);
+}
+
+static addAutoOrient(builder:flatbuffers.Builder, autoOrient:boolean) {
+  builder.addFieldInt8(22, +autoOrient, +false);
+}
+
+static addPrecompWidth(builder:flatbuffers.Builder, precompWidth:number) {
+  builder.addFieldFloat32(23, precompWidth, 0.0);
+}
+
+static addPrecompHeight(builder:flatbuffers.Builder, precompHeight:number) {
+  builder.addFieldFloat32(24, precompHeight, 0.0);
+}
+
 static endLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -277,7 +358,14 @@ unpack(): LayerT {
   })(),
     this.solidWidth(),
     this.solidHeight(),
-    this.solidColor()
+    this.solidColor(),
+    this.timeStretch(),
+    this.hidden(),
+    this.isMatteSource(),
+    this.matteParent(),
+    this.autoOrient(),
+    this.precompWidth(),
+    this.precompHeight()
   );
 }
 
@@ -305,6 +393,13 @@ unpackTo(_o: LayerT): void {
   _o.solidWidth = this.solidWidth();
   _o.solidHeight = this.solidHeight();
   _o.solidColor = this.solidColor();
+  _o.timeStretch = this.timeStretch();
+  _o.hidden = this.hidden();
+  _o.isMatteSource = this.isMatteSource();
+  _o.matteParent = this.matteParent();
+  _o.autoOrient = this.autoOrient();
+  _o.precompWidth = this.precompWidth();
+  _o.precompHeight = this.precompHeight();
 }
 }
 
@@ -327,7 +422,14 @@ constructor(
   public timeRemap: AnimatedScalarT|StaticScalarT|null = null,
   public solidWidth: number = 0,
   public solidHeight: number = 0,
-  public solidColor: string|Uint8Array|null = null
+  public solidColor: string|Uint8Array|null = null,
+  public timeStretch: number = 1.0,
+  public hidden: boolean = false,
+  public isMatteSource: boolean = false,
+  public matteParent: number = -1,
+  public autoOrient: boolean = false,
+  public precompWidth: number = 0.0,
+  public precompHeight: number = 0.0
 ){}
 
 
@@ -359,6 +461,13 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   Layer.addSolidWidth(builder, this.solidWidth);
   Layer.addSolidHeight(builder, this.solidHeight);
   Layer.addSolidColor(builder, solidColor);
+  Layer.addTimeStretch(builder, this.timeStretch);
+  Layer.addHidden(builder, this.hidden);
+  Layer.addIsMatteSource(builder, this.isMatteSource);
+  Layer.addMatteParent(builder, this.matteParent);
+  Layer.addAutoOrient(builder, this.autoOrient);
+  Layer.addPrecompWidth(builder, this.precompWidth);
+  Layer.addPrecompHeight(builder, this.precompHeight);
 
   return Layer.endLayer(builder);
 }

@@ -60,8 +60,16 @@ roundness<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
+/**
+ * 1 clockwise, 3 counter-clockwise. Decides where trim paths start and run.
+ */
+direction():number {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 1;
+}
+
 static startRectShape(builder:flatbuffers.Builder) {
-  builder.startObject(6);
+  builder.startObject(7);
 }
 
 static addPositionType(builder:flatbuffers.Builder, positionType:VectorValue) {
@@ -88,12 +96,16 @@ static addRoundness(builder:flatbuffers.Builder, roundnessOffset:flatbuffers.Off
   builder.addFieldOffset(5, roundnessOffset, 0);
 }
 
+static addDirection(builder:flatbuffers.Builder, direction:number) {
+  builder.addFieldInt8(6, direction, 1);
+}
+
 static endRectShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createRectShape(builder:flatbuffers.Builder, positionType:VectorValue, positionOffset:flatbuffers.Offset, sizeType:VectorValue, sizeOffset:flatbuffers.Offset, roundnessType:ScalarValue, roundnessOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createRectShape(builder:flatbuffers.Builder, positionType:VectorValue, positionOffset:flatbuffers.Offset, sizeType:VectorValue, sizeOffset:flatbuffers.Offset, roundnessType:ScalarValue, roundnessOffset:flatbuffers.Offset, direction:number):flatbuffers.Offset {
   RectShape.startRectShape(builder);
   RectShape.addPositionType(builder, positionType);
   RectShape.addPosition(builder, positionOffset);
@@ -101,6 +113,7 @@ static createRectShape(builder:flatbuffers.Builder, positionType:VectorValue, po
   RectShape.addSize(builder, sizeOffset);
   RectShape.addRoundnessType(builder, roundnessType);
   RectShape.addRoundness(builder, roundnessOffset);
+  RectShape.addDirection(builder, direction);
   return RectShape.endRectShape(builder);
 }
 
@@ -123,7 +136,8 @@ unpack(): RectShapeT {
       const temp = unionToScalarValue(this.roundnessType(), this.roundness.bind(this));
       if(temp === null) { return null; }
       return temp.unpack()
-  })()
+  })(),
+    this.direction()
   );
 }
 
@@ -147,6 +161,7 @@ unpackTo(_o: RectShapeT): void {
       if(temp === null) { return null; }
       return temp.unpack()
   })();
+  _o.direction = this.direction();
 }
 }
 
@@ -157,7 +172,8 @@ constructor(
   public sizeType: VectorValue = VectorValue.NONE,
   public size: AnimatedVectorT|StaticVectorT|null = null,
   public roundnessType: ScalarValue = ScalarValue.NONE,
-  public roundness: AnimatedScalarT|StaticScalarT|null = null
+  public roundness: AnimatedScalarT|StaticScalarT|null = null,
+  public direction: number = 1
 ){}
 
 
@@ -172,7 +188,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.sizeType,
     size,
     this.roundnessType,
-    roundness
+    roundness,
+    this.direction
   );
 }
 }

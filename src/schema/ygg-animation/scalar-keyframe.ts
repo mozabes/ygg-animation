@@ -40,8 +40,16 @@ easing(obj?:BezierHandle):BezierHandle|null {
   return offset ? (obj || new BezierHandle()).__init(this.bb_pos + offset, this.bb!) : null;
 }
 
+/**
+ * Hold: keep this value until the next keyframe (no interpolation).
+ */
+hold():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 10);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
 static startScalarKeyframe(builder:flatbuffers.Builder) {
-  builder.startObject(3);
+  builder.startObject(4);
 }
 
 static addTime(builder:flatbuffers.Builder, time:number) {
@@ -56,6 +64,10 @@ static addEasing(builder:flatbuffers.Builder, easingOffset:flatbuffers.Offset) {
   builder.addFieldStruct(2, easingOffset, 0);
 }
 
+static addHold(builder:flatbuffers.Builder, hold:boolean) {
+  builder.addFieldInt8(3, +hold, +false);
+}
+
 static endScalarKeyframe(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -66,7 +78,8 @@ unpack(): ScalarKeyframeT {
   return new ScalarKeyframeT(
     this.time(),
     this.value(),
-    (this.easing() !== null ? this.easing()!.unpack() : null)
+    (this.easing() !== null ? this.easing()!.unpack() : null),
+    this.hold()
   );
 }
 
@@ -75,6 +88,7 @@ unpackTo(_o: ScalarKeyframeT): void {
   _o.time = this.time();
   _o.value = this.value();
   _o.easing = (this.easing() !== null ? this.easing()!.unpack() : null);
+  _o.hold = this.hold();
 }
 }
 
@@ -82,7 +96,8 @@ export class ScalarKeyframeT implements flatbuffers.IGeneratedObject {
 constructor(
   public time: number = 0.0,
   public value: number = 0.0,
-  public easing: BezierHandleT|null = null
+  public easing: BezierHandleT|null = null,
+  public hold: boolean = false
 ){}
 
 
@@ -91,6 +106,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   ScalarKeyframe.addTime(builder, this.time);
   ScalarKeyframe.addValue(builder, this.value);
   ScalarKeyframe.addEasing(builder, (this.easing !== null ? this.easing!.pack(builder) : 0));
+  ScalarKeyframe.addHold(builder, this.hold);
 
   return ScalarKeyframe.endScalarKeyframe(builder);
 }

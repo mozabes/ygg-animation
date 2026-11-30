@@ -1,0 +1,153 @@
+{
+  "v": "5.7.0",
+  "nm": "solids + images",
+  "fr": 30,
+  "ip": 0,
+  "op": 60,
+  "w": 200,
+  "h": 200,
+  "ddd": 0,
+  "assets": [
+    {
+      "id": "img_0",
+      "w": 64,
+      "h": 64,
+      "u": "",
+      "p": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAv0lEQVR4nO3QMQ3DUBDA0A8nEAsxrFIG2U7vqnrwaMnyuT7P88ZzX6/8un90gPYboAO03wAdoP0G6ADtn+2B034DdID2G6ADtN8AHaD9BmwPnPYboAO03wAdoP0G6ADtN2B74LTfAB2g/QboAO03QAdovwHbA6f9BugA7TdAB2i/ATpA+w3YHjjtN0AHaL8BOkD7DdAB2m/A9sBpvwE6QPsN0AHab4AO0H4DtgdO+w3QAdpvgA7QfgN0gPb/fsAXG8pilQjjAd8AAAAASUVORK5CYII=",
+      "e": 1
+    }
+  ],
+  "layers": [
+    {
+      "ddd": 0,
+      "ty": 2,
+      "ind": 1,
+      "nm": "image",
+      "refId": "img_0",
+      "ip": 0,
+      "op": 60,
+      "st": 0,
+      "sr": 1,
+      "ks": {
+        "p": {
+          "a": 0,
+          "k": [
+            130,
+            120
+          ]
+        },
+        "a": {
+          "a": 0,
+          "k": [
+            32,
+            32
+          ]
+        },
+        "s": {
+          "a": 0,
+          "k": [
+            100,
+            100
+          ]
+        },
+        "r": {
+          "a": 1,
+          "k": [
+            {
+              "t": 0,
+              "s": [
+                0
+              ],
+              "o": {
+                "x": [
+                  0.333
+                ],
+                "y": [
+                  0
+                ]
+              },
+              "i": {
+                "x": [
+                  0.667
+                ],
+                "y": [
+                  1
+                ]
+              }
+            },
+            {
+              "t": 59,
+              "s": [
+                90
+              ]
+            }
+          ]
+        },
+        "o": {
+          "a": 0,
+          "k": 100
+        },
+        "sk": {
+          "a": 0,
+          "k": 0
+        },
+        "sa": {
+          "a": 0,
+          "k": 0
+        }
+      }
+    },
+    {
+      "ddd": 0,
+      "ty": 1,
+      "ind": 2,
+      "nm": "solid",
+      "sc": "#e0405a",
+      "sw": 120,
+      "sh": 70,
+      "ip": 0,
+      "op": 60,
+      "st": 0,
+      "sr": 1,
+      "ks": {
+        "p": {
+          "a": 0,
+          "k": [
+            20,
+            20
+          ]
+        },
+        "a": {
+          "a": 0,
+          "k": [
+            0,
+            0
+          ]
+        },
+        "s": {
+          "a": 0,
+          "k": [
+            100,
+            100
+          ]
+        },
+        "r": {
+          "a": 0,
+          "k": 0
+        },
+        "o": {
+          "a": 0,
+          "k": 70
+        },
+        "sk": {
+          "a": 0,
+          "k": 0
+        },
+        "sa": {
+          "a": 0,
+          "k": 0
+        }
+      }
+    }
+  ]
+}
