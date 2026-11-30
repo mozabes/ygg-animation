@@ -9,3 +9,4 @@ dist/
 .pnp.*
 .yarn/install-state.gz
 .yarn/unplugged/
+dist-cli/
