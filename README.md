@@ -4,7 +4,7 @@ A compact binary format for vector animation (`.ygganim`, FlatBuffers), a conver
 Lottie JSON, and a Canvas 2D player with a React wrapper. Roughly: Lottie's feature set in
 about 40% of the bytes, with a schema that a planned Rust port can read unchanged.
 
-Lives at `~/Yggdrasil/Projects/ygg-animation`, local git only (no remote). Status: paused, and
+Lives at `~/Yggdrasil/Projects/ygg-animation`, private repo [mozabes/ygg-animation](https://github.com/mozabes/ygg-animation). Status: paused, and
 the library entry point isn't written yet (see [Open work](#open-work)).
 
 ## What's here
