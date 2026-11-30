@@ -20,10 +20,15 @@ the library entry point isn't written yet (see [Open work](#open-work)).
 | React | `src/player/PlayerContext.tsx` | `PlayerProvider`, `YggCanvas`, `PlayerControls`, plus story-only helpers |
 | Samples | `samples/` | 15 Lottie files, each with its converted `.ygganim` |
 
-Supported: shape layers, solids, nulls, precomps (nested, with time remap); groups, rect,
-ellipse, path, fill, stroke, linear and radial gradient fill/stroke, trim paths, transforms;
-masks; alpha and luma mattes; blend modes. The converter skips repeaters, polystars, text
-and images.
+Rendered: shape, solid, null and nested precomp layers (with per-layer in/out points); groups,
+rect, ellipse, path, fill, stroke, linear and radial gradient fill/stroke, transforms; masks;
+alpha and luma mattes; blend modes. Trim paths are approximated with a line dash.
+
+Stored in the format but **not yet applied by the player**: layer parenting (`parent_index`),
+layer start-time offsets (`start_time`) and precomp time remap (`time_remap`). The converter
+also drops hold keyframes, per-axis easing (it keeps only the first axis), motion-path
+tangents (positions move in straight lines), stroke dashes, repeaters, polystars, rounded
+corners, merge paths, text, images, effects and expressions.
 
 ## Setup
 
