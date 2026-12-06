@@ -57,8 +57,18 @@ item<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
+/**
+ * The name it had in the source (After Effects shape name). Overrides can address shapes by it.
+ */
+name():string|null
+name(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+name(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 10);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startShape(builder:flatbuffers.Builder) {
-  builder.startObject(3);
+  builder.startObject(4);
 }
 
 static addType(builder:flatbuffers.Builder, type:ShapeType) {
@@ -73,16 +83,21 @@ static addItem(builder:flatbuffers.Builder, itemOffset:flatbuffers.Offset) {
   builder.addFieldOffset(2, itemOffset, 0);
 }
 
+static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(3, nameOffset, 0);
+}
+
 static endShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createShape(builder:flatbuffers.Builder, type:ShapeType, itemType:ShapeItem, itemOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createShape(builder:flatbuffers.Builder, type:ShapeType, itemType:ShapeItem, itemOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset):flatbuffers.Offset {
   Shape.startShape(builder);
   Shape.addType(builder, type);
   Shape.addItemType(builder, itemType);
   Shape.addItem(builder, itemOffset);
+  Shape.addName(builder, nameOffset);
   return Shape.endShape(builder);
 }
 
@@ -94,7 +109,8 @@ unpack(): ShapeT {
       const temp = unionToShapeItem(this.itemType(), this.item.bind(this));
       if(temp === null) { return null; }
       return temp.unpack()
-  })()
+  })(),
+    this.name()
   );
 }
 
@@ -107,6 +123,7 @@ unpackTo(_o: ShapeT): void {
       if(temp === null) { return null; }
       return temp.unpack()
   })();
+  _o.name = this.name();
 }
 }
 
@@ -114,17 +131,20 @@ export class ShapeT implements flatbuffers.IGeneratedObject {
 constructor(
   public type: ShapeType = ShapeType.Group,
   public itemType: ShapeItem = ShapeItem.NONE,
-  public item: EllipseShapeT|FillShapeT|GradientFillShapeT|GradientStrokeShapeT|GroupShapeT|PathShapeT|PolystarShapeT|RectShapeT|RepeaterShapeT|RoundedCornersShapeT|StrokeShapeT|TransformShapeT|TrimShapeT|null = null
+  public item: EllipseShapeT|FillShapeT|GradientFillShapeT|GradientStrokeShapeT|GroupShapeT|PathShapeT|PolystarShapeT|RectShapeT|RepeaterShapeT|RoundedCornersShapeT|StrokeShapeT|TransformShapeT|TrimShapeT|null = null,
+  public name: string|Uint8Array|null = null
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const item = builder.createObjectOffset(this.item);
+  const name = (this.name !== null ? builder.createString(this.name!) : 0);
 
   return Shape.createShape(builder,
     this.type,
     this.itemType,
-    item
+    item,
+    name
   );
 }
 }

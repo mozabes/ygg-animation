@@ -6,6 +6,8 @@ import * as flatbuffers from 'flatbuffers';
 
 import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scalar.js';
 import { BlendMode } from '../ygg-animation/blend-mode.js';
+import { Effect, EffectT } from '../ygg-animation/effect.js';
+import { Expression, ExpressionT } from '../ygg-animation/expression.js';
 import { LayerType } from '../ygg-animation/layer-type.js';
 import { Mask, MaskT } from '../ygg-animation/mask.js';
 import { MatteType } from '../ygg-animation/matte-type.js';
@@ -229,8 +231,57 @@ textAnimatorsLength():number {
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
+/**
+ * Stable handle for overrides and expressions; `name` is used when empty.
+ */
+id():string|null
+id(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+id(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 58);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+/**
+ * Effect controls (sliders, colors, checkboxes...) that expressions read.
+ */
+effects(index: number, obj?:Effect):Effect|null {
+  const offset = this.bb!.__offset(this.bb_pos, 60);
+  return offset ? (obj || new Effect()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+effectsLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 60);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+/**
+ * Expressions that drive properties of this layer.
+ */
+expressions(index: number, obj?:Expression):Expression|null {
+  const offset = this.bb!.__offset(this.bb_pos, 62);
+  return offset ? (obj || new Expression()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+expressionsLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 62);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+/**
+ * Masks set to "None": never drawn, but expressions can read their paths.
+ */
+referenceMasks(index: number, obj?:Mask):Mask|null {
+  const offset = this.bb!.__offset(this.bb_pos, 64);
+  return offset ? (obj || new Mask()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+referenceMasksLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 64);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
 static startLayer(builder:flatbuffers.Builder) {
-  builder.startObject(27);
+  builder.startObject(31);
 }
 
 static addType(builder:flatbuffers.Builder, type:LayerType) {
@@ -389,6 +440,58 @@ static startTextAnimatorsVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
+static addId(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(27, idOffset, 0);
+}
+
+static addEffects(builder:flatbuffers.Builder, effectsOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(28, effectsOffset, 0);
+}
+
+static createEffectsVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startEffectsVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
+static addExpressions(builder:flatbuffers.Builder, expressionsOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(29, expressionsOffset, 0);
+}
+
+static createExpressionsVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startExpressionsVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
+static addReferenceMasks(builder:flatbuffers.Builder, referenceMasksOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(30, referenceMasksOffset, 0);
+}
+
+static createReferenceMasksVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startReferenceMasksVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
 static endLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -427,7 +530,11 @@ unpack(): LayerT {
     this.precompWidth(),
     this.precompHeight(),
     this.bb!.createObjList<TextDocument, TextDocumentT>(this.text.bind(this), this.textLength()),
-    this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.textAnimators.bind(this), this.textAnimatorsLength())
+    this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.textAnimators.bind(this), this.textAnimatorsLength()),
+    this.id(),
+    this.bb!.createObjList<Effect, EffectT>(this.effects.bind(this), this.effectsLength()),
+    this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength()),
+    this.bb!.createObjList<Mask, MaskT>(this.referenceMasks.bind(this), this.referenceMasksLength())
   );
 }
 
@@ -464,6 +571,10 @@ unpackTo(_o: LayerT): void {
   _o.precompHeight = this.precompHeight();
   _o.text = this.bb!.createObjList<TextDocument, TextDocumentT>(this.text.bind(this), this.textLength());
   _o.textAnimators = this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.textAnimators.bind(this), this.textAnimatorsLength());
+  _o.id = this.id();
+  _o.effects = this.bb!.createObjList<Effect, EffectT>(this.effects.bind(this), this.effectsLength());
+  _o.expressions = this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength());
+  _o.referenceMasks = this.bb!.createObjList<Mask, MaskT>(this.referenceMasks.bind(this), this.referenceMasksLength());
 }
 }
 
@@ -495,7 +606,11 @@ constructor(
   public precompWidth: number = 0.0,
   public precompHeight: number = 0.0,
   public text: (TextDocumentT)[] = [],
-  public textAnimators: (TextAnimatorT)[] = []
+  public textAnimators: (TextAnimatorT)[] = [],
+  public id: string|Uint8Array|null = null,
+  public effects: (EffectT)[] = [],
+  public expressions: (ExpressionT)[] = [],
+  public referenceMasks: (MaskT)[] = []
 ){}
 
 
@@ -509,6 +624,10 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const solidColor = (this.solidColor !== null ? builder.createString(this.solidColor!) : 0);
   const text = Layer.createTextVector(builder, builder.createObjectOffsetList(this.text));
   const textAnimators = Layer.createTextAnimatorsVector(builder, builder.createObjectOffsetList(this.textAnimators));
+  const id = (this.id !== null ? builder.createString(this.id!) : 0);
+  const effects = Layer.createEffectsVector(builder, builder.createObjectOffsetList(this.effects));
+  const expressions = Layer.createExpressionsVector(builder, builder.createObjectOffsetList(this.expressions));
+  const referenceMasks = Layer.createReferenceMasksVector(builder, builder.createObjectOffsetList(this.referenceMasks));
 
   Layer.startLayer(builder);
   Layer.addType(builder, this.type);
@@ -538,6 +657,10 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   Layer.addPrecompHeight(builder, this.precompHeight);
   Layer.addText(builder, text);
   Layer.addTextAnimators(builder, textAnimators);
+  Layer.addId(builder, id);
+  Layer.addEffects(builder, effects);
+  Layer.addExpressions(builder, expressions);
+  Layer.addReferenceMasks(builder, referenceMasks);
 
   return Layer.endLayer(builder);
 }

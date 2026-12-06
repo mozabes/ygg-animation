@@ -12,3 +12,5 @@ export type { ConvertOptions, LottieAnimation } from './convert/lottie-converter
 /** Generated schema types and enums (AnimationT, LayerT, ShapeType, ...). */
 export * from './schema/ygg-animation.js';
 export { deflate, inflate, isGzip } from './codec.js';
+export { Bindings } from './player/bindings.js';
+export type { Overrides, LayerOverrides, OverrideValue } from './player/bindings.js';

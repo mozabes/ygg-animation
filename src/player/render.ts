@@ -51,6 +51,7 @@ import {
   ScalarValue,
 } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
+import type { Bindings } from './bindings.js';
 import { drawSystemText, textShapes, usesSystemFont } from './text.js';
 import {
   ellipsePath,
@@ -178,6 +179,8 @@ export interface RenderEnv {
   precomps: Map<string, PrecompT>;
   images: Map<string, { image: CanvasImageSource; width: number; height: number }>;
   pool: SurfacePool;
+  /** Expressions and overrides; absent when nothing drives a property. */
+  bindings?: Bindings;
 }
 
 /** Draw `anim` at `frame` with `base` mapping composition space to device pixels. */
@@ -224,10 +227,11 @@ interface Comp {
   base: Mat2D;
   frame: number;
   worlds: Map<LayerT, Mat2D>;
+  bindings?: Bindings;
 }
 
 function renderComp(ctx: Ctx2D, env: RenderEnv, base: Mat2D, layers: LayerT[], frame: number, alpha: number) {
-  const comp: Comp = { layers, byIndex: new Map(layers.map((l) => [l.index, l])), base, frame, worlds: new Map() };
+  const comp: Comp = { layers, byIndex: new Map(layers.map((l) => [l.index, l])), base, frame, worlds: new Map(), bindings: env.bindings };
   for (let i = layers.length - 1; i >= 0; i--) renderLayer(ctx, env, comp, layers[i], alpha, false);
 }
 
@@ -243,6 +247,7 @@ function layerLocal(layer: LayerT, frame: number): Mat2D {
 function layerWorld(comp: Comp, layer: LayerT, depth = 0): Mat2D {
   const cached = comp.worlds.get(layer);
   if (cached) return cached;
+  comp.bindings?.prepare(layer, comp.frame);
   const parent = layer.parentIndex >= 0 && depth < 64 ? comp.byIndex.get(layer.parentIndex) : undefined;
   const outer = parent && parent !== layer ? layerWorld(comp, parent, depth + 1) : comp.base;
   const world = Mat2D.mul(outer, layerLocal(layer, comp.frame));
@@ -284,6 +289,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   if (frame < layer.inPoint || frame >= layer.outPoint) return;
   if (layer.isMatteSource && !forced) return;
   if (layer.type === LayerType.Null) return;
+  comp.bindings?.prepare(layer, frame);
 
   const world = layerWorld(comp, layer);
   const opacity = alpha * opacityOf(layer.transform, frame);

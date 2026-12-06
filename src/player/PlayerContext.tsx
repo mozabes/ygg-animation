@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useState, useMemo, useContext, createContext, useCallback } from 'react';
+import type { Overrides } from './bindings.js';
 import { createPlayer, createPlayerFromAnimation, type PlayerOptions, type YggPlayer } from './player.js';
 import type { AnimationT } from '../schema/ygg-animation.js';
 
@@ -49,11 +50,19 @@ interface PlayerProviderProps {
   anim?: AnimationT | null;
   autoplay?: boolean;
   /** Passed through to the player (loop, speed, segment, fit, ...). */
-  options?: Omit<PlayerOptions, 'autoplay'>;
+  options?: Omit<PlayerOptions, 'autoplay' | 'overrides'>;
+  /**
+   * Property overrides: layer id (or name) -> property path -> value or `(base, { frame, time }) => value`.
+   * Changing this prop updates the picture without recreating the player, so it is cheap to drive
+   * from a slider.
+   */
+  overrides?: Overrides | null;
   children: React.ReactNode;
 }
 
-export function PlayerProvider({ data = null, anim = null, autoplay = true, options, children }: PlayerProviderProps) {
+export function PlayerProvider({ data = null, anim = null, autoplay = true, options, overrides = null, children }: PlayerProviderProps) {
+  const overridesRef = useRef<Overrides | null>(overrides);
+  overridesRef.current = overrides;
   const playerRef = useRef<YggPlayer | null>(null);
   const frameSubs = useRef<Set<FrameCallback>>(new Set());
   const stateSubs = useRef<Set<StateCallback>>(new Set());
@@ -111,7 +120,8 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
     const canvas = canvasRef.current;
     if (!canvas || (!data && !anim)) return;
     const internal = ctx as PlayerContextValue & { _notifyState(): void; _notifyFrame(f: number): void };
-    const player = anim ? createPlayerFromAnimation(canvas, anim, options) : createPlayer(canvas, data!, options);
+    const opts = { ...options, overrides: overridesRef.current ?? undefined };
+    const player = anim ? createPlayerFromAnimation(canvas, anim, opts) : createPlayer(canvas, data!, opts);
     playerRef.current = player;
     stateRef.current = {
       playing: false,
@@ -132,6 +142,10 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
     // options are compared by value (optionsKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, anim, autoplay, optionsKey, ctx]);
+
+  useEffect(() => {
+    playerRef.current?.setOverrides(overrides);
+  }, [overrides]);
 
   return <PlayerContext.Provider value={ctx}>{children}</PlayerContext.Provider>;
 }

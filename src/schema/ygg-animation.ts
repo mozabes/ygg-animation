@@ -13,7 +13,10 @@ export { ColorKeyframe, ColorKeyframeT } from './ygg-animation/color-keyframe.js
 export { ColorValue } from './ygg-animation/color-value.js';
 export { Dash, DashT } from './ygg-animation/dash.js';
 export { DashKind } from './ygg-animation/dash-kind.js';
+export { Effect, EffectT } from './ygg-animation/effect.js';
+export { EffectControl, EffectControlT } from './ygg-animation/effect-control.js';
 export { EllipseShape, EllipseShapeT } from './ygg-animation/ellipse-shape.js';
+export { Expression, ExpressionT } from './ygg-animation/expression.js';
 export { FillRule } from './ygg-animation/fill-rule.js';
 export { FillShape, FillShapeT } from './ygg-animation/fill-shape.js';
 export { Font, FontT } from './ygg-animation/font.js';

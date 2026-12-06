@@ -393,6 +393,8 @@ union ShapeItem {
 table Shape {
   type: ShapeType;
   item: ShapeItem;
+  /// The name it had in the source (After Effects shape name). Overrides can address shapes by it.
+  name: string;
 }
 
 // ─── Masks ──────────────────────────────────────────────────────────
@@ -404,6 +406,7 @@ table Mask {
   inverted: bool = false;
   /// Grows (positive) or shrinks (negative) the mask outline, in pixels.
   expansion: ScalarValue;
+  name: string;
 }
 
 // ─── Layers ─────────────────────────────────────────────────────────
@@ -451,6 +454,15 @@ table Layer {
   text: [TextDocument];
   /// Text layers only: per-character animators, applied in order.
   text_animators: [TextAnimator];
+
+  /// Stable handle for overrides and expressions; `name` is used when empty.
+  id: string;
+  /// Effect controls (sliders, colors, checkboxes...) that expressions read.
+  effects: [Effect];
+  /// Expressions that drive properties of this layer.
+  expressions: [Expression];
+  /// Masks set to "None": never drawn, but expressions can read their paths.
+  reference_masks: [Mask];
 }
 
 // ─── Text ───────────────────────────────────────────────────────────
@@ -526,6 +538,34 @@ table Glyph {
   /// Horizontal advance, in the same 100-per-em units.
   advance: float;
   shapes: [Shape];
+}
+
+// ─── Effects and expressions ────────────────────────────────────────
+
+/// A value an effect control holds. Only the field matching `kind` is set.
+table EffectControl {
+  name: string;
+  match_name: string;
+  /// 0 slider, 1 angle, 2 color, 3 point, 4 checkbox, 7 dropdown.
+  kind: byte = 0;
+  scalar: ScalarValue;
+  vector: VectorValue;
+  color: ColorValue;
+}
+
+table Effect {
+  name: string;
+  match_name: string;
+  controls: [EffectControl];
+}
+
+/// JavaScript source that computes a property's value each frame (After Effects expression
+/// semantics: `value`, `time`, `thisComp`, `effect(...)`, ...). `path` names the property:
+/// `transform.position`, `shapes/#0/#1.color`, `masks/#0.path`, `effects/#0/#0.scalar`,
+/// `timeRemap`. A `#n` segment is an index, anything else a name.
+table Expression {
+  path: string;
+  source: string;
 }
 
 // ─── Precomp assets ─────────────────────────────────────────────────

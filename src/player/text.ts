@@ -34,7 +34,9 @@ interface Library {
 }
 
 const libraries = new WeakMap<AnimationT, Library>();
-const layouts = new WeakMap<LayerT, { docs: (ShapeT[] | undefined)[]; frame: number; shapes: ShapeT[] }>();
+// Keyed by document object: replacing a document (an override) drops its layout.
+const staticLayouts = new WeakMap<TextDocumentT, ShapeT[]>();
+const frameLayouts = new WeakMap<TextDocumentT, { frame: number; shapes: ShapeT[] }>();
 
 function library(anim: AnimationT): Library {
   let lib = libraries.get(anim);
@@ -348,16 +350,15 @@ function compose(anim: AnimationT, layer: LayerT, doc: TextDocumentT, frame: num
 /** The shapes a text layer draws at `frame` (empty when its glyphs aren't in the file). */
 export function textShapes(anim: AnimationT, layer: LayerT, frame: number): ShapeT[] {
   if (!layer.text.length) return [];
-  const at = documentAt(layer, frame);
-  const animated = layer.textAnimators.length > 0;
-  let cache = layouts.get(layer);
-  if (!cache) layouts.set(layer, (cache = { docs: [], frame: NaN, shapes: [] }));
-  if (!animated) return (cache.docs[at] ??= compose(anim, layer, layer.text[at], frame));
-  if (cache.frame !== frame) {
-    cache.shapes = compose(anim, layer, layer.text[at], frame);
-    cache.frame = frame;
+  const doc = layer.text[documentAt(layer, frame)];
+  if (!layer.textAnimators.length) {
+    let shapes = staticLayouts.get(doc);
+    if (!shapes) staticLayouts.set(doc, (shapes = compose(anim, layer, doc, frame)));
+    return shapes;
   }
-  return cache.shapes;
+  let cached = frameLayouts.get(doc);
+  if (!cached || cached.frame !== frame) frameLayouts.set(doc, (cached = { frame, shapes: compose(anim, layer, doc, frame) }));
+  return cached.shapes;
 }
 
 // ─── Fonts the file doesn't carry outlines for ───────────────────────────

@@ -3,6 +3,7 @@ import { inflate, isGzip } from '../codec.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
 import type { AnimationT } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
+import { Bindings, type Overrides } from './bindings.js';
 import { renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────
@@ -29,6 +30,11 @@ export interface PlayerOptions {
    * frames like the source's frame rate (false). Default true.
    */
   subframes?: boolean;
+  /**
+   * Property overrides: layer id (or name) -> property path -> value, or a function of the value
+   * the property would have had. See `Bindings` for the paths.
+   */
+  overrides?: Overrides;
 }
 
 export interface YggPlayer {
@@ -42,6 +48,8 @@ export interface YggPlayer {
   /** Jump to a frame (composition frames, fractional allowed). */
   seek(frame: number): void;
   setSegment(segment: [number, number] | null): void;
+  /** Replace the property overrides (pass null to clear) and redraw. */
+  setOverrides(overrides: Overrides | null): void;
   /** Re-measure the canvas and redraw (called automatically when its size changes). */
   resize(): void;
   destroy(): void;
@@ -95,6 +103,8 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     images: new Map(),
     pool: new SurfacePool(),
   };
+  const ensureBindings = () => (env.bindings ??= new Bindings(() => [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)], anim.frameRate));
+  if (options.overrides) ensureBindings().setOverrides(options.overrides);
   const fit = options.fit ?? 'contain';
   const subframes = options.subframes ?? true;
   let base = new Mat2D();
@@ -158,6 +168,12 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
       player.onFrame?.(player.currentFrame);
     },
 
+    setOverrides(overrides) {
+      if (!overrides && !env.bindings) return;
+      ensureBindings().setOverrides(overrides);
+      draw();
+    },
+
     setSegment(next) {
       segment = next ?? [anim.inPoint, anim.outPoint];
       player.totalFrames = segment[1] - segment[0];
@@ -175,6 +191,7 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
       destroyed = true;
       player.pause();
       observer?.disconnect();
+      env.bindings?.dispose();
     },
   };
 

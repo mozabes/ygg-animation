@@ -74,8 +74,15 @@ expansion<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
+name():string|null
+name(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
+name(optionalEncoding?:any):string|Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 20);
+  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
 static startMask(builder:flatbuffers.Builder) {
-  builder.startObject(8);
+  builder.startObject(9);
 }
 
 static addPathType(builder:flatbuffers.Builder, pathType:PathValue) {
@@ -110,12 +117,16 @@ static addExpansion(builder:flatbuffers.Builder, expansionOffset:flatbuffers.Off
   builder.addFieldOffset(7, expansionOffset, 0);
 }
 
+static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(8, nameOffset, 0);
+}
+
 static endMask(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createMask(builder:flatbuffers.Builder, pathType:PathValue, pathOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, mode:MaskMode, inverted:boolean, expansionType:ScalarValue, expansionOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createMask(builder:flatbuffers.Builder, pathType:PathValue, pathOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, mode:MaskMode, inverted:boolean, expansionType:ScalarValue, expansionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset):flatbuffers.Offset {
   Mask.startMask(builder);
   Mask.addPathType(builder, pathType);
   Mask.addPath(builder, pathOffset);
@@ -125,6 +136,7 @@ static createMask(builder:flatbuffers.Builder, pathType:PathValue, pathOffset:fl
   Mask.addInverted(builder, inverted);
   Mask.addExpansionType(builder, expansionType);
   Mask.addExpansion(builder, expansionOffset);
+  Mask.addName(builder, nameOffset);
   return Mask.endMask(builder);
 }
 
@@ -149,7 +161,8 @@ unpack(): MaskT {
       const temp = unionToScalarValue(this.expansionType(), this.expansion.bind(this));
       if(temp === null) { return null; }
       return temp.unpack()
-  })()
+  })(),
+    this.name()
   );
 }
 
@@ -175,6 +188,7 @@ unpackTo(_o: MaskT): void {
       if(temp === null) { return null; }
       return temp.unpack()
   })();
+  _o.name = this.name();
 }
 }
 
@@ -187,7 +201,8 @@ constructor(
   public mode: MaskMode = MaskMode.Add,
   public inverted: boolean = false,
   public expansionType: ScalarValue = ScalarValue.NONE,
-  public expansion: AnimatedScalarT|StaticScalarT|null = null
+  public expansion: AnimatedScalarT|StaticScalarT|null = null,
+  public name: string|Uint8Array|null = null
 ){}
 
 
@@ -195,6 +210,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const path = builder.createObjectOffset(this.path);
   const opacity = builder.createObjectOffset(this.opacity);
   const expansion = builder.createObjectOffset(this.expansion);
+  const name = (this.name !== null ? builder.createString(this.name!) : 0);
 
   return Mask.createMask(builder,
     this.pathType,
@@ -204,7 +220,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.mode,
     this.inverted,
     this.expansionType,
-    expansion
+    expansion,
+    name
   );
 }
 }

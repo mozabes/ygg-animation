@@ -48,6 +48,9 @@ import {
   GlyphT,
   TextDocumentT,
   TextAnimatorT,
+  EffectT,
+  EffectControlT,
+  ExpressionT,
 } from '../schema/ygg-animation.js';
 import {
   LayerType,
@@ -124,6 +127,7 @@ interface LottieLayer {
   sh?: number;
   sc?: string;
   t?: any;
+  ef?: any[];
 }
 
 export interface ConvertOptions {
@@ -350,16 +354,85 @@ function shape(type: ShapeType, itemType: ShapeItem, item: ShapeT['item']): Shap
   return new ShapeT(type, itemType, item);
 }
 
+// ─── Expressions ───────────────────────────────────────────────────────
+
+/** Where the layer being converted collects its expressions, and the shape path it is inside. */
+let sink: ExpressionT[] | null = null;
+let shapePath: string[] = [];
+
+function note(prefix: string, field: string, prop: any) {
+  if (sink && prop && typeof prop.x === 'string' && prop.x.trim()) sink.push(make(ExpressionT, { path: `${prefix}${field}`, source: prop.x }));
+}
+
+/** Lottie property key -> our field, per shape type, for the properties expressions can drive. */
+const SHAPE_EXPR_FIELDS: Record<string, Record<string, string>> = {
+  rc: { p: 'position', s: 'size', r: 'roundness' },
+  el: { p: 'position', s: 'size' },
+  sh: { ks: 'path' },
+  sr: { p: 'position', pt: 'points', r: 'rotation', or: 'outerRadius', os: 'outerRoundness', ir: 'innerRadius', is: 'innerRoundness' },
+  fl: { c: 'color', o: 'opacity' },
+  st: { c: 'color', o: 'opacity', w: 'width' },
+  gf: { o: 'opacity', s: 'startPoint', e: 'endPoint' },
+  gs: { o: 'opacity', w: 'width', s: 'startPoint', e: 'endPoint' },
+  tm: { s: 'start', e: 'end', o: 'offset' },
+  rd: { r: 'radius' },
+  rp: { c: 'copies', o: 'offset' },
+};
+
+function noteShape(s: any) {
+  if (!sink) return;
+  const fields = SHAPE_EXPR_FIELDS[s.ty];
+  if (!fields) return;
+  const prefix = `shapes/${shapePath.join('/')}.`;
+  for (const [key, field] of Object.entries(fields)) note(prefix, field, s[key]);
+}
+
+const TRANSFORM_EXPR_FIELDS: Record<string, string> = { p: 'position', a: 'anchor', s: 'scale', r: 'rotation', rz: 'rotation', o: 'opacity', sk: 'skew', sa: 'skewAxis' };
+
+function noteTransform(prefix: string, ks: any) {
+  if (!sink || !ks) return;
+  for (const [key, field] of Object.entries(TRANSFORM_EXPR_FIELDS)) note(prefix, field, ks[key]);
+  if (ks.p?.s === true) {
+    note(prefix, 'positionX', ks.p.x);
+    note(prefix, 'positionY', ks.p.y);
+  }
+}
+
+/** Convert a shape list, tracking each kept shape's index for expression paths. */
+function convertShapes(list: any[], opts: ConvertOptions): ShapeT[] {
+  const out: ShapeT[] = [];
+  for (const item of list) {
+    shapePath.push(`#${out.length}`);
+    const child = convertShape(item, opts);
+    shapePath.pop();
+    if (child) out.push(child);
+  }
+  return out;
+}
+
 function convertShape(s: any, opts: ConvertOptions): ShapeT | null {
   if (s.hd === true) return null;
+  const out = convertShapeItem(s, opts);
+  if (out) {
+    if (typeof s.nm === 'string') out.name = s.nm;
+    noteShape(s);
+  }
+  return out;
+}
+
+function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
   switch (s.ty) {
     case 'gr': {
       const children: ShapeT[] = [];
       let transform: TransformT | null = null;
       for (const item of s.it ?? []) {
-        if (item.ty === 'tr') transform = convertTransform(item);
-        else {
+        if (item.ty === 'tr') {
+          transform = convertTransform(item);
+          noteTransform(`shapes/${shapePath.join('/')}.transform.`, item);
+        } else {
+          shapePath.push(`#${children.length}`);
           const child = convertShape(item, opts);
+          shapePath.pop();
           if (child) children.push(child);
         }
       }
@@ -518,7 +591,6 @@ const MASK_MODES: Record<string, MaskMode> = {
 };
 
 function convertMask(m: any): MaskT | null {
-  if (m.mode === 'n') return null; // "None" masks only feed expressions.
   const path = convertPathProp(m.pt);
   const opacity = convertScalarProp(m.o, 100);
   const x = optionalScalar(m.x);
@@ -539,14 +611,69 @@ const LAYER_TYPES: Record<number, LayerType> = {
   5: LayerType.Text,
 };
 
+const EFFECT_KINDS = new Set([0, 1, 2, 3, 4, 7]);
+
+/** Effect controls (sliders, colors, ...) are kept so expressions can read them; real effects are not drawn. */
+function convertEffects(ef: any[] | undefined, expressions: ExpressionT[]): EffectT[] {
+  const out: EffectT[] = [];
+  for (const e of ef ?? []) {
+    if (!Array.isArray(e.ef)) continue;
+    const controls: EffectControlT[] = [];
+    for (const c of e.ef) {
+      if (!EFFECT_KINDS.has(c.ty) || !c.v) continue;
+      const at = `effects/#${out.length}/#${controls.length}.`;
+      const kind = c.ty as number;
+      const control = make(EffectControlT, { name: c.nm ?? null, matchName: c.mn ?? null, kind });
+      if (kind === 2) {
+        const v = convertColorProp(c.v);
+        control.colorType = v.type;
+        control.color = v.value;
+        note(at, 'color', c.v);
+      } else if (kind === 3) {
+        const v = convertVectorProp(c.v);
+        control.vectorType = v.type;
+        control.vector = v.value;
+        note(at, 'vector', c.v);
+      } else {
+        const v = convertScalarProp(c.v, 0);
+        control.scalarType = v.type;
+        control.scalar = v.value;
+        note(at, 'scalar', c.v);
+      }
+      controls.push(control);
+    }
+    out.push(make(EffectT, { name: e.nm ?? null, matchName: e.mn ?? null, controls }));
+  }
+  return out;
+}
+
 function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
   if (l.ty === 5) {
     if (l.t?.m?.g > 1 && (l.t?.a ?? []).some(isLiveAnimator)) opts.onUnsupported?.('text anchor grouping other than characters (treated as characters)');
     for (const a of l.t?.a ?? []) for (const k of ['bl', 'fh', 'fs', 'fb']) if (a.a?.[k]) opts.onUnsupported?.(`text animator property ${k}`);
     if (l.t?.p?.m !== undefined && Object.keys(l.t.p).length) opts.onUnsupported?.('text on a path (text is drawn straight)');
   }
-  const shapes = (l.shapes ?? []).map((s) => convertShape(s, opts)).filter((s): s is ShapeT => s !== null);
-  const masks = (l.masksProperties ?? []).map(convertMask).filter((m): m is MaskT => m !== null);
+  const expressions: ExpressionT[] = [];
+  sink = expressions;
+  shapePath = [];
+  const shapes = convertShapes(l.shapes ?? [], opts);
+  noteTransform('transform.', l.ks);
+  note('', 'timeRemap', l.tm);
+  const masks: MaskT[] = [];
+  const referenceMasks: MaskT[] = [];
+  (l.masksProperties ?? []).forEach((m: any) => {
+    const target = m.mode === 'n' ? referenceMasks : masks;
+    const c = convertMask(m);
+    if (!c) return;
+    const at = `masks/#${masks.length}.`;
+    if (m.mode === 'n') return void referenceMasks.push(c);
+    note(at, 'path', m.pt);
+    note(at, 'opacity', m.o);
+    note(at, 'expansion', m.x);
+    target.push(c);
+  });
+  const effects = convertEffects(l.ef, expressions);
+  sink = null;
   const tm = l.tm ? convertScalarProp(l.tm, 0) : null;
   return make(LayerT, {
     type: LAYER_TYPES[l.ty] ?? LayerType.Null,
@@ -575,6 +702,9 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
     precompWidth: l.w ?? 0,
     precompHeight: l.h ?? 0,
     text: l.ty === 5 ? convertTextDocuments(l.t) : [],
+    effects,
+    expressions,
+    referenceMasks,
     textAnimators: l.ty === 5 ? (l.t?.a ?? []).filter(isLiveAnimator).map(convertTextAnimator) : [],
   });
 }
@@ -661,6 +791,7 @@ function convertFonts(json: LottieAnimation): FontT[] {
 }
 
 function convertGlyphs(json: LottieAnimation, opts: ConvertOptions): GlyphT[] {
+  sink = null;
   const chars: any[] = (json as any).chars ?? [];
   return chars.map((c) => make(GlyphT, {
     ch: c.ch ?? '',
@@ -668,7 +799,7 @@ function convertGlyphs(json: LottieAnimation, opts: ConvertOptions): GlyphT[] {
     style: c.style ?? null,
     size: c.size ?? 100,
     advance: c.w ?? 0,
-    shapes: (c.data?.shapes ?? []).map((s: any) => convertShape(s, opts)).filter((x: ShapeT | null): x is ShapeT => x !== null),
+    shapes: convertShapes(c.data?.shapes ?? [], opts),
   }));
 }
 
