@@ -30,7 +30,10 @@
     "generate:schema": "flatc --ts --gen-object-api -o src/schema schema/animation.fbs",
     "convert": "npx tsx src/convert/cli.ts",
     "generate:samples": "npx tsx src/testdata/generate-samples.ts && npx tsx src/testdata/generate-feature-samples.ts",
-    "compare": "node scripts/compare.mjs"
+    "compare": "node scripts/compare.mjs",
+    "bench:size": "npx tsx bench/size.ts samples/real",
+    "bench:parse": "npx tsx bench/parse.ts samples/real",
+    "bench:render": "node bench/render.mjs samples/real"
   },
   "dependencies": {
     "flatbuffers": "^24.3.25"
@@ -64,7 +67,7 @@
     "vite": "^6.0.0",
     "vitest": "^3.0.0"
   },
-  "description": "Compact binary vector animation format (.ygganim), Lottie converter and Canvas 2D player",
+  "description": "Compact binary vector animation format (.yggab), Lottie converter and Canvas 2D player",
   "files": [
     "dist",
     "dist-cli",
