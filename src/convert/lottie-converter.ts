@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /**
- * Lottie JSON -> .ygganim.
+ * Lottie JSON -> .yggab.
  *
  * Semantics follow lottie-web (the reference player): keyframe values come from `s` (or the
  * previous keyframe's `e` in the older format), `h: 1` holds, per-axis easing arrays are kept,
@@ -605,7 +605,61 @@ function convertImage(a: LottieAsset, opts: ConvertOptions): ImageAssetT | null 
 // ─── Root conversion ───────────────────────────────────────────────────
 
 /** Convert a parsed Lottie animation to the object tree (before packing). */
-export function convertLottie(json: LottieAnimation, opts: ConvertOptions = {}): AnimationT {
+
+// ─── Legacy exports ──────────────────────────────────────────────────────
+
+/**
+ * lottie-web upgrades old exports before it renders them (`checkVersion` + `checkColors` and
+ * `checkShapes` in lottie.js). Same rules here, so old files convert to what lottie-web draws:
+ *   < 4.1.9   fill / stroke colors are 0-255, not 0-1
+ *   < 4.4.18  the closed flag lives on the shape (`closed`) and the mask (`cl`), not in the path (`c`)
+ * Returns the input untouched when it is new enough; otherwise a corrected deep copy.
+ */
+function upgradeLegacy(json: LottieAnimation): LottieAnimation {
+  const older = (min: [number, number, number]) => {
+    const v = json.v ? json.v.split('.').map(Number) : [100, 100, 100];
+    for (let i = 0; i < 3; i++) if (min[i] !== v[i]) return min[i] > v[i];
+    return false;
+  };
+  const colors = older([4, 1, 9]);
+  const shapes = older([4, 4, 18]);
+  if (!colors && !shapes) return json;
+  const out = structuredClone(json) as LottieAnimation;
+
+  const fixShapes = (arr: any[]) => {
+    for (const it of arr) {
+      if (it.ty === 'gr') fixShapes(it.it);
+      else if (colors && (it.ty === 'fl' || it.ty === 'st') && it.c?.k) {
+        const scale = (c: number[] | undefined) => c && [0, 1, 2, 3].forEach((i) => c[i] !== undefined && (c[i] /= 255));
+        if (typeof it.c.k[0] === 'object') for (const kf of it.c.k) { scale(kf.s); scale(kf.e); }
+        else scale(it.c.k);
+      } else if (shapes && it.ty === 'sh' && it.ks?.k) {
+        const k = it.ks.k;
+        if (k.i) k.c = it.closed;
+        else for (const kf of k) { if (kf.s) kf.s[0].c = it.closed; if (kf.e) kf.e[0].c = it.closed; }
+      }
+    }
+  };
+  const fixLayers = (layers: any[]) => {
+    for (const l of layers) {
+      if (shapes && l.hasMask) {
+        for (const m of l.masksProperties ?? []) {
+          const k = m.pt?.k;
+          if (!k) continue;
+          if (k.i) k.c = m.cl;
+          else for (const kf of k) { if (kf.s) kf.s[0].c = m.cl; if (kf.e) kf.e[0].c = m.cl; }
+        }
+      }
+      if (l.ty === 4 && l.shapes) fixShapes(l.shapes);
+    }
+  };
+  fixLayers(out.layers as any[]);
+  for (const a of out.assets ?? []) if (Array.isArray(a.layers)) fixLayers(a.layers as any[]);
+  return out;
+}
+
+export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}): AnimationT {
+  const json = upgradeLegacy(source);
   const assets = json.assets ?? [];
   return make(AnimationT, {
     version: json.v ?? '0.0.0',
@@ -621,7 +675,7 @@ export function convertLottie(json: LottieAnimation, opts: ConvertOptions = {}):
   });
 }
 
-/** Pack an object tree into .ygganim bytes. */
+/** Pack an object tree into .yggab bytes. */
 export function packAnimation(anim: AnimationT): Uint8Array {
   const builder = new flatbuffers.Builder(1024);
   const offset = anim.pack(builder);

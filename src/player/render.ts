@@ -77,32 +77,96 @@ const DEG = Math.PI / 180;
 
 // ─── Offscreen surfaces ──────────────────────────────────────────────────
 
+/** An integer device-pixel rectangle. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/**
+ * Offscreen surfaces for layers that need isolating (masks, mattes, partial opacity). A surface is
+ * only as big as the part of the frame it serves, because Chromium copies a whole canvas whenever
+ * one is written to after being drawn from, so the cost follows the surface's size, not the area
+ * actually touched (measured: compositing a 100x100 box from a 1920x1080 surface 6.9 ms, from a
+ * 100x100 surface 0.5 ms).
+ *
+ * Each surface covers a box of the frame and carries an origin: all drawing code keeps working
+ * in device coordinates and `setDev` / `setWorld` subtract the origin. A pooled surface is always
+ * fully transparent: `release` clears the box it served.
+ */
 interface Surface {
   canvas: AnyCanvas;
   ctx: Ctx2D;
+  /** The part of the frame this surface currently serves. */
+  box: Box;
 }
 
-/** Reusable full-size offscreen canvases (nested masks / mattes / isolation each take one). */
+const origins = new WeakMap<object, Box>();
+
+/** setTransform in device coordinates (frame pixels), whatever surface `ctx` draws to. */
+function setDev(ctx: Ctx2D, a: number, b: number, c: number, d: number, e: number, f: number) {
+  const o = origins.get(ctx);
+  if (o) ctx.setTransform(a, b, c, d, e - o.x, f - o.y);
+  else ctx.setTransform(a, b, c, d, e, f);
+}
+
+const toDevice = (ctx: Ctx2D) => setDev(ctx, 1, 0, 0, 1, 0, 0);
+const setWorld = (ctx: Ctx2D, m: Mat2D) => setDev(ctx, m.a, m.b, m.c, m.d, m.e, m.f);
+
+const roundUp16 = (n: number) => (n + 15) & ~15;
+const MAX_FREE = 48;
+
 export class SurfacePool {
   private free: Surface[] = [];
 
-  acquire(w: number, h: number): Surface {
-    let s = this.free.pop();
-    if (!s || s.canvas.width !== w || s.canvas.height !== h) {
-      const canvas: AnyCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
-      s = { canvas, ctx: canvas.getContext('2d') as Ctx2D };
+  /** A transparent surface that covers `box` (drawing at device coordinates lands in it). */
+  acquire(box: Box): Surface {
+    // The smallest idle surface that holds the box without being much bigger.
+    let best = -1;
+    let bestArea = Infinity;
+    for (let i = 0; i < this.free.length; i++) {
+      const c = this.free[i].canvas;
+      const area = c.width * c.height;
+      if (c.width >= box.w && c.height >= box.h && area < bestArea && area <= box.w * box.h * 2 + 4096) {
+        best = i;
+        bestArea = area;
+      }
     }
-    const { ctx } = s;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.clearRect(0, 0, w, h);
+    let s: Surface;
+    if (best >= 0) {
+      s = this.free.splice(best, 1)[0];
+    } else {
+      const w = roundUp16(box.w);
+      const h = roundUp16(box.h);
+      const canvas: AnyCanvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+      s = { canvas, ctx: canvas.getContext('2d') as Ctx2D, box };
+    }
+    s.box = box;
+    origins.set(s.ctx, box);
+    toDevice(s.ctx);
+    s.ctx.globalAlpha = 1;
+    s.ctx.globalCompositeOperation = 'source-over';
     return s;
   }
 
   release(s: Surface) {
+    const { ctx, box } = s;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, box.w, box.h);
     this.free.push(s);
+    if (this.free.length > MAX_FREE) this.free.shift();
   }
+}
+
+/** Draw the part of a surface that covers its box onto `ctx`, in place, at the current alpha / operation. */
+function drawSurface(ctx: Ctx2D, s: Surface) {
+  const { box } = s;
+  toDevice(ctx);
+  ctx.drawImage(s.canvas, 0, 0, box.w, box.h, box.x, box.y, box.w, box.h);
 }
 
 export interface RenderEnv {
@@ -185,27 +249,26 @@ function layerWorld(comp: Comp, layer: LayerT, depth = 0): Mat2D {
   return world;
 }
 
-function compositeOp(bm: BlendMode): GlobalCompositeOperation {
-  const ops: Record<number, GlobalCompositeOperation> = {
-    [BlendMode.Normal]: 'source-over',
-    [BlendMode.Multiply]: 'multiply',
-    [BlendMode.Screen]: 'screen',
-    [BlendMode.Overlay]: 'overlay',
-    [BlendMode.Darken]: 'darken',
-    [BlendMode.Lighten]: 'lighten',
-    [BlendMode.ColorDodge]: 'color-dodge',
-    [BlendMode.ColorBurn]: 'color-burn',
-    [BlendMode.HardLight]: 'hard-light',
-    [BlendMode.SoftLight]: 'soft-light',
-    [BlendMode.Difference]: 'difference',
-    [BlendMode.Exclusion]: 'exclusion',
-    [BlendMode.Hue]: 'hue',
-    [BlendMode.Saturation]: 'saturation',
-    [BlendMode.Color]: 'color',
-    [BlendMode.Luminosity]: 'luminosity',
-  };
-  return ops[bm] ?? 'source-over';
-}
+const COMPOSITE_OPS: Record<number, GlobalCompositeOperation> = {
+  [BlendMode.Normal]: 'source-over',
+  [BlendMode.Multiply]: 'multiply',
+  [BlendMode.Screen]: 'screen',
+  [BlendMode.Overlay]: 'overlay',
+  [BlendMode.Darken]: 'darken',
+  [BlendMode.Lighten]: 'lighten',
+  [BlendMode.ColorDodge]: 'color-dodge',
+  [BlendMode.ColorBurn]: 'color-burn',
+  [BlendMode.HardLight]: 'hard-light',
+  [BlendMode.SoftLight]: 'soft-light',
+  [BlendMode.Difference]: 'difference',
+  [BlendMode.Exclusion]: 'exclusion',
+  [BlendMode.Hue]: 'hue',
+  [BlendMode.Saturation]: 'saturation',
+  [BlendMode.Color]: 'color',
+  [BlendMode.Luminosity]: 'luminosity',
+};
+
+const compositeOp = (bm: BlendMode): GlobalCompositeOperation => COMPOSITE_OPS[bm] ?? 'source-over';
 
 function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alpha: number, forced: boolean) {
   const frame = comp.frame;
@@ -221,38 +284,219 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   const hasMasks = layer.masks.length > 0;
   const hasMatte = layer.matteType !== MatteType.None;
   const op = compositeOp(layer.blendMode);
+  const shapes = layer.type === LayerType.Shape ? buildShapes(layer.shapes, frame) : undefined;
 
-  if (!hasMasks && !hasMatte && opacity >= 1) {
+  // Partial opacity only needs the layer flattened first when two paints can overlap; a single
+  // paint (a solid, an image, one fill) at that alpha looks the same drawn directly.
+  if (!hasMasks && !hasMatte && (opacity >= 1 || paintCount(layer, shapes) <= 1)) {
     ctx.globalCompositeOperation = op;
-    drawContent(ctx, env, comp, layer, world, 1);
+    drawContent(ctx, env, comp, layer, world, Math.min(1, opacity), shapes);
     ctx.globalCompositeOperation = 'source-over';
     return;
   }
 
-  // Composite the layer on its own: content at full opacity, then masks, matte, opacity.
-  const buf = env.pool.acquire(env.width, env.height);
-  drawContent(buf.ctx, env, comp, layer, world, 1);
-  if (hasMasks) applyMasks(buf, env, layer, world, frame);
-  if (hasMatte) applyMatte(buf, env, comp, layer);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // One plain mask on a layer that makes a single paint: clip to the outline and draw. This gives
+  // the same pixels as masking a flattened copy (one paint has nothing for edge coverage to
+  // compound against) without any surface.
+  if (hasMasks && !hasMatte && layer.masks.length === 1 && paintCount(layer, shapes) <= 1) {
+    const clip = maskOutline(layer.masks[0], frame);
+    if (clip === null) return; // an open or empty outline covers nothing
+    if (clip) {
+      ctx.save();
+      setWorld(ctx, world);
+      ctx.beginPath();
+      tracePaths(ctx, [clip]);
+      ctx.clip();
+      ctx.globalCompositeOperation = op;
+      drawContent(ctx, env, comp, layer, world, Math.min(1, opacity), shapes);
+      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over';
+      return;
+    }
+  }
+
+  // Composite the layer on its own: content at full opacity, then masks, matte, opacity. Only the
+  // part of the frame the layer can touch is cleared, masked, matted and composited.
+  let box = layerBox(env, layer, world, frame, shapes);
+  if (box && hasMasks) box = maskBox(env, layer, world, frame, box);
+  if (box && hasMatte) box = matteBox(env, comp, layer, frame, box);
+  if (!box) return; // nothing of this layer is on screen
+  const buf = env.pool.acquire(box);
+  buf.ctx.save();
+  clipTo(buf.ctx, box);
+  drawContent(buf.ctx, env, comp, layer, world, 1, shapes);
+  buf.ctx.restore();
+  if (hasMasks) applyMasks(buf, env, layer, world, frame, box);
+  if (hasMatte) applyMatte(buf, env, comp, layer, box);
   ctx.globalAlpha = opacity;
   ctx.globalCompositeOperation = op;
-  ctx.drawImage(buf.canvas, 0, 0);
+  drawSurface(ctx, buf);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
   env.pool.release(buf);
 }
 
-function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, alpha: number) {
+/** How many separate paint operations a layer makes: more than one means they can overlap. */
+function paintCount(layer: LayerT, shapes?: ShapeState): number {
+  switch (layer.type) {
+    case LayerType.Solid:
+    case LayerType.Image:
+      return 1;
+    case LayerType.Shape: {
+      if (!shapes) return 2;
+      let n = 0;
+      for (const style of shapes.styles) {
+        if (!style.elements.length) continue;
+        const t = style.shape.type;
+        // A fill is one operation however many contours it has; each contour is stroked on its own.
+        n += t === ShapeType.Stroke || t === ShapeType.GradientStroke ? style.elements.length : 1;
+      }
+      return n;
+    }
+    default:
+      return 2; // precomps: their layers can overlap
+  }
+}
+
+function clipTo(ctx: Ctx2D, b: Box) {
+  toDevice(ctx);
+  ctx.beginPath();
+  ctx.rect(b.x, b.y, b.w, b.h);
+  ctx.clip();
+}
+
+// ─── Bounds ──────────────────────────────────────────────────────────────
+
+/** Running device-space extent. */
+interface Extent {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+const emptyExtent = (): Extent => ({ x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+
+function addPoint(e: Extent, m: Mat2D, x: number, y: number, pad: number) {
+  const [px, py] = m.apply(x, y);
+  if (px - pad < e.x0) e.x0 = px - pad;
+  if (py - pad < e.y0) e.y0 = py - pad;
+  if (px + pad > e.x1) e.x1 = px + pad;
+  if (py + pad > e.y1) e.y1 = py + pad;
+}
+
+/** The extent as integer pixels (1px of anti-aliasing slack), clipped to the frame; null if empty. */
+function toBox(e: Extent, env: RenderEnv): Box | null {
+  const x0 = Math.max(0, Math.floor(e.x0 - 1));
+  const y0 = Math.max(0, Math.floor(e.y0 - 1));
+  const x1 = Math.min(env.width, Math.ceil(e.x1 + 1));
+  const y1 = Math.min(env.height, Math.ceil(e.y1 + 1));
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+
+const fullBox = (env: RenderEnv): Box => ({ x: 0, y: 0, w: env.width, h: env.height });
+
+function addRect(e: Extent, m: Mat2D, w: number, h: number) {
+  addPoint(e, m, 0, 0, 0);
+  addPoint(e, m, w, 0, 0);
+  addPoint(e, m, w, h, 0);
+  addPoint(e, m, 0, h, 0);
+}
+
+/** Every vertex and tangent handle of the contours: a bezier stays inside its control hull. */
+function addPaths(e: Extent, m: Mat2D, paths: ShapePaths, pad: number) {
+  for (const p of paths) {
+    for (let k = 0; k < p.v.length; k++) {
+      addPoint(e, m, p.v[k][0], p.v[k][1], pad);
+      addPoint(e, m, p.i[k][0], p.i[k][1], pad);
+      addPoint(e, m, p.o[k][0], p.o[k][1], pad);
+    }
+  }
+}
+
+/**
+ * Where a layer can draw, in device pixels (never smaller than what it draws; null when it draws
+ * nothing in the frame). Unknown content falls back to the whole frame.
+ */
+function layerBox(env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, shapes?: ShapeState): Box | null {
+  const e = emptyExtent();
+  switch (layer.type) {
+    case LayerType.Shape:
+      if (!shapes) return fullBox(env);
+      for (const style of shapes.styles) {
+        let pad = 0;
+        const s = style.shape;
+        if (s.type === ShapeType.Stroke || s.type === ShapeType.GradientStroke) {
+          const st = s.item as StrokeShapeT | GradientStrokeShapeT;
+          const width = resolveScalar(st.widthType, st.width, frame, 1);
+          if (width <= 0) continue;
+          // Half the width, times the farthest a miter or square cap can reach.
+          const reach = st.lineJoin === LineJoin.Miter ? Math.max(1.4143, st.miterLimit > 0 ? st.miterLimit : 10) : 1.4143;
+          pad = (width / 2) * reach;
+        }
+        for (const el of style.elements) {
+          const m = Mat2D.mul(world, el.matrix);
+          addPaths(e, m, el.paths, pad * Math.max(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d)));
+        }
+      }
+      break;
+    case LayerType.Solid:
+      addRect(e, world, layer.solidWidth, layer.solidHeight);
+      break;
+    case LayerType.Image: {
+      const img = layer.refId ? env.images.get(String(layer.refId)) : undefined;
+      if (!img) return null;
+      addRect(e, world, img.width, img.height);
+      break;
+    }
+    case LayerType.Precomp:
+      if (!(layer.precompWidth > 0 && layer.precompHeight > 0)) return fullBox(env);
+      addRect(e, world, layer.precompWidth, layer.precompHeight);
+      break;
+    default:
+      return fullBox(env);
+  }
+  return toBox(e, env);
+}
+
+/**
+ * Masks only ever cut a layer down when the stack starts empty and every added mask is a plain
+ * (not inverted) outline: then nothing outside those outlines survives. Anything else keeps `box`.
+ */
+function maskBox(env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, box: Box): Box | null {
+  const first = layer.masks[0].mode;
+  if (first !== MaskMode.Add && first !== MaskMode.Difference) return box;
+  const e = emptyExtent();
+  for (const mask of layer.masks) {
+    if (mask.mode !== MaskMode.Add && mask.mode !== MaskMode.Difference) continue;
+    if (mask.inverted) return box;
+    const p = resolvePath(mask.pathType, mask.path, frame);
+    if (!p || !p.closed || p.v.length < 2) continue; // contributes nothing
+    const grow = Math.max(0, resolveScalar(mask.expansionType, mask.expansion, frame, 0));
+    addPaths(e, world, [p], grow * Math.max(Math.hypot(world.a, world.b), Math.hypot(world.c, world.d)));
+  }
+  const m = toBox(e, env);
+  return m && intersect(box, m);
+}
+
+function intersect(a: Box, b: Box): Box | null {
+  const x0 = Math.max(a.x, b.x);
+  const y0 = Math.max(a.y, b.y);
+  const x1 = Math.min(a.x + a.w, b.x + b.w);
+  const y1 = Math.min(a.y + a.h, b.y + b.h);
+  return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+}
+
+function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, alpha: number, shapes?: ShapeState) {
   const frame = comp.frame;
   switch (layer.type) {
     case LayerType.Shape:
-      renderShapes(ctx, layer.shapes, world, frame, alpha);
+      drawShapes(ctx, shapes ?? buildShapes(layer.shapes, frame), world, frame, alpha);
       break;
     case LayerType.Solid: {
       const color = typeof layer.solidColor === 'string' ? layer.solidColor : '#000000';
       ctx.save();
-      world.setOn(ctx);
+      setWorld(ctx, world);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = color;
       ctx.fillRect(0, 0, layer.solidWidth, layer.solidHeight);
@@ -263,7 +507,7 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
       const img = layer.refId ? env.images.get(String(layer.refId)) : undefined;
       if (!img) break;
       ctx.save();
-      world.setOn(ctx);
+      setWorld(ctx, world);
       ctx.globalAlpha = alpha;
       ctx.drawImage(img.image, 0, 0, img.width, img.height);
       ctx.restore();
@@ -281,7 +525,7 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
       }
       ctx.save();
       if (layer.precompWidth > 0 && layer.precompHeight > 0) {
-        world.setOn(ctx);
+        setWorld(ctx, world);
         ctx.beginPath();
         ctx.rect(0, 0, layer.precompWidth, layer.precompHeight);
         ctx.clip();
@@ -299,40 +543,114 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
  * After Effects mask stack: start empty (or full when the first mask subtracts / intersects),
  * then add / subtract / intersect / difference each mask's coverage at its opacity.
  */
-function applyMasks(buf: Surface, env: RenderEnv, layer: LayerT, world: Mat2D, frame: number) {
-  const { width: w, height: h, pool } = env;
-  const acc = pool.acquire(w, h);
+/**
+ * One mask, no expansion: its outline can cut the layer directly, without coverage / accumulator
+ * surfaces. The mask stack gives, per pixel, layer * (opacity * coverage) for add / intersect /
+ * difference and layer * (1 - opacity * coverage) for subtract, and inverting swaps coverage for
+ * (1 - coverage): that is destination-in or destination-out with the outline at the mask's
+ * alpha. An inverted mask below full opacity has no such form, so it takes the general path.
+ */
+/**
+ * The outline to clip to when a lone mask only keeps what is inside it, fully: add / intersect /
+ * difference, not inverted, no expansion, 100% opacity. Undefined if the mask is anything else;
+ * null if it keeps nothing (an open outline covers nothing, as in lottie-web).
+ */
+function maskOutline(mask: MaskT, frame: number) {
+  if (mask.inverted || mask.mode === MaskMode.Subtract) return undefined;
+  if (resolveScalar(mask.expansionType, mask.expansion, frame, 0) !== 0) return undefined;
+  if (resolveScalar(mask.opacityType, mask.opacity, frame, 100) < 100) return undefined;
+  const p = resolvePath(mask.pathType, mask.path, frame);
+  return p && p.closed && p.v.length > 1 ? p : null;
+}
+
+function maskDirect(buf: Surface, mask: MaskT, world: Mat2D, frame: number, box: Box): boolean {
+  if (resolveScalar(mask.expansionType, mask.expansion, frame, 0) !== 0) return false;
+  const opacity = resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100;
+  const keepsInside = mask.mode !== MaskMode.Subtract;
+  if (mask.inverted && opacity < 1) return false;
+  const op: GlobalCompositeOperation = keepsInside !== mask.inverted ? 'destination-in' : 'destination-out';
+  const ctx = buf.ctx;
+  const p = resolvePath(mask.pathType, mask.path, frame);
+  if (!p || !p.closed || p.v.length < 2) {
+    // Open outlines cover nothing (as in lottie-web).
+    if (op === 'destination-in') {
+      toDevice(ctx);
+      ctx.clearRect(box.x, box.y, box.w, box.h);
+    }
+    return true;
+  }
+  ctx.save();
+  setWorld(ctx, world);
+  ctx.globalAlpha = opacity;
+  ctx.globalCompositeOperation = op;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  tracePaths(ctx, [p]);
+  ctx.fill();
+  ctx.restore();
+  return true;
+}
+
+function applyMasks(buf: Surface, env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, box: Box) {
+  if (layer.masks.length === 1 && maskDirect(buf, layer.masks[0], world, frame, box)) return;
+  const { pool } = env;
+  const acc = pool.acquire(box);
   const first = layer.masks[0].mode;
   if (first === MaskMode.Subtract || first === MaskMode.Intersect) {
+    toDevice(acc.ctx);
     acc.ctx.fillStyle = '#fff';
-    acc.ctx.fillRect(0, 0, w, h);
+    acc.ctx.fillRect(box.x, box.y, box.w, box.h);
   }
   for (const mask of layer.masks) {
-    const cov = pool.acquire(w, h);
-    drawMaskCoverage(cov.ctx, mask, world, frame, w, h);
-    acc.ctx.globalAlpha = resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100;
-    acc.ctx.globalCompositeOperation =
+    const opacity = resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100;
+    const op: GlobalCompositeOperation =
       mask.mode === MaskMode.Subtract ? 'destination-out'
       : mask.mode === MaskMode.Intersect ? 'destination-in'
       : mask.mode === MaskMode.Difference ? 'xor'
       : 'source-over';
-    acc.ctx.drawImage(cov.canvas, 0, 0);
+    if (!mask.inverted && resolveScalar(mask.expansionType, mask.expansion, frame, 0) === 0) {
+      // A plain outline composites straight into the accumulator at the mask's alpha: the same
+      // pixels as drawing its coverage from a surface of its own.
+      const p = resolvePath(mask.pathType, mask.path, frame);
+      if (p && p.closed && p.v.length > 1) {
+        acc.ctx.save();
+        setWorld(acc.ctx, world);
+        acc.ctx.globalAlpha = opacity;
+        acc.ctx.globalCompositeOperation = op;
+        acc.ctx.fillStyle = '#fff';
+        acc.ctx.beginPath();
+        tracePaths(acc.ctx, [p]);
+        acc.ctx.fill();
+        acc.ctx.restore();
+      } else if (op === 'destination-in') {
+        // No coverage at all: an intersect leaves nothing.
+        toDevice(acc.ctx);
+        acc.ctx.clearRect(box.x, box.y, box.w, box.h);
+      }
+      continue;
+    }
+    const cov = pool.acquire(box);
+    drawMaskCoverage(cov.ctx, mask, world, frame, box);
+    acc.ctx.globalAlpha = opacity;
+    acc.ctx.globalCompositeOperation = op;
+    drawSurface(acc.ctx, cov);
     acc.ctx.globalAlpha = 1;
     acc.ctx.globalCompositeOperation = 'source-over';
     pool.release(cov);
   }
-  buf.ctx.setTransform(1, 0, 0, 1, 0, 0);
   buf.ctx.globalCompositeOperation = 'destination-in';
-  buf.ctx.drawImage(acc.canvas, 0, 0);
+  drawSurface(buf.ctx, acc);
   buf.ctx.globalCompositeOperation = 'source-over';
   pool.release(acc);
 }
 
-function drawMaskCoverage(ctx: Ctx2D, mask: MaskT, world: Mat2D, frame: number, w: number, h: number) {
+function drawMaskCoverage(ctx: Ctx2D, mask: MaskT, world: Mat2D, frame: number, box: Box) {
+  ctx.save();
+  clipTo(ctx, box);
   const p = resolvePath(mask.pathType, mask.path, frame);
   // Open mask paths contribute nothing (as in lottie-web).
   if (p && p.closed && p.v.length > 1) {
-    world.setOn(ctx);
+    setWorld(ctx, world);
     ctx.fillStyle = '#fff';
     ctx.strokeStyle = '#fff';
     ctx.lineJoin = 'round';
@@ -349,28 +667,54 @@ function drawMaskCoverage(ctx: Ctx2D, mask: MaskT, world: Mat2D, frame: number, 
     }
   }
   if (mask.inverted) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    toDevice(ctx);
     ctx.globalCompositeOperation = 'xor';
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(box.x, box.y, box.w, box.h);
     ctx.globalCompositeOperation = 'source-over';
   }
+  ctx.restore();
 }
 
 // ─── Mattes ──────────────────────────────────────────────────────────────
 
-function applyMatte(buf: Surface, env: RenderEnv, comp: Comp, layer: LayerT) {
-  const source =
-    layer.matteParent >= 0
-      ? comp.byIndex.get(layer.matteParent)
-      : (comp.byIndex.get(layer.index - 1) ?? comp.layers[comp.layers.indexOf(layer) - 1]);
-  const { width: w, height: h, pool } = env;
-  const m = pool.acquire(w, h);
-  if (source) renderLayer(m.ctx, env, comp, source, 1, true);
+function matteSource(comp: Comp, layer: LayerT): LayerT | undefined {
+  return layer.matteParent >= 0
+    ? comp.byIndex.get(layer.matteParent)
+    : (comp.byIndex.get(layer.index - 1) ?? comp.layers[comp.layers.indexOf(layer) - 1]);
+}
+
+/**
+ * With a plain (not inverted) matte nothing survives outside the matte layer's own pixels, so the
+ * surfaces only need to cover where the two overlap.
+ */
+function matteBox(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, box: Box): Box | null {
+  if (layer.matteType === MatteType.InvertedAlpha || layer.matteType === MatteType.InvertedLuma) return box;
+  const source = matteSource(comp, layer);
+  if (!source || source.hidden || frame < source.inPoint || frame >= source.outPoint) return null;
+  if (source.type === LayerType.Null || source.type === LayerType.Text) return null;
+  const world = layerWorld(comp, source);
+  const shapes = source.type === LayerType.Shape ? buildShapes(source.shapes, frame) : undefined;
+  const sb = layerBox(env, source, world, frame, shapes);
+  return sb && intersect(box, sb);
+}
+
+function applyMatte(buf: Surface, env: RenderEnv, comp: Comp, layer: LayerT, box: Box) {
+  const source = matteSource(comp, layer);
+  const { pool } = env;
+  const m = pool.acquire(box);
+  if (source) {
+    m.ctx.save();
+    clipTo(m.ctx, box);
+    renderLayer(m.ctx, env, comp, source, 1, true);
+    m.ctx.restore();
+  }
   const type = layer.matteType;
   if (type === MatteType.Luma || type === MatteType.InvertedLuma) {
-    // Luminance (BT.709, as SVG luminance masks) premultiplied by the matte's alpha.
-    const img = m.ctx.getImageData(0, 0, w, h);
+    // Luminance (BT.709, as SVG luminance masks) premultiplied by the matte's alpha. The surface
+    // starts at the box, so its pixels are read and written from (0, 0).
+    m.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const img = m.ctx.getImageData(0, 0, box.w, box.h);
     const d = img.data;
     const invert = type === MatteType.InvertedLuma;
     for (let i = 0; i < d.length; i += 4) {
@@ -381,9 +725,8 @@ function applyMatte(buf: Surface, env: RenderEnv, comp: Comp, layer: LayerT) {
     }
     m.ctx.putImageData(img, 0, 0);
   }
-  buf.ctx.setTransform(1, 0, 0, 1, 0, 0);
   buf.ctx.globalCompositeOperation = type === MatteType.InvertedAlpha ? 'destination-out' : 'destination-in';
-  buf.ctx.drawImage(m.canvas, 0, 0);
+  drawSurface(buf.ctx, m);
   buf.ctx.globalCompositeOperation = 'source-over';
   pool.release(m);
 }
@@ -428,11 +771,16 @@ type Item = ShapeT | Copy;
 
 const isCopy = (i: Item): i is Copy => (i as Copy).copy === true;
 
-function renderShapes(ctx: Ctx2D, shapes: ShapeT[], world: Mat2D, frame: number, alpha: number) {
+/** Collect a shape layer's styles and their contours (modifiers applied) for one frame. */
+function buildShapes(shapes: ShapeT[], frame: number): ShapeState {
   const st: ShapeState = { styles: [], modifiers: [], frame };
   walk(shapes, new Mat2D(), 1, st);
   // Modifiers act on the paths of the shapes above them, nearest the shapes first.
   for (let i = st.modifiers.length - 1; i >= 0; i--) applyModifier(st.modifiers[i], frame);
+  return st;
+}
+
+function drawShapes(ctx: Ctx2D, st: ShapeState, world: Mat2D, frame: number, alpha: number) {
   for (const style of st.styles) drawStyle(ctx, style, world, frame, alpha);
 }
 
@@ -653,7 +1001,7 @@ function drawStyle(ctx: Ctx2D, style: Style, world: Mat2D, frame: number, alpha:
   if (!inv) return;
   const s = style.shape;
   ctx.save();
-  Mat2D.mul(world, style.matrix).setOn(ctx);
+  setWorld(ctx, Mat2D.mul(world, style.matrix));
   const trace = () => {
     for (const e of style.elements) {
       const rel = Mat2D.mul(inv, e.matrix);

@@ -1,5 +1,5 @@
 /**
- * Generates 10 test Lottie JSON files and converts each to .ygganim
+ * Generates 10 test Lottie JSON files and converts each to .yggab
  * Run: npx tsx src/testdata/generate-samples.ts
  */
 import * as fs from 'node:fs';
@@ -367,7 +367,7 @@ function strokeStyles() {
 }
 
 function blendModes() {
-  // 4 layers: cyan background + 3 overlapping circles with multiply/screen/overlay
+  // 4 layers: 3 overlapping circles over a cyan background with multiply/screen/overlay
   return {
     nm: 'Blend Modes',
     w: 150,
@@ -376,10 +376,6 @@ function blendModes() {
     ip: 0,
     op: 60,
     layers: [
-      // Background
-      shapeLayer(1, [
-        group([rectShape(0, 0, 150, 150), fill(0, 0.8, 0.8)]),
-      ], { ks: ks({ p: [75, 75] }) }),
       // Multiply circle (red)
       shapeLayer(2, [
         group([ellipseShape(0, 0, 80, 80), fill(1, 0.2, 0.2)]),
@@ -392,6 +388,10 @@ function blendModes() {
       shapeLayer(4, [
         group([ellipseShape(0, 0, 80, 80), fill(0.2, 0.2, 1)]),
       ], { ks: ks({ p: [75, 90] }), bm: 3 }),
+      // Background (last = bottom: Lottie draws the first layer on top)
+      shapeLayer(1, [
+        group([rectShape(0, 0, 150, 150), fill(0, 0.8, 0.8)]),
+      ], { ks: ks({ p: [75, 75] }) }),
     ],
   };
 }
@@ -715,7 +715,7 @@ for (const { name, generate } of animations) {
   fs.writeFileSync(jsonPath, jsonStr);
 
   const binary = convertLottieToYgganim(json as never);
-  const yggaPath = path.join(samplesDir, `${name}.ygganim`);
+  const yggaPath = path.join(samplesDir, `${name}.yggab`);
   fs.writeFileSync(yggaPath, binary);
 
   rows.push({ name, jsonSize: jsonStr.length, yggaSize: binary.length });
@@ -738,4 +738,4 @@ for (const { name, jsonSize, yggaSize } of rows) {
   );
 }
 
-console.log(`\nGenerated ${rows.length * 2} files (${rows.length} JSON + ${rows.length} ygganim)`);
+console.log(`\nGenerated ${rows.length * 2} files (${rows.length} JSON + ${rows.length} yggab)`);

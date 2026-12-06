@@ -481,4 +481,4 @@ table Animation {
 
 root_type Animation;
 file_identifier "YGGA";
-file_extension "ygganim";
+file_extension "yggab";

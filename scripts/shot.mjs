@@ -1,4 +1,4 @@
-/** Screenshot the harness (ygganim | lottie-web | difference) for one sample at one frame. */
+/** Screenshot the harness (ygga | lottie-web | difference) for one sample at one frame. */
 import puppeteer from 'puppeteer-core';
 const [name, frame, out] = process.argv.slice(2);
 const browser = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });

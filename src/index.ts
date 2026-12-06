@@ -1,8 +1,8 @@
 /**
- * ygg-animation: a compact binary vector-animation format (.ygganim), a Lottie converter and a
+ * ygg-animation: a compact binary vector-animation format (.yggab), a Lottie converter and a
  * Canvas 2D player. React bindings live in 'ygg-animation/react'.
  */
-export { createPlayer, createPlayerFromAnimation, deserialize } from './player/player.js';
+export { createPlayer, createPlayerFromAnimation, decode, deserialize } from './player/player.js';
 export type { YggPlayer, PlayerOptions, Fit } from './player/player.js';
 export { renderFrame, SurfacePool, transformMatrix } from './player/render.js';
 export type { RenderEnv, Ctx2D } from './player/render.js';
@@ -11,3 +11,4 @@ export { convertLottie, convertLottieToYgganim, packAnimation } from './convert/
 export type { ConvertOptions, LottieAnimation } from './convert/lottie-converter.js';
 /** Generated schema types and enums (AnimationT, LayerT, ShapeType, ...). */
 export * from './schema/ygg-animation.js';
+export { deflate, inflate, isGzip } from './codec.js';

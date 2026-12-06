@@ -1,6 +1,6 @@
 # ygg-animation — Claude Code context
 
-Vector animation format (`.ygganim`, FlatBuffers), Lottie → ygganim converter, Canvas 2D
+Vector animation format (`.yggab`, FlatBuffers), Lottie → ygga converter, Canvas 2D
 player, React bindings. Read `README.md` for what's supported and how to run things.
 
 ## The reference is lottie-web
@@ -27,7 +27,7 @@ string, never a hash, and sets it before loading).
 - **`schema/animation.fbs` is the source of truth.** `src/schema/` is `flatc` output
   (`npm run generate:schema`). Never hand-edit it.
 - **Append-only schema.** Add fields at the end of tables and values at the end of enums and
-  unions; never reorder, remove or renumber. `src/__tests__/fixtures/legacy-*.ygganim` must
+  unions; never reorder, remove or renumber. `src/__tests__/fixtures/legacy-*.yggab` must
   keep decoding.
 - **Portable names.** The format and concept names stay 1:1 with a planned Rust port (see
   `../ygg-games/CLAUDE.md`). No TS-only encodings.

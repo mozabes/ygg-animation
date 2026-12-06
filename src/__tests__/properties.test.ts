@@ -92,11 +92,42 @@ describe('gradients', () => {
   });
 });
 
+describe('old Lottie exports (lottie-web upgrades them before rendering)', () => {
+  const layer = (shapes: unknown[], extra: object = {}) => ({ ty: 4, ind: 1, ip: 0, op: 30, ks: {}, shapes, ...extra }) as never;
+  const rect = { ty: 'sh', closed: true, ks: { k: { i: [[0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0]], v: [[0, 0], [10, 0], [10, 10]] } } };
+
+  it('scales 0-255 colors before 4.1.9, and only then', () => {
+    const fill = (v: string) => (convertLottie({ v, w: 10, h: 10, fr: 30, ip: 0, op: 30, layers: [layer([{ ty: 'fl', c: { k: [255, 0, 51, 255] }, o: { k: 100 } }])] }).layers[0].shapes[0].item as FillShapeT);
+    const old = fill('4.0.0');
+    expect(resolveColor(old.colorType, old.color, 0)).toEqual([1, 0, 0.2, 1]);
+    const cur = fill('5.1.6');
+    expect(resolveColor(cur.colorType, cur.color, 0)).toEqual([255, 0, 51, 255]);
+  });
+
+  it('scales animated 0-255 colors too', () => {
+    const anim = convertLottie({ v: '3.1.6', w: 10, h: 10, fr: 30, ip: 0, op: 30, layers: [layer([{ ty: 'fl', c: { a: 1, k: [{ t: 0, s: [255, 0, 0, 255], h: 1 }, { t: 10, s: [0, 255, 0, 255] }] }, o: { k: 100 } }])] });
+    const f = anim.layers[0].shapes[0].item as FillShapeT;
+    expect(resolveColor(f.colorType, f.color, 5)).toEqual([1, 0, 0, 1]);
+  });
+
+  it('takes the closed flag from the shape before 4.4.18', () => {
+    const closed = (v: string) => {
+      const src = { v, w: 10, h: 10, fr: 30, ip: 0, op: 30, layers: [layer([rect])] };
+      const before = JSON.stringify(src);
+      const p = convertLottie(src).layers[0].shapes[0].item as { path?: { closed?: boolean } };
+      expect(JSON.stringify(src)).toBe(before); // the caller's object is not modified
+      return p;
+    };
+    expect(JSON.stringify(closed('4.0.0'))).toContain('true');
+    expect(JSON.stringify(closed('5.1.6'))).not.toContain('"closed":true');
+  });
+});
+
 describe('legacy files', () => {
   const fixtures = path.resolve(__dirname, 'fixtures');
 
-  it('still decodes .ygganim written before the format additions', () => {
-    for (const name of ['legacy-shapes.ygganim', 'legacy-gradients.ygganim']) {
+  it('still decodes .yggab written before the format additions', () => {
+    for (const name of ['legacy-shapes.yggab', 'legacy-gradients.yggab']) {
       const anim = deserialize(new Uint8Array(fs.readFileSync(path.join(fixtures, name))));
       expect(anim.layers.length).toBeGreaterThan(0);
       for (const layer of anim.layers) {
@@ -109,7 +140,7 @@ describe('legacy files', () => {
   });
 
   it('keeps old pre-merged gradient stops readable', () => {
-    const anim = deserialize(new Uint8Array(fs.readFileSync(path.join(fixtures, 'legacy-gradients.ygganim'))));
+    const anim = deserialize(new Uint8Array(fs.readFileSync(path.join(fixtures, 'legacy-gradients.yggab'))));
     const find = (shapes: { type: number; item: unknown }[]): GradientFillShapeT | null => {
       for (const s of shapes) {
         if (s.type === ShapeType.GradientFill) return s.item as GradientFillShapeT;

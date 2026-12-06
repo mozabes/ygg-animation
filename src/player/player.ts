@@ -1,4 +1,5 @@
 import * as flatbuffers from 'flatbuffers';
+import { inflate, isGzip } from '../codec.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
 import type { AnimationT } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
@@ -66,9 +67,16 @@ export interface YggPlayer {
 
 // ─── Deserialization ─────────────────────────────────────────────────────
 
+/** Decode .yggab bytes. For .yggabz (gzip) bytes, `await inflate(data)` first, or use `decode`. */
 export function deserialize(data: Uint8Array): AnimationT {
+  if (isGzip(data)) throw new Error('These bytes are gzip (.yggabz): await inflate(bytes) first, or use decode(bytes)');
   const buf = new flatbuffers.ByteBuffer(data);
   return Animation.getRootAsAnimation(buf).unpack();
+}
+
+/** Decode either .yggab or .yggabz bytes. */
+export async function decode(data: Uint8Array): Promise<AnimationT> {
+  return deserialize(await inflate(data));
 }
 
 // ─── Player factory ──────────────────────────────────────────────────────

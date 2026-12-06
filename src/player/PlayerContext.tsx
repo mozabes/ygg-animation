@@ -43,7 +43,7 @@ export function usePlayerContext(): PlayerContextValue {
 // ─── PlayerProvider ──────────────────────────────────────────────────────
 
 interface PlayerProviderProps {
-  /** .ygganim bytes. */
+  /** .yggab bytes. */
   data?: Uint8Array | null;
   /** Or an already-decoded animation. */
   anim?: AnimationT | null;

@@ -1,6 +1,6 @@
 # ygg-animation
 
-A compact binary format for vector animation (`.ygganim`, FlatBuffers), a converter from
+A compact binary format for vector animation (`.yggab`, FlatBuffers), a converter from
 Lottie JSON, and a Canvas 2D player with React bindings. Converted files are typically 40–60%
 of the size of the Lottie JSON, and the schema can be read unchanged by a planned Rust port.
 
@@ -19,7 +19,7 @@ npm run build        # dist/ (library + types)
 npm run build:cli    # dist-cli/ (the ygga converter)
 ```
 
-Convert Lottie JSON (writes `<name>.ygganim` next to each file; images that aren't embedded
+Convert Lottie JSON (writes `<name>.yggab` next to each file; images that aren't embedded
 are read from beside the JSON):
 
 ```bash
@@ -31,7 +31,7 @@ Play it:
 ```ts
 import { createPlayer } from 'ygg-animation';
 
-const bytes = new Uint8Array(await (await fetch('/anim.ygganim')).arrayBuffer());
+const bytes = new Uint8Array(await (await fetch('/anim.yggab')).arrayBuffer());
 const player = createPlayer(canvas, bytes, { autoplay: true, loop: true });
 player.onComplete = () => console.log('done');
 player.setSegment([30, 90]);
@@ -84,6 +84,46 @@ Not supported (the converter drops them and reports each through `onUnsupported`
 layers (kept for timing and parenting, not drawn), layer effects, expressions, merge paths,
 pucker & bloat, zig zag, offset path, twist, mask feather, and 3D (3D layers play flattened).
 
+## Formats and numbers
+
+| Extension | What | Lottie equivalent |
+|---|---|---|
+| `.ygga` | the schema as JSON (human-readable; `flatc --json` today, no TS reader yet) | `.json` |
+| `.yggab` | FlatBuffers binary | none (zero-copy, uncompressed) |
+| `.yggabz` | `.yggab` in gzip (`deflate` / `inflate` / `decode` in the library, `ygga --z`) | `.lottie` (dotLottie, zipped JSON) |
+
+Compared like for like (`bench/size.ts`, `bench/parse.ts`; corpus: the 11 real After Effects
+exports in lottie-web's `test/animations`, 10 MB of JSON, up to 96 layers; Lottie JSON minified):
+
+- **Text:** `.ygga` is 0.64x the size of the Lottie `.json` in total (0.4x to 0.96x per file).
+- **Binary:** `.yggabz` is 0.86x the size of `.lottie` in total and smaller on 7 of 11 files. It loses on
+  path-heavy files (1.2x to 1.4x), probably because float32 compresses worse than decimal text.
+  Raw `.yggab` is about 2.1x `.lottie`; compare it after gzip or brotli, not as stored.
+- **Brotli at transfer:** brotli of the Lottie JSON beats brotli of `.yggab` by about 16% in total.
+- **Load (bytes to object tree, node):** `.yggab` is 4.5x faster than `JSON.parse`; `.yggabz` is 4.2x faster
+  than `.lottie`, up to 6.6x on the 4.6 MB file. `deserialize` unpacks the whole tree, so this is not
+  yet the zero-copy path.
+
+Render time against lottie-web's canvas renderer (`bench/render.mjs`; headless Chromium, 1x, each
+composition at its own size, every frame followed by a 1-pixel readback so deferred canvas work is
+inside the timing; the four files that use expressions or text are left out of the totals because
+lottie-web draws things we do not):
+
+- **Load (bytes to first frame):** 2.2x faster in total (349 ms against 157 ms for the 7 comparable files).
+- **Frame time:** 1.9x faster in total (216 ms against 113 ms). `bm_ronda` 9x, `monster` 2x, `navidad`
+  1.3x, `dalek` 1.3x, `bacon` 1.2x; `adrock` is level; `bodymovin` is still slower (2.9 ms against 1.9 ms).
+- Pixels: every file above matches lottie-web's SVG renderer (`scripts/compare-file.mjs`), except where noted below.
+
+What the renderer spends its time on is canvas raster work, not JavaScript (about 0.4 ms of a 5 ms
+frame). Chromium copies a whole canvas when it is written to after being drawn from, so a surface
+costs its full size however little of it is used: compositing a 100x100 box from a 1920x1080 surface
+took 6.9 ms, from a 100x100 surface 0.5 ms. So offscreen surfaces (masks, mattes, partial opacity) are
+as small as the layer's bounds, and avoided when a layer makes one paint (clip to the outline or use the
+alpha directly).
+
+Not matched yet: AE expressions (`starfish`, `lights`, `ripple`: lottie-web evaluates them) and text
+layers (`banner`). `.ygga` parse time is not measured (no TS reader yet).
+
 ## Development
 
 ```bash
@@ -92,7 +132,7 @@ npx tsc --noEmit         # typecheck
 npm run dev              # comparison harness at http://localhost:5186
 npm run compare          # needs `npm run dev`: pixel-compare every sample with lottie-web
 npm run storybook        # side-by-side stories at :6006
-npm run generate:samples # regenerate samples/ (JSON + .ygganim)
+npm run generate:samples # regenerate samples/ (JSON + .yggab)
 ```
 
 The harness (`index.html`, `harness/main.ts`) plays any sample next to lottie-web's SVG
@@ -122,8 +162,8 @@ Three samples differ from lottie-web on purpose; the player follows After Effect
 
 - `schema/animation.fbs` is the source of truth; `src/schema/` is generated (`npm run
   generate:schema`, needs `flatc`).
-- The schema only grows by appending fields and enum values, so older `.ygganim` files keep
-  decoding (`src/__tests__/fixtures/legacy-*.ygganim` checks this).
+- The schema only grows by appending fields and enum values, so older `.yggab` files keep
+  decoding (`src/__tests__/fixtures/legacy-*.yggab` checks this).
 - Gradients are stored in Lottie's raw stop layout (`raw_stops`, `color_stop_count`); files
   from before that store pre-merged `stops`, which the player still reads.
 - Static transform values equal to their defaults are stored as absent.

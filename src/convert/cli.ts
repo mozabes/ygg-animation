@@ -1,18 +1,21 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
 import { basename, dirname, join, resolve } from 'node:path';
 import { convertLottieToYgganim } from './lottie-converter.js';
 
-const files = process.argv.slice(2);
+const args = process.argv.slice(2);
+const z = args.includes('--z');
+const files = args.filter((a) => !a.startsWith('--'));
 
 if (files.length === 0) {
-  console.error('Usage: ygga <lottie.json> [...]   (writes <name>.ygganim next to each file)');
+  console.error('Usage: ygga [--z] <lottie.json> [...]   (writes <name>.yggab next to each file; --z also writes <name>.yggabz, gzip)');
   process.exit(1);
 }
 
 interface Result {
   file: string;
   jsonBytes: number;
-  ygganimBytes: number;
+  yggabBytes: number;
   ratio: number;
   savings: string;
 }
@@ -31,16 +34,17 @@ for (const file of files) {
     onUnsupported: (feature) => console.warn(`${basename(file)}: dropped ${feature}`),
   });
 
-  const outName = basename(file, '.json') + '.ygganim';
+  const outName = basename(file, '.json') + '.yggab';
   const outPath = join(dirname(file), outName);
   writeFileSync(outPath, binary);
+  if (z) writeFileSync(outPath + 'z', gzipSync(binary, { level: 9 }));
 
   const jsonBytes = Buffer.byteLength(raw, 'utf-8');
-  const ygganimBytes = binary.byteLength;
-  const ratio = ygganimBytes / jsonBytes;
+  const yggabBytes = binary.byteLength;
+  const ratio = yggabBytes / jsonBytes;
   const savings = ((1 - ratio) * 100).toFixed(1);
 
-  results.push({ file: basename(file), jsonBytes, ygganimBytes, ratio, savings: savings + '%' });
+  results.push({ file: basename(file), jsonBytes, yggabBytes, ratio, savings: savings + '%' });
 }
 
 // Print table
@@ -57,7 +61,7 @@ console.log();
 console.log(
   pad('File', nameW) + '  ' +
   rpad('JSON', jsonW) + '  ' +
-  rpad('YGGANIM', binW) + '  ' +
+  rpad('YGGAB', binW) + '  ' +
   rpad('Ratio', ratioW) + '  ' +
   rpad('Savings', saveW)
 );
@@ -67,7 +71,7 @@ for (const r of results) {
   console.log(
     pad(r.file, nameW) + '  ' +
     rpad(formatBytes(r.jsonBytes), jsonW) + '  ' +
-    rpad(formatBytes(r.ygganimBytes), binW) + '  ' +
+    rpad(formatBytes(r.yggabBytes), binW) + '  ' +
     rpad(r.ratio.toFixed(2) + 'x', ratioW) + '  ' +
     rpad(r.savings, saveW)
   );

@@ -1,6 +1,6 @@
 /**
  * Feature samples: one Lottie file per player feature, each built to expose a specific
- * mistake when compared against lottie-web (scripts/compare.mjs). Writes JSON + .ygganim.
+ * mistake when compared against lottie-web (scripts/compare.mjs). Writes JSON + .yggab.
  * Run: npx tsx src/testdata/generate-feature-samples.ts
  */
 import * as fs from 'node:fs';
@@ -338,6 +338,6 @@ for (const [name, make] of samples) {
   const text = JSON.stringify(json, null, 2);
   fs.writeFileSync(path.join(samplesDir, `${name}.json`), text);
   const bin = convertLottieToYgganim(json as never, { onUnsupported: (f) => console.warn(`${name}: dropped ${f}`) });
-  fs.writeFileSync(path.join(samplesDir, `${name}.ygganim`), bin);
+  fs.writeFileSync(path.join(samplesDir, `${name}.yggab`), bin);
   console.log(`${name.padEnd(24)} ${(text.length / 1024).toFixed(1).padStart(6)} KB -> ${(bin.length / 1024).toFixed(1).padStart(6)} KB`);
 }
