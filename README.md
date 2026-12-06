@@ -88,7 +88,49 @@ with the browser's font through `fillText`, without animators. Randomized range 
 fixed shuffle (lottie-web uses `Math.random`, so its own output differs run to run). Not done: text
 on a path, box text, anchor grouping other than characters, hue/saturation/brightness animators.
 
-Not supported (the converter drops them and reports each through `onUnsupported`): layer effects, expressions, merge paths,
+## Expressions
+
+After Effects expressions run (they are what bodymovin exports: plain JavaScript with `$bm_rt`,
+`div()`, `sum()`, ...). The model covers `value`, `time`, `index`, `thisComp.layer(name | index)`,
+`thisLayer`, `thisProperty` (`numKeys`, `key()`, `nearestKey()`, `valueAtTime()`,
+`velocityAtTime()`, `loopOut` / `loopIn` with cycle, pingpong, offset and continue, `propertyGroup()`,
+`wiggle()`), `effect(name)(control)` for sliders, colors, points, checkboxes and layer controls,
+`mask(name).maskPath`, shape contents by index, name or match name, path points and tangents,
+`pointOnPath()` / `tangentOnPath()`, `createPath()`, `toComp()` / `fromComp()` /
+`fromCompToSurface()`, and the usual math helpers (`clamp`, `linear`, `ease`, `length`, ...).
+`random` and `wiggle` use their own noise, so those won't match After Effects or lottie-web exactly.
+
+Expressions are JavaScript run with `new Function`. They are on by default, like lottie-web; turn them
+off with `expressions: false`, and don't run files you don't trust. To ship a file that runs no code,
+bake it: `ygga --bake file.json` (or `bakeExpressions(anim)`) samples every expression into keyframes
+(every frame, then thinned to within 0.01). A baked file is larger than the expressions it replaced
+(starfish: 24 KB of JSON becomes about 116 KB) but plays at full speed and cannot read live input.
+
+## Property overrides
+
+Drive any property from outside, for example from a slider:
+
+```tsx
+<PlayerProvider data={bytes} overrides={{
+  'Orbiter 1': {                                   // layer id, or name
+    'transform.opacity': opacity,                   // a value...
+    'shapes/#0/#1.color': '#ff8a3d',                // a color string or [r, g, b]
+  },
+  'Parent Null': {
+    'transform.rotation': (base, { frame, time }) => base + spin,   // ...or a function of what it would have been
+  },
+}}>
+```
+
+Paths: `transform.position | anchor | scale | rotation | opacity | skew`, `timeRemap`,
+`shapes/<segment>/<segment>.<field>` (`color`, `opacity`, `size`, `position`, `path`, `width`, ...),
+`shapes/<segment>.transform.<field>`, `masks/<segment>.<field>`, `effects/<segment>/<segment>.scalar`,
+and `text.text | size | fill | stroke | ...`. A segment is `#n` or a name. The same prop exists on
+the core player (`createPlayer(canvas, bytes, { overrides })`, `player.setOverrides(...)`,
+`player.read(layer, path)`). The value a property has is: keyframes, then its expression, then its
+override. Changing `overrides` redraws without rebuilding anything.
+
+Not supported (the converter drops them and reports each through `onUnsupported`): layer effects (their controls are kept for expressions), merge paths,
 pucker & bloat, zig zag, offset path, twist, mask feather, and 3D (3D layers play flattened).
 
 ## Formats and numbers
@@ -113,7 +155,7 @@ exports in lottie-web's `test/animations`, 10 MB of JSON, up to 96 layers; Lotti
 
 Render time against lottie-web's canvas renderer (`bench/render.mjs`; headless Chromium, 1x, each
 composition at its own size, every frame followed by a 1-pixel readback so deferred canvas work is
-inside the timing; the four files that use expressions or randomized text are left out of the totals because
+inside the timing; the file with randomized text is left out of the totals because
 lottie-web draws things we do not):
 
 - **Load (bytes to first frame):** 2.2x faster in total (349 ms against 157 ms for the 7 comparable files).
@@ -128,8 +170,10 @@ took 6.9 ms, from a 100x100 surface 0.5 ms. So offscreen surfaces (masks, mattes
 as small as the layer's bounds, and avoided when a layer makes one paint (clip to the outline or use the
 alpha directly).
 
-Not matched yet: AE expressions (`starfish`, `lights`, `ripple`: lottie-web evaluates them). `banner`
-matches except two randomized text layers. `.ygga` parse time is not measured (no TS reader yet).
+Expression files (`starfish`, `lights`, `ripple`) match lottie-web, at about 2 to 3 times its frame time
+because the expressions run every frame; baked, they run at full speed. `banner` matches except two
+randomized text layers. `monster` differs on a few frames near its end (an existing layer-timing
+difference, not an expression). `.ygga` parse time is not measured (no TS reader yet).
 
 ## Development
 

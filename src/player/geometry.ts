@@ -183,7 +183,12 @@ export function clonePath(p: SubPath): SubPath {
 
 // ─── Drawing ─────────────────────────────────────────────────────────────
 
-type PathSink = Pick<CanvasPath, 'moveTo' | 'bezierCurveTo' | 'closePath'>;
+/** What a canvas path (or Path2D) offers; spelled out so this file needs no DOM types (the CLI uses it). */
+interface PathSink {
+  moveTo(x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  closePath(): void;
+}
 
 /** Append contours to a canvas path, optionally mapped through `m`. */
 export function tracePaths(ctx: PathSink, paths: ShapePaths, m?: Mat2D) {

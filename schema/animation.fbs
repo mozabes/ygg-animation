@@ -546,7 +546,7 @@ table Glyph {
 table EffectControl {
   name: string;
   match_name: string;
-  /// 0 slider, 1 angle, 2 color, 3 point, 4 checkbox, 7 dropdown.
+  /// 0 slider, 1 angle, 2 color, 3 point, 4 checkbox, 7 dropdown, 10 layer (scalar = layer index).
   kind: byte = 0;
   scalar: ScalarValue;
   vector: VectorValue;

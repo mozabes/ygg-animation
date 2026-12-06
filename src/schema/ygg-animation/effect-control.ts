@@ -51,7 +51,7 @@ matchName(optionalEncoding?:any):string|Uint8Array|null {
 }
 
 /**
- * 0 slider, 1 angle, 2 color, 3 point, 4 checkbox, 7 dropdown.
+ * 0 slider, 1 angle, 2 color, 3 point, 4 checkbox, 7 dropdown, 10 layer (scalar = layer index).
  */
 kind():number {
   const offset = this.bb!.__offset(this.bb_pos, 8);

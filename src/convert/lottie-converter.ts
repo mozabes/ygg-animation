@@ -611,7 +611,7 @@ const LAYER_TYPES: Record<number, LayerType> = {
   5: LayerType.Text,
 };
 
-const EFFECT_KINDS = new Set([0, 1, 2, 3, 4, 7]);
+const EFFECT_KINDS = new Set([0, 1, 2, 3, 4, 7, 10]); // 10: layer control (the value is a layer index)
 
 /** Effect controls (sliders, colors, ...) are kept so expressions can read them; real effects are not drawn. */
 function convertEffects(ef: any[] | undefined, expressions: ExpressionT[]): EffectT[] {

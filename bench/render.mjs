@@ -9,7 +9,7 @@ import { join, basename } from 'node:path';
 import puppeteer from 'puppeteer-core';
 
 /** Files lottie-web draws with features we do not have, so the pictures differ and timings do not compare. */
-const GAPS = { banner: 'randomized text animators', starfish: 'expressions', lights: 'expressions', ripple: 'expressions' };
+const GAPS = { banner: 'randomized text animators' };
 
 const args = process.argv.slice(2);
 const opt = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?? d;

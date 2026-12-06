@@ -117,7 +117,7 @@ $('diff').onclick = () => void compare(current, player!.currentFrame, true);
 
 declare global {
   interface Window {
-    __ygg: { names: string[]; compare: typeof compare; compareJson: (json: unknown, frame: number, show?: boolean) => ReturnType<typeof compare>; meta: (n: string) => unknown; deserialize: typeof deserialize; player: () => typeof player; pixels: () => number };
+    __ygg: { names: string[]; compare: typeof compare; compareJson: (json: unknown, frame: number, show?: boolean) => ReturnType<typeof compare>; meta: (n: string) => unknown; deserialize: typeof deserialize; player: () => typeof player; lottie: () => typeof ref; pixels: () => number };
   }
 }
 /** Compare an arbitrary Lottie JSON (for bisecting a sample down to one layer). */
@@ -127,7 +127,7 @@ async function compareJson(json: unknown, frame: number, show = false) {
   current = '';
   return compare(name, frame, show);
 }
-window.__ygg = { names, compare, compareJson, meta: byName, deserialize, player: () => player, pixels: () => { const c = yggCanvas.getContext('2d')!; const d = c.getImageData(0, 0, yggCanvas.width, yggCanvas.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; } };
+window.__ygg = { names, compare, compareJson, meta: byName, deserialize, player: () => player, lottie: () => ref, pixels: () => { const c = yggCanvas.getContext('2d')!; const d = c.getImageData(0, 0, yggCanvas.width, yggCanvas.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; } };
 (window as unknown as { __lottie: typeof lottie }).__lottie = lottie;
 
 const wanted = new URLSearchParams(location.search).get('s') ?? '';

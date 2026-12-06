@@ -14,3 +14,6 @@ export * from './schema/ygg-animation.js';
 export { deflate, inflate, isGzip } from './codec.js';
 export { Bindings } from './player/bindings.js';
 export type { Overrides, LayerOverrides, OverrideValue } from './player/bindings.js';
+export { installExpressions, compileExpression } from './player/expressions.js';
+export { bakeExpressions } from './player/bake.js';
+export type { BakeOptions } from './player/bake.js';

@@ -4,6 +4,7 @@ import { Animation } from '../schema/ygg-animation/animation.js';
 import type { AnimationT } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
 import { Bindings, type Overrides } from './bindings.js';
+import { installExpressions } from './expressions.js';
 import { renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────
@@ -35,6 +36,11 @@ export interface PlayerOptions {
    * the property would have had. See `Bindings` for the paths.
    */
   overrides?: Overrides;
+  /**
+   * Run the expressions a file carries (they are JavaScript: only for files you trust). Default
+   * true. With false the keyframed values play, which is what `bakeExpressions` output wants.
+   */
+  expressions?: boolean;
 }
 
 export interface YggPlayer {
@@ -48,6 +54,11 @@ export interface YggPlayer {
   /** Jump to a frame (composition frames, fractional allowed). */
   seek(frame: number): void;
   setSegment(segment: [number, number] | null): void;
+  /**
+   * The value of a property now (or at `frame`), with expressions and overrides applied: numbers,
+   * `[x, y]` for vectors, `[r, g, b, a]` for colors. Returns undefined if the layer or path doesn't exist.
+   */
+  read(layer: string, path: string, frame?: number): unknown;
   /** Replace the property overrides (pass null to clear) and redraw. */
   setOverrides(overrides: Overrides | null): void;
   /** Re-measure the canvas and redraw (called automatically when its size changes). */
@@ -87,6 +98,10 @@ export async function decode(data: Uint8Array): Promise<AnimationT> {
   return deserialize(await inflate(data));
 }
 
+function hasExpressions(anim: AnimationT): boolean {
+  return anim.layers.some((l) => l.expressions.length > 0) || anim.precomps.some((p) => p.layers.some((l) => l.expressions.length > 0));
+}
+
 // ─── Player factory ──────────────────────────────────────────────────────
 
 export function createPlayer(canvas: HTMLCanvasElement, data: Uint8Array, options: PlayerOptions = {}): YggPlayer {
@@ -104,6 +119,9 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     pool: new SurfacePool(),
   };
   const ensureBindings = () => (env.bindings ??= new Bindings(() => [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)], anim.frameRate));
+  if (options.expressions !== false && hasExpressions(anim)) {
+    installExpressions(ensureBindings(), anim, { onError: (e, layer, path) => console.warn(`ygg-animation: expression on "${layer.name}" ${path}:`, e) });
+  }
   if (options.overrides) ensureBindings().setOverrides(options.overrides);
   const fit = options.fit ?? 'contain';
   const subframes = options.subframes ?? true;
@@ -166,6 +184,13 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
       player.currentFrame = Math.max(segment[0], Math.min(segment[1], frame));
       draw();
       player.onFrame?.(player.currentFrame);
+    },
+
+    read(layerKey, path, frame) {
+      const all = [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)];
+      const layer = all.find((l) => l.id === layerKey) ?? all.find((l) => l.name === layerKey);
+      if (!layer) return undefined;
+      return ensureBindings().read(layer, path, frame ?? player.currentFrame);
     },
 
     setOverrides(overrides) {

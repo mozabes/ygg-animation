@@ -56,12 +56,16 @@ export interface Slot {
   dynamic: boolean;
   /** The static object this slot last wrote, reused frame to frame. */
   written: any;
+  /** The last value computed, and what it was computed for. */
+  cacheFrame?: number;
+  cacheVersion?: number;
+  cacheValue?: unknown;
 }
 
 const COLOR_KEYS = new Set(['color', 'fillColor', 'strokeColor']);
 const VECTOR_KEYS = new Set(['anchor', 'position', 'scale', 'size', 'startPoint', 'endPoint', 'vector']);
 
-function kindOf(key: string): PropKind {
+export function kindOf(key: string): PropKind {
   if (COLOR_KEYS.has(key)) return 'color';
   if (VECTOR_KEYS.has(key)) return 'vector';
   if (key === 'path') return 'path';
@@ -126,9 +130,9 @@ function typeKeyOf(owner: any, key: string): string | null {
 function readBase(slot: Slot, frame: number): unknown {
   switch (slot.kind) {
     case 'scalar':
-      return resolveScalar(slot.origType, slot.origValue, frame, 0);
+      return resolveScalar(slot.origType, slot.origValue, frame, slot.key === 'opacity' ? 100 : 0);
     case 'vector':
-      return resolveVector(slot.origType, slot.origValue, frame, [0, 0]);
+      return resolveVector(slot.origType, slot.origValue, frame, slot.key === 'scale' ? [100, 100] : [0, 0]);
     case 'color':
       return resolveColor(slot.origType, slot.origValue, frame);
     case 'path':
@@ -337,11 +341,16 @@ export class Bindings {
   /** The value of a slot at `frame` through the whole pipeline (does not write). */
   valueAt(slot: Slot, frame: number): unknown {
     if (this.depth > 32) return readBase(slot, frame); // expressions that read each other in a loop
+    // Expressions read each other's values many times a frame; compute each once.
+    if (slot.cacheFrame === frame && slot.cacheVersion === this.version) return slot.cacheValue;
     this.depth++;
     try {
       let v = readBase(slot, frame);
       if (slot.expression) v = slot.expression(v, frame);
       if (slot.override) v = slot.override(v, frame);
+      slot.cacheFrame = frame;
+      slot.cacheVersion = this.version;
+      slot.cacheValue = v;
       return v;
     } finally {
       this.depth--;

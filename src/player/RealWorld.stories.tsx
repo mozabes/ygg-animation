@@ -18,7 +18,6 @@ const real = (filename: string, size: [number, number], note: string, extra: Par
   render: () => <ComparisonStory folder="real" filename={filename} size={size} note={note} {...extra} />,
 });
 
-const GAP_EXPR = 'Known gap: uses After Effects expressions, which lottie-web evaluates and ygga does not, so the two differ.';
 
 export const Bodymovin = real('bodymovin', [1820, 275], 'bodymovin: 1820×275, 10 layers, 23 image assets, 103 frames (bodymovin 5.9.6). ygga matches lottie-web.', { maxWidth: 700 });
 export const Bacon = real('bacon', [1920, 1080], 'bacon: 1920×1080, 5 layers, 4 assets, 140 frames (4.8.0). Matches lottie-web.');
@@ -28,6 +27,6 @@ export const Navidad = real('navidad', [1920, 1080], 'navidad: 1920×1080, 15 la
 export const Dalek = real('dalek', [1920, 1080], 'dalek: 1920×1080, 46 layers, 290 frames (3.1.6, old format). Masks on most layers. Matches lottie-web.');
 export const Adrock = real('adrock', [690, 913], 'adrock: 690×913, 29 layers, 20 frames (4.0.0, old format: 0–255 colors). Matches lottie-web.');
 export const Banner = real('banner', [970, 250], 'banner: 970×250, 603 frames. Text layers with per-character animators. Matches lottie-web except "COLLABORATIVE LIVE" / "CODING ENVIRONMENT", which use randomized ranges (lottie-web picks them with Math.random).', { maxWidth: 600 });
-export const Starfish = real('starfish', [800, 600], `starfish: 800×600, 301 frames. ${GAP_EXPR} (loopOut, overshoot)`);
-export const Lights = real('lights', [800, 600], `lights: 800×600, 300 frames. ${GAP_EXPR} (trace path)`);
-export const Ripple = real('ripple', [800, 600], `ripple: 800×600, 361 frames. ${GAP_EXPR} (trace path)`);
+export const Starfish = real('starfish', [800, 600], 'starfish: 800×600, 301 frames. Expressions: a path built from null layers, overshoot, loopOut. Matches lottie-web.');
+export const Lights = real('lights', [800, 600], 'lights: 800×600, 300 frames. Expressions: bulbs trace a path (pointOnPath, tangentOnPath). Matches lottie-web within about 1%.');
+export const Ripple = real('ripple', [800, 600], 'ripple: 800×600, 361 frames. Expressions: trace path, loopOut, layer positions. Matches lottie-web.');
