@@ -8,7 +8,7 @@ The player is checked frame by frame against lottie-web, the reference Lottie pl
 (`npm run compare`). Every sample matches it to within edge anti-aliasing, except three
 cases where lottie-web itself is wrong (see [Reference differences](#reference-differences)).
 
-Lives at `~/Yggdrasil/Projects/ygg-animation`, private repo
+Lives at `~/Yggdrasil/Projects/ygg-animation`, public repo
 [mozabes/ygg-animation](https://github.com/mozabes/ygg-animation).
 
 ## Install and use
