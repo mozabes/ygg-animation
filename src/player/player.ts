@@ -5,7 +5,7 @@ import type { AnimationT } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
 import { Bindings, type Overrides } from './bindings.js';
 import { installExpressions } from './expressions.js';
-import { renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
+import { createLayerCache, clearLayerCache, renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────
 
@@ -41,6 +41,12 @@ export interface PlayerOptions {
    * true. With false the keyframed values play, which is what `bakeExpressions` output wants.
    */
   expressions?: boolean;
+  /**
+   * Draw static layers once and reuse the picture. 'exact' (default) only reuses it while the
+   * layer's matrix is unchanged, so output is pixel-identical; 'fast' also reuses it while the
+   * layer only moves, resampling it (slightly softer); false turns caching off.
+   */
+  cache?: 'exact' | 'fast' | false;
 }
 
 export interface YggPlayer {
@@ -59,6 +65,8 @@ export interface YggPlayer {
    * `[x, y]` for vectors, `[r, g, b, a]` for colors. Returns undefined if the layer or path doesn't exist.
    */
   read(layer: string, path: string, frame?: number): unknown;
+  /** What the layer cache holds right now (for tuning and tests). */
+  stats(): { cachedLayers: number; cacheBytes: number; builds: number; hits: number; gaveUp: number };
   /** Replace the property overrides (pass null to clear) and redraw. */
   setOverrides(overrides: Overrides | null): void;
   /** Re-measure the canvas and redraw (called automatically when its size changes). */
@@ -117,6 +125,7 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     precomps: new Map(anim.precomps.map((p) => [String(p.id), p])),
     images: new Map(),
     pool: new SurfacePool(),
+    cache: options.cache === false ? undefined : createLayerCache(options.cache ?? 'exact'),
   };
   const ensureBindings = () => (env.bindings ??= new Bindings(() => [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)], anim.frameRate));
   if (options.expressions !== false && hasExpressions(anim)) {
@@ -186,6 +195,14 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
       player.onFrame?.(player.currentFrame);
     },
 
+    stats() {
+      let cachedLayers = 0;
+      for (const e of env.cache?.entries.values() ?? []) if (e.surface) cachedLayers++;
+      let builds = 0, hits = 0, gaveUp = 0;
+      for (const e of env.cache?.entries.values() ?? []) { builds += e.builds; hits += e.hits; if (e.gaveUp) gaveUp++; }
+      return { cachedLayers, cacheBytes: env.cache?.bytes ?? 0, builds, hits, gaveUp };
+    },
+
     read(layerKey, path, frame) {
       const all = [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)];
       const layer = all.find((l) => l.id === layerKey) ?? all.find((l) => l.name === layerKey);
@@ -217,6 +234,7 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
       player.pause();
       observer?.disconnect();
       env.bindings?.dispose();
+      clearLayerCache(env);
     },
   };
 

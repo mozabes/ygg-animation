@@ -51,6 +51,7 @@ import {
   ScalarValue,
 } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
+import { analyzeLayer, calibrateBlit, worthCaching } from './analysis.js';
 import type { Bindings } from './bindings.js';
 import { drawSystemText, textShapes, usesSystemFont } from './text.js';
 import {
@@ -181,6 +182,146 @@ export interface RenderEnv {
   pool: SurfacePool;
   /** Expressions and overrides; absent when nothing drives a property. */
   bindings?: Bindings;
+  /** Drawn-once layers; absent when caching is off. */
+  cache?: LayerCache;
+}
+
+/**
+ * Static layers drawn once into a surface and blitted afterwards. 'exact' reuses a surface only
+ * while the layer's matrix is unchanged, which reproduces a direct draw pixel for pixel. 'fast' also
+ * reuses it while the layer only translates, resampling the surface at the new position.
+ */
+export interface LayerCache {
+  mode: 'exact' | 'fast';
+  entries: Map<LayerT, CacheEntry>;
+  bytes: number;
+  maxBytes: number;
+}
+
+export interface CacheEntry {
+  version: number;
+  key: string;
+  /** Frames in a row the layer has had this key. */
+  stable: number;
+  /** Decided against caching for this key. */
+  rejected: boolean;
+  /** Times the surface was built, and times it was reused: a layer that keeps being rebuilt is given up on. */
+  builds: number;
+  hits: number;
+  /** Never cache this layer (until the bindings change). */
+  gaveUp: boolean;
+  surface?: Surface;
+  e: number;
+  f: number;
+  w: number;
+  h: number;
+}
+
+export function createLayerCache(mode: 'exact' | 'fast', maxBytes = 96 * 1024 * 1024): LayerCache {
+  calibrateBlit();
+  return { mode, entries: new Map(), bytes: 0, maxBytes };
+}
+
+const round = (n: number) => Math.round(n * 1e4) / 1e4;
+
+function dropSurface(env: RenderEnv, entry: CacheEntry) {
+  if (!entry.surface || !env.cache) return;
+  env.cache.bytes -= entry.surface.canvas.width * entry.surface.canvas.height * 4;
+  env.pool.release(entry.surface);
+  entry.surface = undefined;
+}
+
+/** Release every cached surface (when the animation changes under it). */
+export function clearLayerCache(env: RenderEnv) {
+  if (!env.cache) return;
+  for (const entry of env.cache.entries.values()) dropSurface(env, entry);
+  env.cache.entries.clear();
+}
+
+/**
+ * Draw a static layer from its cached surface, building the cache once the layer has held still.
+ * Returns false when the layer should be drawn the usual way.
+ */
+function drawCached(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, opacity: number, op: GlobalCompositeOperation): boolean {
+  const cache = env.cache!;
+  const analysis = analyzeLayer(env, layer);
+  if (!analysis.isStatic) return false;
+  const version = env.bindings?.version ?? 0;
+  let entry = cache.entries.get(layer);
+  if (entry && entry.version !== version) {
+    dropSurface(env, entry);
+    entry = undefined;
+  }
+  const exactKey = `${round(world.a)},${round(world.b)},${round(world.c)},${round(world.d)},${round(world.e)},${round(world.f)},${env.width}x${env.height}`;
+  const shapeKey = `${round(world.a)},${round(world.b)},${round(world.c)},${round(world.d)},${env.width}x${env.height}`;
+  if (!entry) {
+    entry = { version, key: exactKey, stable: 0, rejected: false, builds: 0, hits: 0, gaveUp: false, e: world.e, f: world.f, w: 0, h: 0 };
+    cache.entries.set(layer, entry);
+  }
+  if (entry.gaveUp) return false;
+  const s = entry.surface;
+  let hit = false;
+  let dx = 0;
+  let dy = 0;
+  if (s) {
+    if (entry.key === exactKey) hit = true;
+    else if (cache.mode === 'fast' && entry.key.startsWith(shapeKey)) {
+      dx = world.e - entry.e;
+      dy = world.f - entry.f;
+      const b = s.box;
+      // Only if the moved box is still wholly on the canvas: pixels past the edge were never drawn.
+      hit = b.x + dx >= 0 && b.y + dy >= 0 && b.x + dx + b.w <= env.width && b.y + dy + b.h <= env.height && b.x > 0 && b.y > 0 && b.x + b.w < env.width && b.y + b.h < env.height;
+    }
+  }
+  if (!hit) {
+    if (entry.key !== exactKey) {
+      // A layer that has been rebuilt several times without being reused is moving too much to cache.
+      if (entry.builds >= 3 && entry.hits < entry.builds * 8) {
+        dropSurface(env, entry);
+        entry.gaveUp = true;
+        return false;
+      }
+      dropSurface(env, entry);
+      entry.key = exactKey;
+      entry.stable = 0;
+      entry.rejected = false;
+      entry.e = world.e;
+      entry.f = world.f;
+    } else entry.stable++;
+    if (entry.stable < 2 || entry.rejected) return false;
+    // Held still for a while: build it.
+    const buf = flatten(env, comp, layer, world, comp.frame, undefined);
+    if (!buf) return true; // nothing on screen
+    const bytes = buf.canvas.width * buf.canvas.height * 4;
+    if (!worthCaching(analysis.cost, buf.box.w * buf.box.h) || cache.bytes + bytes > cache.maxBytes) {
+      entry.rejected = true;
+      ctx.globalAlpha = opacity;
+      ctx.globalCompositeOperation = op;
+      drawSurface(ctx, buf);
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+      env.pool.release(buf);
+      return true;
+    }
+    entry.surface = buf;
+    entry.builds++;
+    entry.w = buf.box.w;
+    entry.h = buf.box.h;
+    cache.bytes += bytes;
+  }
+  const surface = entry.surface!;
+  entry.hits++;
+  ctx.globalAlpha = opacity;
+  ctx.globalCompositeOperation = op;
+  if (dx === 0 && dy === 0) drawSurface(ctx, surface);
+  else {
+    const b = surface.box;
+    toDevice(ctx);
+    ctx.drawImage(surface.canvas, 0, 0, b.w, b.h, b.x + dx, b.y + dy, b.w, b.h);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  return true;
 }
 
 /** Draw `anim` at `frame` with `base` mapping composition space to device pixels. */
@@ -298,6 +439,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   const hasMasks = layer.masks.length > 0;
   const hasMatte = layer.matteType !== MatteType.None;
   const op = compositeOp(layer.blendMode);
+  if (env.cache && !hasMatte && !forced && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
   const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined;
 
   // Partial opacity only needs the layer flattened first when two paints can overlap; a single
@@ -331,10 +473,25 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
 
   // Composite the layer on its own: content at full opacity, then masks, matte, opacity. Only the
   // part of the frame the layer can touch is cleared, masked, matted and composited.
+  const buf = flatten(env, comp, layer, world, frame, shapes);
+  if (!buf) return; // nothing of this layer is on screen
+  ctx.globalAlpha = opacity;
+  ctx.globalCompositeOperation = op;
+  drawSurface(ctx, buf);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  env.pool.release(buf);
+}
+
+/** The layer on its own: content at full opacity with its masks and matte applied, in a box-sized surface. */
+function flatten(env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, frame: number, given: ShapeState | undefined): Surface | null {
+  const hasMasks = layer.masks.length > 0;
+  const hasMatte = layer.matteType !== MatteType.None;
+  const shapes = given ?? (isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined);
   let box = layerBox(env, layer, world, frame, shapes);
   if (box && hasMasks) box = maskBox(env, layer, world, frame, box);
   if (box && hasMatte) box = matteBox(env, comp, layer, frame, box);
-  if (!box) return; // nothing of this layer is on screen
+  if (!box) return null;
   const buf = env.pool.acquire(box);
   buf.ctx.save();
   clipTo(buf.ctx, box);
@@ -342,12 +499,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   buf.ctx.restore();
   if (hasMasks) applyMasks(buf, env, layer, world, frame, box);
   if (hasMatte) applyMatte(buf, env, comp, layer, box);
-  ctx.globalAlpha = opacity;
-  ctx.globalCompositeOperation = op;
-  drawSurface(ctx, buf);
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-  env.pool.release(buf);
+  return buf;
 }
 
 /** How many separate paint operations a layer makes: more than one means they can overlap. */

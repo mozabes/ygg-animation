@@ -21,7 +21,7 @@ const browser = await puppeteer.launch({ executablePath: opt('chromium', '/usr/b
 const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-await page.goto('http://localhost:5186/bench/render.html', { waitUntil: 'networkidle0' });
+await page.goto('http://localhost:5186/bench/render.html' + (process.env.CACHE ? '?cache=' + process.env.CACHE : ''), { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__bench);
 console.log(await browser.version(), '| frames/pass', frames, '| passes', passes, '| 1x DPR, native composition size\n');
 

@@ -9,6 +9,7 @@ import lottie from 'lottie-web';
 import { convertLottieToYgganim, createPlayer } from '../src/index.js';
 
 interface Lottie { w: number; h: number; ip: number; op: number }
+const CACHE = ((new URLSearchParams(location.search).get('cache') ?? 'exact') === 'off' ? false : (new URLSearchParams(location.search).get('cache') ?? 'exact')) as 'exact' | 'fast' | false;
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 const flush = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, 1, 1);
 const inkPct = (c: HTMLCanvasElement) => {
@@ -33,7 +34,7 @@ async function runYgga(text: string, bin: Uint8Array, n: number, passes: number)
   canvas.style.height = `${j.h}px`;
   host.append(canvas);
   const t0 = performance.now();
-  const player = createPlayer(canvas, bin, { dpr: 1, loop: false });
+  const player = createPlayer(canvas, bin, { dpr: 1, loop: false, cache: CACHE });
   await player.ready;
   player.seek(j.ip);
   flush(canvas);
@@ -87,8 +88,9 @@ const bench = {
     const canvas = document.createElement('canvas');
     canvas.style.width = `${j.w}px`; canvas.style.height = `${j.h}px`;
     host.append(canvas);
-    const player = createPlayer(canvas, bin, { dpr: 1, loop: false });
+    const player = createPlayer(canvas, bin, { dpr: 1, loop: false, cache: CACHE });
     await player.ready;
+    (window as any).__stats = () => player.stats();
     (window as any).__spin = (n: number) => { const fr = framesFor(j, 24); for (let i = 0; i < n; i++) { player.seek(fr[i % fr.length]); flush(canvas); } };
   },
   /** Pixel difference between the engines at several frames (over mid-grey; % of pixels off by >48). */
@@ -100,7 +102,7 @@ const bench = {
     const c = document.createElement('canvas');
     c.style.width = `${j.w}px`; c.style.height = `${j.h}px`;
     y.append(c);
-    const pl = createPlayer(c, bin, { dpr: 1, loop: false });
+    const pl = createPlayer(c, bin, { dpr: 1, loop: false, cache: CACHE });
     await pl.ready;
     const l = document.getElementById('l')!;
     l.innerHTML = '';
@@ -135,7 +137,7 @@ const bench = {
     const c = document.createElement('canvas');
     c.style.width = `${j.w}px`; c.style.height = `${j.h}px`;
     y.append(c);
-    const pl = createPlayer(c, bin, { dpr: 1, loop: false });
+    const pl = createPlayer(c, bin, { dpr: 1, loop: false, cache: CACHE });
     await pl.ready;
     pl.seek(frame);
     const l = document.getElementById('l')!;

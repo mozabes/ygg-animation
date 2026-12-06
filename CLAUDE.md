@@ -47,6 +47,9 @@ string, never a hash, and sets it before loading).
   above them; modifiers apply top-down; styles draw bottom-up in their own group's space.
   Layers: parenting, timing, masks, mattes, isolation, precomps, solids, images.
 - `src/player/player.ts`: playback (DPR, fit, loop, segments, direction, events).
+- `src/player/text.ts`: text layers (layout, animators). `bindings.ts`: property slots, overrides.
+  `expressions.ts`: AE expression runtime. `bake.ts`: expressions to keyframes.
+  `analysis.ts`: static-layer analysis and cost model; `render.ts` `drawCached` uses it.
 - `src/player/matrix.ts`: canvas-convention 2D matrix.
 - `harness/` + `index.html`: the comparison page `npm run dev` serves (port 5186).
 

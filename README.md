@@ -106,6 +106,21 @@ bake it: `ygga --bake file.json` (or `bakeExpressions(anim)`) samples every expr
 (every frame, then thinned to within 0.01). A baked file is larger than the expressions it replaced
 (starfish: 24 KB of JSON becomes about 116 KB) but plays at full speed and cannot read live input.
 
+## Layer caching
+
+A layer whose contents never change (no animated property, expression or function override inside
+it) is *static*, whatever its transform does. The player analyzes the file at load and draws such a
+layer once into a surface, then blits it, but only when that is cheaper: it estimates the layer's
+drawing cost (paints, points, repeater copies, masks) and compares it with the blit cost, which it
+measures on your machine at startup, because blitting onto a page canvas is much slower than
+filling a few paths (a 200x200 blit costs about as much as 15 path fills in headless Chromium).
+Small layers are never cached; a 300-copy repeater of stars goes from 13 ms to 0.4 ms per frame.
+
+`cache: 'exact'` (default) reuses the surface only while the layer's matrix is unchanged. The picture
+is the same, but anti-aliased edge pixels where paints overlap can differ slightly, because a cached
+layer is composited once (`npm run check:cache` measures it; `npm run compare` runs with it on). `'fast'` also reuses it while the layer only moves,
+resampling it. `false` turns it off. `player.stats()` reports what is cached.
+
 ## Property overrides
 
 Drive any property from outside, for example from a slider:

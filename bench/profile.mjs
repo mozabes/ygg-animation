@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const [file, n = '120'] = process.argv.slice(2);
 const b = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, args: ['--no-sandbox'], protocolTimeout: 600000 });
 const p = await b.newPage();
-await p.goto('http://localhost:5186/bench/render.html', { waitUntil: 'networkidle0' });
+await p.goto('http://localhost:5186/bench/render.html' + (process.env.CACHE ? '?cache=' + process.env.CACHE : ''), { waitUntil: 'networkidle0' });
 await p.waitForFunction(() => window.__bench);
 await p.evaluate((t) => window.__bench.prepare(t), JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))));
 await p.evaluate(() => window.__spin(24)); // warm up
