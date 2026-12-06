@@ -150,7 +150,12 @@ function boxed(value: Val, makeApi?: () => Record<string, unknown>): any {
 
 /** Object.assign for function targets (a function's own `name` is read-only, so assignment fails). */
 function decorate<T extends object, E extends Record<string, unknown>>(target: T, props: E): T & E {
-  for (const [k, v] of Object.entries(props)) Object.defineProperty(target, k, { value: v, enumerable: true, configurable: true, writable: true });
+  const t = target as Record<string, unknown>;
+  for (const k in props) {
+    // Only `name` and `length` of a function are read-only; the rest is a plain (fast) assignment.
+    if (k === 'name' || k === 'length') Object.defineProperty(target, k, { value: props[k], enumerable: true, configurable: true, writable: true });
+    else t[k] = props[k];
+  }
   return target as T & E;
 }
 
@@ -172,15 +177,21 @@ function matches(name: unknown, query: unknown): boolean {
 }
 
 function pathApi(p: SubPath, frame: number, ctx: Ctx, fr: number) {
-  const segs = (): Cubic[] => Array.from({ length: segmentCount(p) }, (_, k) => segmentOf(p, k));
-  const total = () => segs().reduce((n, c) => n + cubicLength(c), 0);
+  // Segments and their lengths, worked out the first time a position on the path is asked for.
+  let all: Cubic[] | undefined;
+  let lens: number[] = [];
+  let T = 0;
   const at = (percent: number): { c: Cubic; t: number } => {
-    const all = segs();
-    const T = total();
+    if (!all) {
+      all = Array.from({ length: segmentCount(p) }, (_, k) => segmentOf(p, k));
+      lens = all.map((c) => cubicLength(c));
+      T = lens.reduce((n, l) => n + l, 0);
+    }
     let target = Math.min(1, Math.max(0, percent)) * T;
-    for (const c of all) {
-      const len = cubicLength(c);
-      if (target <= len || c === all[all.length - 1]) return { c, t: cubicTAtLength(c, Math.min(target, len), len) };
+    for (let k = 0; k < all.length; k++) {
+      const c = all[k];
+      const len = lens[k];
+      if (target <= len || k === all.length - 1) return { c, t: cubicTAtLength(c, Math.min(target, len), len) };
       target -= len;
     }
     return { c: all[0], t: 0 };

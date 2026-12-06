@@ -29,5 +29,5 @@ profile.samples.forEach((id, i) => {
 });
 const total = [...self.values()].reduce((a, v) => a + v, 0);
 console.log(`${n} frames in ${ms} ms (${(ms / n).toFixed(2)} ms/frame)\n`);
-for (const [k, v] of [...self].sort((a, b) => b[1] - a[1]).slice(0, 14)) console.log(`${((v / total) * 100).toFixed(1).padStart(5)}%  ${(v / 1000 / n).toFixed(2).padStart(7)} ms/f  ${k}`);
+for (const [k, v] of [...self].sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.TOP ?? 14))) console.log(`${((v / total) * 100).toFixed(1).padStart(5)}%  ${(v / 1000 / n).toFixed(2).padStart(7)} ms/f  ${k}`);
 await b.close();

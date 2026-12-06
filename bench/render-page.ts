@@ -6,7 +6,7 @@
  *   lottie: JSON.parse + loadAnimation (canvas renderer), then goToAndStop(frame, true)
  */
 import lottie from 'lottie-web';
-import { convertLottieToYgganim, createPlayer } from '../src/index.js';
+import { bakeExpressions, convertLottie, createPlayer, packAnimation } from '../src/index.js';
 
 interface Lottie { w: number; h: number; ip: number; op: number }
 const CACHE = ((new URLSearchParams(location.search).get('cache') ?? 'exact') === 'off' ? false : (new URLSearchParams(location.search).get('cache') ?? 'exact')) as 'exact' | 'fast' | false;
@@ -17,6 +17,14 @@ const inkPct = (c: HTMLCanvasElement) => {
   let n = 0;
   for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
   return +((n / (d.length / 4)) * 100).toFixed(1);
+};
+
+/** ?bake=1 measures files with their expressions sampled into keyframes (what `ygga --bake` writes). */
+const BAKE = new URLSearchParams(location.search).get('bake') === '1';
+const toBin = (text: string): Uint8Array => {
+  const tree = convertLottie(JSON.parse(text) as never, {});
+  if (BAKE) bakeExpressions(tree);
+  return packAnimation(tree);
 };
 
 interface Result { size: string; engine: string; loadMs: number; frameMs: number; frames: number; ink: number }
@@ -82,7 +90,7 @@ const bench = {
   /** Set up ygga on a file and return a function that renders N frames (for profiling). */
   async prepare(text: string) {
     const j = JSON.parse(text) as Lottie;
-    const bin = convertLottieToYgganim(JSON.parse(text) as never, {});
+    const bin = toBin(text);
     const host = document.getElementById('y')!;
     host.innerHTML = '';
     const canvas = document.createElement('canvas');
@@ -96,7 +104,7 @@ const bench = {
   /** Pixel difference between the engines at several frames (over mid-grey; % of pixels off by >48). */
   async diff(text: string, n: number) {
     const j = JSON.parse(text) as Lottie;
-    const bin = convertLottieToYgganim(JSON.parse(text) as never, {});
+    const bin = toBin(text);
     const y = document.getElementById('y')!;
     y.innerHTML = '';
     const c = document.createElement('canvas');
@@ -131,7 +139,7 @@ const bench = {
   /** PNG data URLs of both engines at one frame, to check they draw the same thing. */
   async snap(text: string, frame: number) {
     const j = JSON.parse(text) as Lottie;
-    const bin = convertLottieToYgganim(JSON.parse(text) as never, {});
+    const bin = toBin(text);
     const y = document.getElementById('y')!;
     y.innerHTML = '';
     const c = document.createElement('canvas');
@@ -151,7 +159,7 @@ const bench = {
     return { ygga: c.toDataURL(), lottie: lc.toDataURL(), ySize: [c.width, c.height], lSize: [lc.width, lc.height] };
   },
   async run(text: string, opts: { frames: number; passes: number }) {
-    const bin = convertLottieToYgganim(JSON.parse(text) as never, {});
+    const bin = toBin(text);
     // Alternate order so neither engine always runs second (second gets a warmer JIT / allocator).
     const a = await runYgga(text, bin, opts.frames, opts.passes);
     const b = await runLottie(text, opts.frames, opts.passes);
