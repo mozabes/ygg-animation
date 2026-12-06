@@ -9,5 +9,5 @@ They are the corpus for `npm run bench:size`, `bench:parse` and `bench:render`, 
 comparison harness (which reads `samples/*.json`) does not load them.
 
 To check one against lottie-web's SVG renderer: `node scripts/compare-file.mjs samples/real/<name>.json`
-(needs `npm run dev`). `starfish`, `lights` and `ripple` use expressions and `banner` uses text layers;
-lottie-web draws those and ygga does not.
+(needs `npm run dev`). `starfish`, `lights` and `ripple` use expressions, which ygg does not evaluate yet. `banner` uses
+text layers and matches except two randomized ones (lottie-web uses `Math.random` there).

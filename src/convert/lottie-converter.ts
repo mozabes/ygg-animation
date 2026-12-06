@@ -44,6 +44,10 @@ import {
   MaskT,
   PrecompT,
   ImageAssetT,
+  FontT,
+  GlyphT,
+  TextDocumentT,
+  TextAnimatorT,
 } from '../schema/ygg-animation.js';
 import {
   LayerType,
@@ -119,6 +123,7 @@ interface LottieLayer {
   sw?: number;
   sh?: number;
   sc?: string;
+  t?: any;
 }
 
 export interface ConvertOptions {
@@ -535,7 +540,11 @@ const LAYER_TYPES: Record<number, LayerType> = {
 };
 
 function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
-  if (l.ty === 5) opts.onUnsupported?.('text layer (kept, not drawn)');
+  if (l.ty === 5) {
+    if (l.t?.m?.g > 1 && (l.t?.a ?? []).some(isLiveAnimator)) opts.onUnsupported?.('text anchor grouping other than characters (treated as characters)');
+    for (const a of l.t?.a ?? []) for (const k of ['bl', 'fh', 'fs', 'fb']) if (a.a?.[k]) opts.onUnsupported?.(`text animator property ${k}`);
+    if (l.t?.p?.m !== undefined && Object.keys(l.t.p).length) opts.onUnsupported?.('text on a path (text is drawn straight)');
+  }
   const shapes = (l.shapes ?? []).map((s) => convertShape(s, opts)).filter((s): s is ShapeT => s !== null);
   const masks = (l.masksProperties ?? []).map(convertMask).filter((m): m is MaskT => m !== null);
   const tm = l.tm ? convertScalarProp(l.tm, 0) : null;
@@ -565,7 +574,102 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
     autoOrient: l.ao === 1,
     precompWidth: l.w ?? 0,
     precompHeight: l.h ?? 0,
+    text: l.ty === 5 ? convertTextDocuments(l.t) : [],
+    textAnimators: l.ty === 5 ? (l.t?.a ?? []).filter(isLiveAnimator).map(convertTextAnimator) : [],
   });
+}
+
+// ─── Text ──────────────────────────────────────────────────────────────
+
+/** A text animator that changes something (an all-default range selector is how AE writes "none"). */
+function isLiveAnimator(a: any): boolean {
+  return Object.entries<any>(a?.a ?? {}).some(([key, v]) => {
+    const k = v?.k;
+    if (v?.a === 1 || (Array.isArray(k) && typeof k[0] === 'object')) return true; // animated
+    if (key === 'o') return k !== 100;
+    if (key === 's') return !(Array.isArray(k) && k.slice(0, 2).every((x: number) => x === 100));
+    if (Array.isArray(k)) return k.some((x: number) => x !== 0);
+    return k !== 0;
+  });
+}
+
+function convertTextAnimator(a: any): TextAnimatorT {
+  const sel = a.s ?? {};
+  const props = a.a ?? {};
+  const start = optionalScalar(sel.s);
+  const end = optionalScalar(sel.e);
+  const offset = optionalScalar(sel.o);
+  const amount = optionalScalar(sel.a);
+  const high = optionalScalar(sel.xe);
+  const low = optionalScalar(sel.ne);
+  const fill = props.fc ? convertColorProp(props.fc) : { type: ColorValue.NONE, value: null };
+  const stroke = props.sc ? convertColorProp(props.sc) : { type: ColorValue.NONE, value: null };
+  const sw = optionalScalar(props.sw);
+  const tracking = optionalScalar(props.t);
+  const smooth = optionalScalar(sel.sm);
+  const transform = convertTransform(props);
+  // An explicit opacity of 100 still matters: it blends back toward opaque after another animator.
+  if (props.o && transform.opacityType === ScalarValue.NONE) {
+    const o = convertScalarProp(props.o, 100);
+    transform.opacityType = o.type;
+    transform.opacity = o.value;
+  }
+  return make(TextAnimatorT, {
+    units: sel.r ?? 1,
+    basedOn: sel.b ?? 1,
+    shape: sel.sh ?? 1,
+    rangeStartType: start.type, rangeStart: start.value,
+    rangeEndType: end.type, rangeEnd: end.value,
+    rangeOffsetType: offset.type, rangeOffset: offset.value,
+    amountType: amount.type, amount: amount.value,
+    easeHighType: high.type, easeHigh: high.value,
+    easeLowType: low.type, easeLow: low.value,
+    randomize: sel.rn === 1,
+    transform,
+    fillColorType: fill.type, fillColor: fill.value,
+    strokeColorType: stroke.type, strokeColor: stroke.value,
+    strokeWidthType: sw.type, strokeWidth: sw.value,
+    trackingType: tracking.type, tracking: tracking.value,
+    smoothnessType: smooth.type, smoothness: smooth.value,
+  });
+}
+
+function convertTextDocuments(t: any): TextDocumentT[] {
+  const frames: any[] = t?.d?.k ?? [];
+  return frames.map((kf) => {
+    const d = kf.s ?? {};
+    return make(TextDocumentT, {
+      time: kf.t ?? 0,
+      text: String(d.t ?? ''),
+      font: d.f ?? null,
+      size: d.s ?? 0,
+      justify: d.j ?? 0,
+      tracking: d.tr ?? 0,
+      lineHeight: d.lh ?? 0,
+      baselineShift: d.ls ?? 0,
+      fill: Array.isArray(d.fc) ? d.fc.slice(0, 3) : [],
+      stroke: Array.isArray(d.sc) ? d.sc.slice(0, 3) : [],
+      strokeWidth: d.sw ?? 0,
+      strokeOverFill: d.of === true,
+    });
+  });
+}
+
+function convertFonts(json: LottieAnimation): FontT[] {
+  const list: any[] = (json as any).fonts?.list ?? [];
+  return list.map((f) => make(FontT, { name: f.fName ?? null, family: f.fFamily ?? null, style: f.fStyle ?? null, ascent: f.ascent ?? 0 }));
+}
+
+function convertGlyphs(json: LottieAnimation, opts: ConvertOptions): GlyphT[] {
+  const chars: any[] = (json as any).chars ?? [];
+  return chars.map((c) => make(GlyphT, {
+    ch: c.ch ?? '',
+    family: c.fFamily ?? null,
+    style: c.style ?? null,
+    size: c.size ?? 100,
+    advance: c.w ?? 0,
+    shapes: (c.data?.shapes ?? []).map((s: any) => convertShape(s, opts)).filter((x: ShapeT | null): x is ShapeT => x !== null),
+  }));
 }
 
 // ─── Assets ────────────────────────────────────────────────────────────
@@ -672,6 +776,8 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
     layers: json.layers.map((l) => convertLayer(l, opts)),
     precomps: assets.filter((a) => Array.isArray(a.layers)).map((a) => new PrecompT(a.id, a.layers!.map((l) => convertLayer(l, opts)))),
     images: assets.filter((a) => !Array.isArray(a.layers)).map((a) => convertImage(a, opts)).filter((i): i is ImageAssetT => i !== null),
+    fonts: convertFonts(json),
+    glyphs: convertGlyphs(json, opts),
   });
 }
 

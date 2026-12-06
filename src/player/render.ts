@@ -51,6 +51,7 @@ import {
   ScalarValue,
 } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
+import { drawSystemText, textShapes, usesSystemFont } from './text.js';
 import {
   ellipsePath,
   polystarPath,
@@ -270,12 +271,19 @@ const COMPOSITE_OPS: Record<number, GlobalCompositeOperation> = {
 
 const compositeOp = (bm: BlendMode): GlobalCompositeOperation => COMPOSITE_OPS[bm] ?? 'source-over';
 
+const isShapeLike = (layer: LayerT) => layer.type === LayerType.Shape || layer.type === LayerType.Text;
+/** Text in a font the file has no outlines for is drawn by the browser, not as shapes. */
+const isSystemText = (env: RenderEnv, layer: LayerT, frame: number) =>
+  layer.type === LayerType.Text && usesSystemFont(env.anim, layer, frame);
+const shapeList = (env: RenderEnv, layer: LayerT, frame: number) =>
+  layer.type === LayerType.Text ? textShapes(env.anim, layer, frame) : layer.shapes;
+
 function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alpha: number, forced: boolean) {
   const frame = comp.frame;
   if (layer.hidden) return;
   if (frame < layer.inPoint || frame >= layer.outPoint) return;
   if (layer.isMatteSource && !forced) return;
-  if (layer.type === LayerType.Null || layer.type === LayerType.Text) return;
+  if (layer.type === LayerType.Null) return;
 
   const world = layerWorld(comp, layer);
   const opacity = alpha * opacityOf(layer.transform, frame);
@@ -284,7 +292,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   const hasMasks = layer.masks.length > 0;
   const hasMatte = layer.matteType !== MatteType.None;
   const op = compositeOp(layer.blendMode);
-  const shapes = layer.type === LayerType.Shape ? buildShapes(layer.shapes, frame) : undefined;
+  const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined;
 
   // Partial opacity only needs the layer flattened first when two paints can overlap; a single
   // paint (a solid, an image, one fill) at that alpha looks the same drawn directly.
@@ -342,6 +350,7 @@ function paintCount(layer: LayerT, shapes?: ShapeState): number {
     case LayerType.Solid:
     case LayerType.Image:
       return 1;
+    case LayerType.Text:
     case LayerType.Shape: {
       if (!shapes) return 2;
       let n = 0;
@@ -421,6 +430,7 @@ function addPaths(e: Extent, m: Mat2D, paths: ShapePaths, pad: number) {
 function layerBox(env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, shapes?: ShapeState): Box | null {
   const e = emptyExtent();
   switch (layer.type) {
+    case LayerType.Text:
     case LayerType.Shape:
       if (!shapes) return fullBox(env);
       for (const style of shapes.styles) {
@@ -490,8 +500,16 @@ function intersect(a: Box, b: Box): Box | null {
 function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, alpha: number, shapes?: ShapeState) {
   const frame = comp.frame;
   switch (layer.type) {
+    case LayerType.Text:
     case LayerType.Shape:
-      drawShapes(ctx, shapes ?? buildShapes(layer.shapes, frame), world, frame, alpha);
+      if (!shapes && isSystemText(env, layer, frame)) {
+        ctx.save();
+        setWorld(ctx, world);
+        drawSystemText(ctx, env.anim, layer, frame, alpha);
+        ctx.restore();
+        break;
+      }
+      drawShapes(ctx, shapes ?? buildShapes(shapeList(env, layer, frame), frame), world, frame, alpha);
       break;
     case LayerType.Solid: {
       const color = typeof layer.solidColor === 'string' ? layer.solidColor : '#000000';
@@ -692,9 +710,9 @@ function matteBox(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, box:
   if (layer.matteType === MatteType.InvertedAlpha || layer.matteType === MatteType.InvertedLuma) return box;
   const source = matteSource(comp, layer);
   if (!source || source.hidden || frame < source.inPoint || frame >= source.outPoint) return null;
-  if (source.type === LayerType.Null || source.type === LayerType.Text) return null;
+  if (source.type === LayerType.Null) return null;
   const world = layerWorld(comp, source);
-  const shapes = source.type === LayerType.Shape ? buildShapes(source.shapes, frame) : undefined;
+  const shapes = isShapeLike(source) && !isSystemText(env, source, frame) ? buildShapes(shapeList(env, source, frame), frame) : undefined;
   const sb = layerBox(env, source, world, frame, shapes);
   return sb && intersect(box, sb);
 }

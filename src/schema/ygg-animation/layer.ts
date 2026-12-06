@@ -12,6 +12,8 @@ import { MatteType } from '../ygg-animation/matte-type.js';
 import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
 import { Shape, ShapeT } from '../ygg-animation/shape.js';
 import { StaticScalar, StaticScalarT } from '../ygg-animation/static-scalar.js';
+import { TextAnimator, TextAnimatorT } from '../ygg-animation/text-animator.js';
+import { TextDocument, TextDocumentT } from '../ygg-animation/text-document.js';
 import { Transform, TransformT } from '../ygg-animation/transform.js';
 
 
@@ -201,8 +203,34 @@ precompHeight():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
+/**
+ * Text layers only: the text document, as hold keyframes over time.
+ */
+text(index: number, obj?:TextDocument):TextDocument|null {
+  const offset = this.bb!.__offset(this.bb_pos, 54);
+  return offset ? (obj || new TextDocument()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+textLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 54);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+/**
+ * Text layers only: per-character animators, applied in order.
+ */
+textAnimators(index: number, obj?:TextAnimator):TextAnimator|null {
+  const offset = this.bb!.__offset(this.bb_pos, 56);
+  return offset ? (obj || new TextAnimator()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+textAnimatorsLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 56);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
 static startLayer(builder:flatbuffers.Builder) {
-  builder.startObject(25);
+  builder.startObject(27);
 }
 
 static addType(builder:flatbuffers.Builder, type:LayerType) {
@@ -329,6 +357,38 @@ static addPrecompHeight(builder:flatbuffers.Builder, precompHeight:number) {
   builder.addFieldFloat32(24, precompHeight, 0.0);
 }
 
+static addText(builder:flatbuffers.Builder, textOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(25, textOffset, 0);
+}
+
+static createTextVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startTextVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
+static addTextAnimators(builder:flatbuffers.Builder, textAnimatorsOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(26, textAnimatorsOffset, 0);
+}
+
+static createTextAnimatorsVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startTextAnimatorsVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
 static endLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -365,7 +425,9 @@ unpack(): LayerT {
     this.matteParent(),
     this.autoOrient(),
     this.precompWidth(),
-    this.precompHeight()
+    this.precompHeight(),
+    this.bb!.createObjList<TextDocument, TextDocumentT>(this.text.bind(this), this.textLength()),
+    this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.textAnimators.bind(this), this.textAnimatorsLength())
   );
 }
 
@@ -400,6 +462,8 @@ unpackTo(_o: LayerT): void {
   _o.autoOrient = this.autoOrient();
   _o.precompWidth = this.precompWidth();
   _o.precompHeight = this.precompHeight();
+  _o.text = this.bb!.createObjList<TextDocument, TextDocumentT>(this.text.bind(this), this.textLength());
+  _o.textAnimators = this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.textAnimators.bind(this), this.textAnimatorsLength());
 }
 }
 
@@ -429,7 +493,9 @@ constructor(
   public matteParent: number = -1,
   public autoOrient: boolean = false,
   public precompWidth: number = 0.0,
-  public precompHeight: number = 0.0
+  public precompHeight: number = 0.0,
+  public text: (TextDocumentT)[] = [],
+  public textAnimators: (TextAnimatorT)[] = []
 ){}
 
 
@@ -441,6 +507,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const refId = (this.refId !== null ? builder.createString(this.refId!) : 0);
   const timeRemap = builder.createObjectOffset(this.timeRemap);
   const solidColor = (this.solidColor !== null ? builder.createString(this.solidColor!) : 0);
+  const text = Layer.createTextVector(builder, builder.createObjectOffsetList(this.text));
+  const textAnimators = Layer.createTextAnimatorsVector(builder, builder.createObjectOffsetList(this.textAnimators));
 
   Layer.startLayer(builder);
   Layer.addType(builder, this.type);
@@ -468,6 +536,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   Layer.addAutoOrient(builder, this.autoOrient);
   Layer.addPrecompWidth(builder, this.precompWidth);
   Layer.addPrecompHeight(builder, this.precompHeight);
+  Layer.addText(builder, text);
+  Layer.addTextAnimators(builder, textAnimators);
 
   return Layer.endLayer(builder);
 }

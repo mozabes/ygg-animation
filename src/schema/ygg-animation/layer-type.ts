@@ -10,7 +10,7 @@ export enum LayerType {
   Shape = 4,
 
   /**
-   * Text layers are carried through (transform, timing, parenting) but not drawn yet.
+   * Drawn from glyph outlines (`Animation.glyphs`), laid out at render time.
    */
   Text = 5
 }

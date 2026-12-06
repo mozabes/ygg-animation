@@ -4,6 +4,8 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { Font, FontT } from '../ygg-animation/font.js';
+import { Glyph, GlyphT } from '../ygg-animation/glyph.js';
 import { ImageAsset, ImageAssetT } from '../ygg-animation/image-asset.js';
 import { Layer, LayerT } from '../ygg-animation/layer.js';
 import { Precomp, PrecompT } from '../ygg-animation/precomp.js';
@@ -100,8 +102,28 @@ imagesLength():number {
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
+fonts(index: number, obj?:Font):Font|null {
+  const offset = this.bb!.__offset(this.bb_pos, 24);
+  return offset ? (obj || new Font()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+fontsLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 24);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+glyphs(index: number, obj?:Glyph):Glyph|null {
+  const offset = this.bb!.__offset(this.bb_pos, 26);
+  return offset ? (obj || new Glyph()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+glyphsLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 26);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
 static startAnimation(builder:flatbuffers.Builder) {
-  builder.startObject(10);
+  builder.startObject(12);
 }
 
 static addVersion(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset) {
@@ -180,6 +202,38 @@ static startImagesVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
+static addFonts(builder:flatbuffers.Builder, fontsOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(10, fontsOffset, 0);
+}
+
+static createFontsVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startFontsVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
+static addGlyphs(builder:flatbuffers.Builder, glyphsOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(11, glyphsOffset, 0);
+}
+
+static createGlyphsVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startGlyphsVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
 static endAnimation(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -193,7 +247,7 @@ static finishSizePrefixedAnimationBuffer(builder:flatbuffers.Builder, offset:fla
   builder.finish(offset, 'YGGA', true);
 }
 
-static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, width:number, height:number, frameRate:number, inPoint:number, outPoint:number, layersOffset:flatbuffers.Offset, precompsOffset:flatbuffers.Offset, imagesOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, width:number, height:number, frameRate:number, inPoint:number, outPoint:number, layersOffset:flatbuffers.Offset, precompsOffset:flatbuffers.Offset, imagesOffset:flatbuffers.Offset, fontsOffset:flatbuffers.Offset, glyphsOffset:flatbuffers.Offset):flatbuffers.Offset {
   Animation.startAnimation(builder);
   Animation.addVersion(builder, versionOffset);
   Animation.addName(builder, nameOffset);
@@ -205,6 +259,8 @@ static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Of
   Animation.addLayers(builder, layersOffset);
   Animation.addPrecomps(builder, precompsOffset);
   Animation.addImages(builder, imagesOffset);
+  Animation.addFonts(builder, fontsOffset);
+  Animation.addGlyphs(builder, glyphsOffset);
   return Animation.endAnimation(builder);
 }
 
@@ -219,7 +275,9 @@ unpack(): AnimationT {
     this.outPoint(),
     this.bb!.createObjList<Layer, LayerT>(this.layers.bind(this), this.layersLength()),
     this.bb!.createObjList<Precomp, PrecompT>(this.precomps.bind(this), this.precompsLength()),
-    this.bb!.createObjList<ImageAsset, ImageAssetT>(this.images.bind(this), this.imagesLength())
+    this.bb!.createObjList<ImageAsset, ImageAssetT>(this.images.bind(this), this.imagesLength()),
+    this.bb!.createObjList<Font, FontT>(this.fonts.bind(this), this.fontsLength()),
+    this.bb!.createObjList<Glyph, GlyphT>(this.glyphs.bind(this), this.glyphsLength())
   );
 }
 
@@ -235,6 +293,8 @@ unpackTo(_o: AnimationT): void {
   _o.layers = this.bb!.createObjList<Layer, LayerT>(this.layers.bind(this), this.layersLength());
   _o.precomps = this.bb!.createObjList<Precomp, PrecompT>(this.precomps.bind(this), this.precompsLength());
   _o.images = this.bb!.createObjList<ImageAsset, ImageAssetT>(this.images.bind(this), this.imagesLength());
+  _o.fonts = this.bb!.createObjList<Font, FontT>(this.fonts.bind(this), this.fontsLength());
+  _o.glyphs = this.bb!.createObjList<Glyph, GlyphT>(this.glyphs.bind(this), this.glyphsLength());
 }
 }
 
@@ -249,7 +309,9 @@ constructor(
   public outPoint: number = 0.0,
   public layers: (LayerT)[] = [],
   public precomps: (PrecompT)[] = [],
-  public images: (ImageAssetT)[] = []
+  public images: (ImageAssetT)[] = [],
+  public fonts: (FontT)[] = [],
+  public glyphs: (GlyphT)[] = []
 ){}
 
 
@@ -259,6 +321,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const layers = Animation.createLayersVector(builder, builder.createObjectOffsetList(this.layers));
   const precomps = Animation.createPrecompsVector(builder, builder.createObjectOffsetList(this.precomps));
   const images = Animation.createImagesVector(builder, builder.createObjectOffsetList(this.images));
+  const fonts = Animation.createFontsVector(builder, builder.createObjectOffsetList(this.fonts));
+  const glyphs = Animation.createGlyphsVector(builder, builder.createObjectOffsetList(this.glyphs));
 
   return Animation.createAnimation(builder,
     version,
@@ -270,7 +334,9 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.outPoint,
     layers,
     precomps,
-    images
+    images,
+    fonts,
+    glyphs
   );
 }
 }

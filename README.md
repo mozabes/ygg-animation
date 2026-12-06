@@ -80,8 +80,15 @@ Fills and strokes follow Lottie's stacking rules: a style applies to every shape
 its group (and nested groups), styles draw bottom-up, and a stroke keeps its group's scale
 rather than the scale of nested groups.
 
-Not supported (the converter drops them and reports each through `onUnsupported`): text
-layers (kept for timing and parenting, not drawn), layer effects, expressions, merge paths,
+Text layers draw from the glyph outlines Lottie exports (`chars`), laid out at render time:
+fonts, size, justification, tracking, line height, fill and stroke, and per-character animators
+(range selector with all six shapes, easing and smoothness; position, anchor, scale, rotation, skew,
+opacity, fill and stroke color, stroke width, tracking). A font the file has no outlines for is drawn
+with the browser's font through `fillText`, without animators. Randomized range selectors use a
+fixed shuffle (lottie-web uses `Math.random`, so its own output differs run to run). Not done: text
+on a path, box text, anchor grouping other than characters, hue/saturation/brightness animators.
+
+Not supported (the converter drops them and reports each through `onUnsupported`): layer effects, expressions, merge paths,
 pucker & bloat, zig zag, offset path, twist, mask feather, and 3D (3D layers play flattened).
 
 ## Formats and numbers
@@ -106,7 +113,7 @@ exports in lottie-web's `test/animations`, 10 MB of JSON, up to 96 layers; Lotti
 
 Render time against lottie-web's canvas renderer (`bench/render.mjs`; headless Chromium, 1x, each
 composition at its own size, every frame followed by a 1-pixel readback so deferred canvas work is
-inside the timing; the four files that use expressions or text are left out of the totals because
+inside the timing; the four files that use expressions or randomized text are left out of the totals because
 lottie-web draws things we do not):
 
 - **Load (bytes to first frame):** 2.2x faster in total (349 ms against 157 ms for the 7 comparable files).
@@ -121,8 +128,8 @@ took 6.9 ms, from a 100x100 surface 0.5 ms. So offscreen surfaces (masks, mattes
 as small as the layer's bounds, and avoided when a layer makes one paint (clip to the outline or use the
 alpha directly).
 
-Not matched yet: AE expressions (`starfish`, `lights`, `ripple`: lottie-web evaluates them) and text
-layers (`banner`). `.ygga` parse time is not measured (no TS reader yet).
+Not matched yet: AE expressions (`starfish`, `lights`, `ripple`: lottie-web evaluates them). `banner`
+matches except two randomized text layers. `.ygga` parse time is not measured (no TS reader yet).
 
 ## Development
 

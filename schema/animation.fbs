@@ -8,7 +8,7 @@ enum LayerType : byte {
   Image = 2,
   Null = 3,
   Shape = 4,
-  /// Text layers are carried through (transform, timing, parenting) but not drawn yet.
+  /// Drawn from glyph outlines (`Animation.glyphs`), laid out at render time.
   Text = 5
 }
 
@@ -446,6 +446,86 @@ table Layer {
   /// Precomp layers clip to this box.
   precomp_width: float;
   precomp_height: float;
+
+  /// Text layers only: the text document, as hold keyframes over time.
+  text: [TextDocument];
+  /// Text layers only: per-character animators, applied in order.
+  text_animators: [TextAnimator];
+}
+
+// ─── Text ───────────────────────────────────────────────────────────
+
+/// What a text layer says and how it is set, from `time` until the next document.
+table TextDocument {
+  time: float;
+  /// Lines are separated by \r or \n.
+  text: string;
+  /// Font name, matched against `Font.name`.
+  font: string;
+  size: float;
+  /// 0 left, 1 right, 2 center.
+  justify: byte = 0;
+  /// Thousandths of an em added after each glyph.
+  tracking: float = 0.0;
+  line_height: float = 0.0;
+  baseline_shift: float = 0.0;
+  /// RGB, 0..1. Empty means no fill.
+  fill: [float];
+  /// RGB, 0..1. Empty means no stroke.
+  stroke: [float];
+  stroke_width: float = 0.0;
+  /// Draw the stroke over the fill (default is under it).
+  stroke_over_fill: bool = false;
+}
+
+/// A text animator: a range selector decides how much of the transform and paint changes below
+/// reaches each character (0 = none, 1 = all).
+table TextAnimator {
+  /// Range units: 1 percent of the characters, 2 character index.
+  units: byte = 1;
+  /// What the range counts: 1 characters, 2 characters excluding spaces, 3 words, 4 lines.
+  based_on: byte = 1;
+  /// 1 square, 2 ramp up, 3 ramp down, 4 triangle, 5 round, 6 smooth.
+  shape: byte = 1;
+  range_start: ScalarValue;
+  range_end: ScalarValue;
+  range_offset: ScalarValue;
+  /// Percent.
+  amount: ScalarValue;
+  /// Percent.
+  ease_high: ScalarValue;
+  /// Percent.
+  ease_low: ScalarValue;
+  randomize: bool = false;
+  /// Anchor, position, scale, rotation, opacity, skew; unset properties change nothing.
+  transform: Transform;
+  fill_color: ColorValue;
+  stroke_color: ColorValue;
+  stroke_width: ScalarValue;
+  /// Thousandths of an em added after the character.
+  tracking: ScalarValue;
+  /// Percent; narrows how much of the selector's ramp counts. Unset means 100.
+  smoothness: ScalarValue;
+}
+
+table Font {
+  name: string;
+  family: string;
+  style: string;
+  /// Distance from the top of the line to the baseline, as a percent of the size.
+  ascent: float = 0.0;
+}
+
+/// One character's outline, authored at 100 units per em (drawn at font size / 100). `size` is
+/// the size the source file exported it at and doesn't affect drawing.
+table Glyph {
+  ch: string;
+  family: string;
+  style: string;
+  size: float = 100.0;
+  /// Horizontal advance, in the same 100-per-em units.
+  advance: float;
+  shapes: [Shape];
 }
 
 // ─── Precomp assets ─────────────────────────────────────────────────
@@ -477,6 +557,8 @@ table Animation {
   layers: [Layer];
   precomps: [Precomp];
   images: [ImageAsset];
+  fonts: [Font];
+  glyphs: [Glyph];
 }
 
 root_type Animation;
