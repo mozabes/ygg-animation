@@ -76,6 +76,9 @@ async function compare(name: string, frame: number, show = false) {
   const { w, h } = json;
   await player!.ready;
   player!.pause();
+  // Play up to the frame the way playback does: bindings, caches and expressions keep state from
+  // the frames before it, and a cold read hides bugs there.
+  for (const f of [frame - 2, frame - 1]) if (f >= json.ip) player!.seek(f);
   player!.seek(frame);
   ref!.goToAndStop(frame - json.ip, true);
   const a = yggCanvas.getContext('2d')!.getImageData(0, 0, w, h);

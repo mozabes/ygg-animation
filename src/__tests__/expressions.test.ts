@@ -97,4 +97,17 @@ describe('baking', () => {
     const t = anim.layers[0].transform!;
     expect(resolveScalar(t.opacityType, t.opacity, 5)).toBe(33);
   });
+
+  it('still sees its own keyframes after the layer has been drawn (the tree holds a static value then)', () => {
+    const k = { a: 1, k: [kf(0, [0, 0, 0], [100, 0, 0]), kf(10, [100, 0, 0])] };
+    const { b, get } = build([layer('A', 1, { p: { ...k, x: 'var $bm_rt;\n$bm_rt = [numKeys, nearestKey(time).index, key(2).time * 30, loopOut("cycle")[0]];' } })]);
+    const A = get('A');
+    const first = b.read(A, 'transform.position', 5) as number[];
+    expect(first.slice(0, 3)).toEqual([2, 1, 10]); // halfway between the keys: lottie-web picks the earlier
+    b.prepare(A, 5); // writes the evaluated value over the keyframes
+    b.prepare(A, 6);
+    const later = b.read(A, 'transform.position', 15) as number[];
+    expect(later.slice(0, 3)).toEqual([2, 2, 10]);
+    expect(later[3]).toBeCloseTo(50, 3); // frame 15 loops back to frame 5
+  });
 });

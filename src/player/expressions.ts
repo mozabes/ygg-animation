@@ -223,11 +223,7 @@ function createPath(points: Pt[], inT: Pt[] = [], outT: Pt[] = [], closed = true
 
 /** Keyframe list of a slot's original property, if it has one. */
 function keyframesOf(ctx: Ctx, layer: LayerT, path: string): { time: number }[] {
-  const target = locate(layer, path);
-  const v = target?.owner?.[target.key];
-  if (v instanceof AnimatedScalarT || v instanceof AnimatedVectorT || v instanceof AnimatedColorT || v instanceof AnimatedPathT) return v.keyframes as any;
-  void ctx;
-  return [];
+  return ctx.bindings.keyframes(layer, path);
 }
 
 /** The model an expression sees for a property at `frame`. */
@@ -268,10 +264,12 @@ function buildPropertyObject(ctx: Ctx, layer: LayerT, path: string, frame: numbe
   };
   const wrapAt = (frameNo: number) => wrap(sample(frameNo), frameNo);
   const derivative = (t: number) => {
-    const d = 0.5;
-    const a = plain(sample(t * fr - d));
-    const b = plain(sample(t * fr + d));
-    return mul(sub(b, a), fr / (2 * d));
+    // lottie-web: (value(t - 0.001 s) - value(t)) / -0.001. A backward step, so at a keyframe the
+    // velocity is that of the segment arriving there, not an average with the one leaving.
+    const step = 0.001;
+    const a = plain(sample(t * fr));
+    const b = plain(sample((t - step) * fr));
+    return mul(sub(a, b), 1 / step);
   };
   const loop = (kind: 'in' | 'out', type = 'cycle', numKeys = 0): any => {
     const ks = keys();

@@ -371,6 +371,16 @@ export class Bindings {
   }
 
   /** The keyframed value, ignoring expressions and overrides. */
+  /**
+   * The property's own keyframes (empty if it isn't animated). Not read from the tree: a dynamic
+   * slot has a static value written over its keyframes while the layer draws.
+   */
+  keyframes(layer: LayerT, path: string): { time: number }[] {
+    const slot = this.byLayer.get(layer)?.get(path) ?? makeSlot(layer, path);
+    const v = slot?.origValue as { keyframes?: { time: number }[] } | undefined;
+    return slot && v && Array.isArray(v.keyframes) ? v.keyframes : [];
+  }
+
   readBase(layer: LayerT, path: string, frame: number): unknown {
     const slot = this.byLayer.get(layer)?.get(path) ?? makeSlot(layer, path);
     return slot ? readBase(slot, frame) : undefined;
