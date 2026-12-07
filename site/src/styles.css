@@ -148,7 +148,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .icon-btn:hover { background: var(--hot); color: var(--hot-ink); border-color: var(--hot); }
 .readout { font-size: 0.74rem; color: var(--ink-2); min-width: 4.4em; text-align: right; }
 .anim-error { padding: 16px; color: var(--hot); font: 0.85rem var(--mono); }
-.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 24px; }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; }
 .gallery figure { margin: 0; }
 .gallery figcaption { margin-top: 10px; font-size: 0.9rem; color: var(--ink-2); }
 .gallery figcaption b { display: block; font: 600 0.8rem var(--mono); color: var(--ink); text-transform: uppercase; letter-spacing: 0.06em; }
@@ -215,6 +215,7 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
 .site-footer a { display: block; text-decoration: none; padding: 3px 0; color: var(--code-ink); }
 .site-footer a:hover { color: var(--hot); }
 .site-footer .fine { margin-top: 36px; font: 0.74rem var(--mono); color: var(--code-mute); }
+.site-footer .fine a { display: inline; color: inherit; text-decoration: underline; }
 .badge { display: inline-block; font: 600 0.68rem var(--mono); text-transform: uppercase; letter-spacing: 0.08em; padding: 2px 8px; border: 1px solid var(--ink); border-radius: 99px; vertical-align: middle; }
 .badge.soon { border-color: var(--rule); color: var(--mute); }
 .badge.live { background: var(--hot); color: var(--hot-ink); border-color: var(--hot); }

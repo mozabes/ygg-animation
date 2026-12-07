@@ -19,50 +19,23 @@ import { AnimatedColorT, AnimatedPathT, AnimatedScalarT, AnimatedVectorT, Gradie
 import { LayerContent, ShapeItem } from '../schema/ygg-animation.js';
 import type { Bindings } from './bindings.js';
 
-/** Milliseconds, measured (see the file comment). */
+/**
+ * Milliseconds, measured offline and committed: nothing here is measured at run time. The drawing
+ * costs come from profiling the renderer; `blit` and `blitPerPixel` from `node bench/calibrate.mjs`
+ * (headless Chromium, software rendering: the least favourable case for caching, so layers are
+ * cached only when drawing them directly is clearly more expensive). Rerun it on the hardware you
+ * care about and paste the two numbers.
+ */
 export const COST = {
   layer: 0.006,
   paint: 0.012,
   point: 0.0004,
   mask: 0.02,
-  blit: 0.009,
-  /**
-   * Per device pixel of the layer's box. This varies by 400x between canvases (a blit onto a page
-   * canvas in headless Chromium costs about 8.5e-6 ms per pixel; onto an offscreen one, 2e-8), so
-   * `calibrate` measures it.
-   */
-  blitPerPixel: 8.5e-6,
+  /** One cached surface drawn among many different ones (switching source is what costs). */
+  blit: 0.32,
+  /** Per device pixel of the layer's box. */
+  blitPerPixel: 3e-6,
 };
-
-let calibrated = false;
-
-/** Measure what a blit costs on this machine, onto the kind of canvas the player draws to. */
-export function calibrateBlit(): void {
-  if (calibrated) return;
-  calibrated = true;
-  try {
-    const size = 256;
-    const make = (): HTMLCanvasElement | OffscreenCanvas =>
-      typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: 512, height: 512 }) : new OffscreenCanvas(512, 512);
-    const dst = make();
-    const src = new OffscreenCanvas(size, size);
-    const sctx = src.getContext('2d')!;
-    sctx.fillStyle = '#888';
-    sctx.fillRect(0, 0, size, size);
-    const ctx = dst.getContext('2d') as CanvasRenderingContext2D;
-    const run = (n: number) => {
-      const t0 = performance.now();
-      for (let i = 0; i < n; i++) ctx.drawImage(src, 0, 0, size, size, 10, 10, size, size);
-      ctx.getImageData(0, 0, 1, 1); // wait for the drawing to finish
-      return (performance.now() - t0) / n;
-    };
-    run(4);
-    const perBlit = Math.min(run(24), run(24));
-    COST.blitPerPixel = Math.max(1e-8, (perBlit - COST.blit) / (size * size));
-  } catch {
-    /* keep the defaults */
-  }
-}
 
 export interface LayerAnalysis {
   /** Draws the same picture every frame (transform and opacity aside). */
@@ -158,8 +131,9 @@ function compute(env: AnalysisEnv, layer: LayerT, depth: number): LayerAnalysis 
       if (containsAnimation(shapesOf(layer))) return NEVER;
       const t: Tally = { paints: 0, points: 0, masks, copies: 1 };
       tally(shapesOf(layer), t, 1);
-      const work = t.points * Math.max(1, t.paints) * COST.point + t.paints * COST.paint;
-      return { isStatic: true, cost: COST.layer + work * t.copies + masks * COST.mask };
+      // Copies from a repeater add points to trace; they share the paint, which is filled once.
+      const work = t.points * t.copies * Math.max(1, t.paints) * COST.point + t.paints * COST.paint;
+      return { isStatic: true, cost: COST.layer + work + masks * COST.mask };
     }
     case LayerContent.TextLayer: {
       const tl = textOf(layer)!;
@@ -194,6 +168,5 @@ function compute(env: AnalysisEnv, layer: LayerT, depth: number): LayerAnalysis 
 
 /** Should a static layer with this direct cost and this box be cached? */
 export function worthCaching(cost: number, boxPixels: number): boolean {
-  calibrateBlit(); // the first time a layer is a candidate, not when a player is made
   return cost > (COST.blit + boxPixels * COST.blitPerPixel) * 1.5;
 }

@@ -29,9 +29,9 @@ describe('static analysis', () => {
     b.setOverrides({ L1: { 'shapes/#0/R.size': () => [5, 5] } });
     expect(analyzeLayer(env(anim, b), anim.layers[0]).isStatic).toBe(false);
   });
-  it('cost grows with repeater copies and caching needs it to beat the blit', () => {
+  it('cost grows with repeater copies (points, not paints) and caching needs it to beat the blit', () => {
     const plain = build([layer(1, [rect, fill])]);
-    const many = build([layer(1, [rect, fill, { ty: 'rp', c: { a: 0, k: 200 }, o: { a: 0, k: 0 }, m: 1, tr: { ...tr, so: { a: 0, k: 100 }, eo: { a: 0, k: 100 } } }])]);
+    const many = build([layer(1, [rect, fill, { ty: 'rp', c: { a: 0, k: 2000 }, o: { a: 0, k: 0 }, m: 1, tr: { ...tr, so: { a: 0, k: 100 }, eo: { a: 0, k: 100 } } }])]);
     const a = analyzeLayer(env(plain), plain.layers[0]);
     const b = analyzeLayer(env(many), many.layers[0]);
     expect(b.cost).toBeGreaterThan(a.cost * 50);

@@ -1,20 +1,27 @@
 /**
- * Render time against lottie-web's canvas renderer (npm run bench:render), copied from a run, for
- * the files that draw the same picture in both. Rerun and update when the player changes.
+ * Render time against lottie-web's canvas renderer (npm run bench:render), medians of three runs on
+ * the scenes in samples/showcase (made for this site; `npx tsx src/testdata/generate-showcase.ts`).
+ * Rerun and update when the player changes.
  */
+export interface BenchRow {
+  file: string;
+  layers: number;
+  what: string;
+  loadLw: number;
+  loadYgga: number;
+  frameLw: number;
+  frameYgga: number;
+}
+
 export const bench = {
-  note: 'Headless Chromium 158, 24 frames x 3 passes at 1x DPR, same machine, same pictures. Source files are After Effects exports from lottie-web\'s test animations.',
+  note: 'Headless Chromium 158 with software rendering, 36 frames x 8 passes at 1x DPR, median of three runs, same machine, same pictures. Software rendering is the least favourable case for layer caching; on a GPU the cache costs less.',
   rows: [
-    { file: 'adrock', loadLw: 26.3, loadYgga: 7.2, frameLw: 0.32, frameYgga: 0.3 },
-    { file: 'bacon', loadLw: 31.5, loadYgga: 41.1, frameLw: 1.25, frameYgga: 1.01 },
-    { file: 'bm_ronda', loadLw: 128.4, loadYgga: 15.3, frameLw: 60.94, frameYgga: 4.11 },
-    { file: 'bodymovin', loadLw: 40.2, loadYgga: 14.5, frameLw: 2.19, frameYgga: 3.18 },
-    { file: 'dalek', loadLw: 8.1, loadYgga: 3.3, frameLw: 0.8, frameYgga: 0.83 },
-    { file: 'lights', loadLw: 5.7, loadYgga: 5.0, frameLw: 0.23, frameYgga: 0.22, note: 'live expressions' },
-    { file: 'monster', loadLw: 77.1, loadYgga: 40.5, frameLw: 64.8, frameYgga: 41.11 },
-    { file: 'ripple', loadLw: 27.4, loadYgga: 27.0, frameLw: 2.23, frameYgga: 2.67, note: 'live expressions' },
-    { file: 'starfish', loadLw: 5.5, loadYgga: 3.0, frameLw: 0.28, frameYgga: 0.23, note: 'live expressions' },
-  ],
+    { file: 'loader', layers: 4, what: 'trim path ring, eight pulsing dots', loadLw: 6.9, loadYgga: 2.6, frameLw: 0.16, frameYgga: 0.16 },
+    { file: 'orbits', layers: 13, what: 'planets and moons on nested parents', loadLw: 4.1, loadYgga: 5.1, frameLw: 0.3, frameYgga: 0.29 },
+    { file: 'aurora', layers: 5, what: 'morphing gradient ribbons, blend modes, starfield', loadLw: 16.6, loadYgga: 6.2, frameLw: 1.33, frameYgga: 1.21 },
+    { file: 'skyline', layers: 118, what: 'gradients and repeater grids, a few things moving', loadLw: 74.2, loadYgga: 64.2, frameLw: 6.55, frameYgga: 6.09 },
+    { file: 'swarm', layers: 361, what: '360 shapes, all moving', loadLw: 37.6, loadYgga: 23.1, frameLw: 4.48, frameYgga: 2.24 },
+  ] satisfies BenchRow[],
 };
 
 const median = (xs: number[]) => {
@@ -26,4 +33,5 @@ export const stats = {
   loadMedian: median(bench.rows.map((r) => r.loadLw / r.loadYgga)),
   frameMedian: median(bench.rows.map((r) => r.frameLw / r.frameYgga)),
   maxFrame: Math.max(...bench.rows.map((r) => r.frameLw / r.frameYgga)),
+  maxLoad: Math.max(...bench.rows.map((r) => r.loadLw / r.loadYgga)),
 };

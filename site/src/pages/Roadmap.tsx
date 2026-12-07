@@ -1,20 +1,26 @@
 import { Ruler } from '../components/Ruler';
 
 const NOW = [
-  ['.ygga text format', 'Friendly JSON; reader, writer and validator; round-trips every sample.'],
-  ['Canvas 2D player', 'Layers, shapes, masks, mattes, blend modes, precomps, gradients, trim, repeater, text, images.'],
-  ['Expressions', 'After Effects expressions, run compiled; or baked into keyframes.'],
-  ['Property overrides', 'Drive any property from code; React bindings.'],
-  ['Layer caching', 'Static layers drawn once, using a measured cost model.'],
-  ['Lottie converter', 'Lottie JSON to .yggab, 40-60% of the size.'],
+  ['.ygga text format', 'Friendly JSON with a validator that names the path and the fix. Round-trips every file. Layers are typed, assets are referenced by id, and files carry a format version.'],
+  ['Binary formats', '.yggab (FlatBuffers) and .yggabz (gzip). About half the size of the equivalent Lottie JSON.'],
+  ['Canvas 2D player', 'Layers, shapes, masks, mattes, blend modes, precomps, gradients, trim, repeater, text, images, markers.'],
+  ['Expressions', 'After Effects expressions, run compiled; or baked into keyframes so a file ships no code.'],
+  ['Property overrides', 'Drive any property from code, live.'],
+  ['Layer caching', 'Static layers drawn once, chosen by a fixed cost model.'],
+  ['JavaScript and React', 'createPlayer on any canvas, and React bindings: PlayerProvider, YggCanvas, controls.'],
+  ['Command line', 'ygga checks, builds and converts. Lottie files come in through the same command.'],
+  ['Checked on every commit', 'Every sample compared pixel by pixel against a reference renderer, plus golden frames and a written rendering spec.'],
+  ['For agents', 'llms.txt, a generated reference, and a live playground.'],
 ];
 const NEXT = [
+  ['Custom element', 'One <ygg-animation> tag that works in Svelte, Solid, Vue, Astro and plain HTML.'],
+  ['Merged static layers', 'Draw a run of still layers as one cached surface, so large illustrations cost one blit.'],
   ['Skill for agents', 'A packaged skill that teaches an agent to write, check and preview .ygga.'],
   ['After Effects exporter', 'Export straight to .ygga from the tool motion designers use.'],
   ['More of the format', 'Text on a path, box text, mask feather, merge paths, zig zag, offset path, twist, pucker & bloat.'],
 ];
 const LATER = [
-  ['Rust runtime', 'First of the native runtimes. The schema is FlatBuffers and the shaders are WGSL, both portable; TypeScript names mirror the Rust ones.'],
+  ['Rust runtime', 'First of the native runtimes, with a wgpu backend. The schema is FlatBuffers and the shaders are WGSL, both portable; TypeScript names mirror the Rust ones.'],
   ['Swift runtime', 'For iOS and macOS, reading the same .yggab.'],
   ['Kotlin runtime', 'For Android and the JVM, reading the same .yggab.'],
   ['Video', 'Video layers. Parked until the rest is solid.'],

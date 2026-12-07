@@ -32,14 +32,14 @@ export function Layout() {
             <div>
               <Link to="/" className="brand" style={{ color: 'inherit' }}><i /> ygg-animation</Link>
               <p style={{ marginTop: 12, color: 'var(--code-mute)', maxWidth: 340 }}>
-                A vector animation format you can write by hand, and a player that keeps up with lottie-web.
+                A vector animation format for people and agents: plain text in, canvas out.
               </p>
             </div>
             <div><h4>Docs</h4><Link to="/learn">Learn</Link><Link to="/agents">For agents</Link><Link to="/agents/reference">.ygga reference</Link><Link to="/roadmap">Roadmap</Link></div>
             <div><h4>Project</h4><a href={REPO}>GitHub</a><a href={STORYBOOK}>Storybook</a><a href={`${REPO}/issues`}>Issues</a></div>
             <div><h4>For machines</h4><a href={`${import.meta.env.BASE_URL}llms.txt`}>llms.txt</a><a href={`${import.meta.env.BASE_URL}llms-full.txt`}>llms-full.txt</a></div>
           </div>
-          <p className="fine">MIT licensed. Every sample is checked against lottie-web, frame by frame.</p>
+          <p className="fine">MIT licensed. Made by <a href="https://mikeobrien.io">Mike O'Brien</a>.</p>
         </div>
       </footer>
     </>
