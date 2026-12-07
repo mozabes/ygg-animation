@@ -1,12 +1,16 @@
 # ygg-animation
 
+[![CI](https://github.com/mozabes/ygg-animation/actions/workflows/ci.yml/badge.svg)](https://github.com/mozabes/ygg-animation/actions/workflows/ci.yml)
+
 A compact binary format for vector animation (`.yggab`, FlatBuffers), a converter from
 Lottie JSON, and a Canvas 2D player with React bindings. Converted files are typically 40–60%
 of the size of the Lottie JSON, and the schema can be read unchanged by a planned Rust port.
 
 The player is checked frame by frame against lottie-web, the reference Lottie player
 (`npm run compare`). Every sample matches it to within edge anti-aliasing, except three
-cases where lottie-web itself is wrong (see [Reference differences](#reference-differences)).
+cases where lottie-web itself is wrong (see [Reference differences](#reference-differences)). The
+rules the renderer follows are written down in [docs/spec-rendering.md](docs/spec-rendering.md), and
+`npm run golden` keeps the player's own output from changing by accident. Both run in CI.
 
 Lives at `~/Yggdrasil/Projects/ygg-animation`, public repo
 [mozabes/ygg-animation](https://github.com/mozabes/ygg-animation).
