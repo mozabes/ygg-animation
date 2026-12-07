@@ -31,6 +31,7 @@ export { Layer, LayerT } from './ygg-animation/layer.js';
 export { LayerType } from './ygg-animation/layer-type.js';
 export { LineCap } from './ygg-animation/line-cap.js';
 export { LineJoin } from './ygg-animation/line-join.js';
+export { Marker, MarkerT } from './ygg-animation/marker.js';
 export { Mask, MaskT } from './ygg-animation/mask.js';
 export { MaskMode } from './ygg-animation/mask-mode.js';
 export { MatteType } from './ygg-animation/matte-type.js';

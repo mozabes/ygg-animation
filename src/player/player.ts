@@ -64,6 +64,13 @@ export interface YggPlayer {
   /** Jump to a frame (composition frames, fractional allowed). */
   seek(frame: number): void;
   setSegment(segment: [number, number] | null): void;
+  /** The file's named ranges (Lottie markers), in composition frames. */
+  readonly markers: { name: string; time: number; duration: number }[];
+  /**
+   * Play a named range: sets the segment to the marker (a zero-length marker plays to the end of the
+   * animation), restarts at its first frame and plays. Returns false if there's no such marker.
+   */
+  playMarker(name: string): boolean;
   /**
    * The value of a property now (or at `frame`), with expressions and overrides applied: numbers,
    * `[x, y]` for vectors, `[r, g, b, a]` for colors. Returns undefined if the layer or path doesn't exist.
@@ -247,6 +254,18 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
       player.duration = player.totalFrames / anim.frameRate;
       player.currentFrame = Math.max(segment[0], Math.min(segment[1], player.currentFrame));
       draw();
+    },
+
+    markers: anim.markers.map((m) => ({ name: String(m.name ?? ''), time: m.time, duration: m.duration })),
+
+    playMarker(name) {
+      const m = player.markers.find((x) => x.name === name);
+      if (!m) return false;
+      player.pause();
+      player.setSegment([m.time, m.duration > 0 ? m.time + m.duration : anim.outPoint]);
+      player.seek(player.direction > 0 ? segment[0] : segment[1]);
+      player.play();
+      return true;
     },
 
     resize() {

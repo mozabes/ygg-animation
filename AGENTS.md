@@ -1,4 +1,4 @@
-# ygg-animation — Claude Code context
+# ygg-animation — agent guide
 
 Vector animation format (`.yggab`, FlatBuffers), Lottie → ygga converter, Canvas 2D
 player, React bindings. Read `README.md` for what's supported and how to run things.

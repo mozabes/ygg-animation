@@ -602,6 +602,15 @@ table Animation {
   images: [ImageAsset];
   fonts: [Font];
   glyphs: [Glyph];
+  /// Named time ranges (Lottie `markers`): `time` and `duration` in composition frames.
+  markers: [Marker];
+}
+
+/// A named range of the timeline. A marker with `duration` 0 names a single frame.
+table Marker {
+  name: string;
+  time: float;
+  duration: float;
 }
 
 root_type Animation;

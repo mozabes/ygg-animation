@@ -235,18 +235,26 @@ const GLYPH: Spec = {
   fields: { ch: { ...str, required: true }, family: str, style: str, size: num, advance: num, shapes: list(() => SHAPE) },
 };
 
+/** A named range of the timeline: `time` and `duration` are frames. */
+export const MARKER: Spec = {
+  name: 'marker',
+  make: () => new S.MarkerT(),
+  fields: { name: str, time: num, duration: num },
+};
+
 export const ANIMATION: Spec = {
   name: 'animation',
   make: () => new S.AnimationT(),
   fields: {
     version: str, name: str, width: num, height: num, frameRate: num, inPoint: num, outPoint: num,
     layers: list(() => LAYER), precomps: list(() => PRECOMP), images: list(() => IMAGE), fonts: list(() => FONT), glyphs: list(() => GLYPH),
+    markers: list(() => MARKER),
   },
 };
 
 /** Every table spec, for generating the reference docs from the same data the reader uses. */
 export const ALL_SPECS: Spec[] = [
-  ANIMATION, LAYER, TRANSFORM, MASK, ...SHAPE_KINDS.map((k) => k.spec), DASH, PRECOMP, IMAGE, FONT, GLYPH,
+  ANIMATION, MARKER, LAYER, TRANSFORM, MASK, ...SHAPE_KINDS.map((k) => k.spec), DASH, PRECOMP, IMAGE, FONT, GLYPH,
   TEXT_DOCUMENT, TEXT_ANIMATOR, EFFECT, EFFECT_CONTROL, EXPRESSION,
 ];
 

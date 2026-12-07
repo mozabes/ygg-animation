@@ -71,6 +71,7 @@ import {
   PolystarType,
   RepeaterComposite,
   DashKind,
+  MarkerT,
 } from '../schema/ygg-animation.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
 
@@ -86,6 +87,8 @@ export interface LottieAnimation {
   op: number;
   layers: LottieLayer[];
   assets?: LottieAsset[];
+  /** Named ranges: `tm` start frame, `cm` name (lottie-web also accepts JSON here), `dr` duration. */
+  markers?: { tm?: number; cm?: string; dr?: number }[];
 }
 
 interface LottieAsset {
@@ -914,6 +917,7 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
     images: assets.filter((a) => !Array.isArray(a.layers)).map((a) => convertImage(a, opts)).filter((i): i is ImageAssetT => i !== null),
     fonts: convertFonts(json),
     glyphs: convertGlyphs(json, opts),
+    markers: (json.markers ?? []).map((m) => make(MarkerT, { name: m.cm ?? '', time: m.tm ?? 0, duration: m.dr ?? 0 })),
   });
 }
 
