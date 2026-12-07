@@ -1,16 +1,30 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { convertLottie, packAnimation } from './lottie-converter.js';
 import { bakeExpressions } from '../player/bake.js';
+import { decode } from '../player/player.js';
+import { checkYgga, parseYgga, stringifyYgga } from '../ygga/index.js';
 
 const args = process.argv.slice(2);
 const z = args.includes('--z');
 const bake = args.includes('--bake');
+const text = args.includes('--text');
+const check = args.includes('--check');
 const files = args.filter((a) => !a.startsWith('--'));
 
 if (files.length === 0) {
-  console.error('Usage: ygga [--z] [--bake] <lottie.json> [...]   (writes <name>.yggab next to each file; --z also writes <name>.yggabz, gzip; --bake samples expressions into keyframes so the file runs no code)');
+  console.error(`Usage: ygga [options] <file> [...]
+
+  <file>.ygga   ygga text (what you write)            -> <file>.yggab
+  <file>.json   Lottie JSON                           -> <file>.yggab
+  <file>.yggab  binary (or .yggabz, gzip)             -> <file>.ygga with --text
+
+Options:
+  --check   only validate .ygga files: print every problem with its path and exit 1 if any
+  --text    also write <file>.ygga (human-readable text) from whatever was read
+  --z       also write <file>.yggabz (gzip)
+  --bake    sample expressions into keyframes so the file runs no code`);
   process.exit(1);
 }
 
@@ -23,38 +37,74 @@ interface Result {
 }
 
 const results: Result[] = [];
+let failed = false;
 
 for (const file of files) {
-  const raw = readFileSync(file, 'utf-8');
-  const json = JSON.parse(raw);
-  const tree = convertLottie(json, {
-    // Images that aren't embedded are looked up next to the JSON (u = folder, p = file).
-    resolveImage: (folder, name) => {
-      const p = resolve(dirname(file), folder, name);
-      return existsSync(p) ? new Uint8Array(readFileSync(p)) : null;
-    },
-    onUnsupported: (feature) => console.warn(`${basename(file)}: dropped ${feature}`),
-  });
-  if (bake) {
-    const n = bakeExpressions(tree, { onError: (e, layer, path) => console.warn(`${basename(file)}: expression on "${layer.name}" ${path} failed: ${(e as Error).message}`) });
-    if (n) console.log(`${basename(file)}: baked ${n} expressions`);
-  }
-  const binary = packAnimation(tree);
+  const ext = extname(file).toLowerCase();
+  const stem = join(dirname(file), basename(file, extname(file)));
+  const name = basename(file);
 
-  const outName = basename(file, '.json') + '.yggab';
-  const outPath = join(dirname(file), outName);
+  if (check) {
+    if (ext !== '.ygga') {
+      console.error(`${name}: --check reads .ygga files`);
+      failed = true;
+      continue;
+    }
+    const issues = checkYgga(readFileSync(file, 'utf-8'));
+    if (!issues.length) console.log(`${name}: ok`);
+    for (const i of issues) console.error(`${name}: ${i.path || '(root)'}: ${i.message}`);
+    if (issues.length) failed = true;
+    continue;
+  }
+
+  let tree;
+  let inputBytes: number;
+  if (ext === '.ygga') {
+    const raw = readFileSync(file, 'utf-8');
+    inputBytes = Buffer.byteLength(raw, 'utf-8');
+    try {
+      tree = parseYgga(raw);
+    } catch (e) {
+      console.error(`${name}: ${(e as Error).message}`);
+      failed = true;
+      continue;
+    }
+  } else if (ext === '.yggab' || ext === '.yggabz') {
+    const bytes = new Uint8Array(readFileSync(file));
+    inputBytes = bytes.byteLength;
+    tree = await decode(bytes);
+    if (!text) console.warn(`${name}: already binary; use --text to write the .ygga text`);
+  } else {
+    const raw = readFileSync(file, 'utf-8');
+    inputBytes = Buffer.byteLength(raw, 'utf-8');
+    tree = convertLottie(JSON.parse(raw), {
+      // Images that aren't embedded are looked up next to the JSON (u = folder, p = file).
+      resolveImage: (folder, imageName) => {
+        const p = resolve(dirname(file), folder, imageName);
+        return existsSync(p) ? new Uint8Array(readFileSync(p)) : null;
+      },
+      onUnsupported: (feature) => console.warn(`${name}: dropped ${feature}`),
+    });
+  }
+  if (bake) {
+    const n = bakeExpressions(tree, { onError: (e, layer, path) => console.warn(`${name}: expression on "${layer.name}" ${path} failed: ${(e as Error).message}`) });
+    if (n) console.log(`${name}: baked ${n} expressions`);
+  }
+  if (text) writeFileSync(stem + '.ygga', stringifyYgga(tree));
+  if (ext === '.yggab' || ext === '.yggabz') continue;
+
+  const binary = packAnimation(tree);
+  const outPath = stem + '.yggab';
   writeFileSync(outPath, binary);
   if (z) writeFileSync(outPath + 'z', gzipSync(binary, { level: 9 }));
 
-  const jsonBytes = Buffer.byteLength(raw, 'utf-8');
   const yggabBytes = binary.byteLength;
-  const ratio = yggabBytes / jsonBytes;
-  const savings = ((1 - ratio) * 100).toFixed(1);
-
-  results.push({ file: basename(file), jsonBytes, yggabBytes, ratio, savings: savings + '%' });
+  const ratio = yggabBytes / inputBytes;
+  results.push({ file: name, jsonBytes: inputBytes, yggabBytes, ratio, savings: ((1 - ratio) * 100).toFixed(1) + '%' });
 }
 
 // Print table
+if (results.length) {
 const pad = (s: string, n: number) => s.padEnd(n);
 const rpad = (s: string, n: number) => s.padStart(n);
 
@@ -67,7 +117,7 @@ const saveW = 8;
 console.log();
 console.log(
   pad('File', nameW) + '  ' +
-  rpad('JSON', jsonW) + '  ' +
+  rpad('Input', jsonW) + '  ' +
   rpad('YGGAB', binW) + '  ' +
   rpad('Ratio', ratioW) + '  ' +
   rpad('Savings', saveW)
@@ -85,7 +135,10 @@ for (const r of results) {
 }
 console.log();
 
+}
+
 function formatBytes(b: number): string {
   if (b < 1024) return b + ' B';
   return (b / 1024).toFixed(1) + ' KB';
 }
+if (failed) process.exit(1);

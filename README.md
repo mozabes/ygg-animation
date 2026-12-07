@@ -180,7 +180,7 @@ pucker & bloat, zig zag, offset path, twist, mask feather, and 3D (3D layers pla
 
 | Extension | What | Lottie equivalent |
 |---|---|---|
-| `.ygga` | the schema as JSON (human-readable; `flatc --json` today, no TS reader yet) | `.json` |
+| `.ygga` | text you write and read: JSON with friendly values (`parseYgga`, `stringifyYgga`, `ygga --text`) | `.json` |
 | `.yggab` | FlatBuffers binary | none (zero-copy, uncompressed) |
 | `.yggabz` | `.yggab` in gzip (`deflate` / `inflate` / `decode` in the library, `ygga --z`) | `.lottie` (dotLottie, zipped JSON) |
 
@@ -219,7 +219,57 @@ tracing and trim paths) about 1.1 times; baked, they run at full speed. Expressi
 real local variables (no `with`), over layer, comp and property objects built once and read by
 frame, so an expression allocates little per frame. `banner` matches except two
 randomized text layers. `monster` differs on a few frames near its end (an existing layer-timing
-difference, not an expression). `.ygga` parse time is not measured (no TS reader yet).
+difference, not an expression). `.ygga` parse time is not measured.
+
+## The .ygga format
+
+`.ygga` is the format to write by hand (or have an agent write): JSON, with the schema's own names,
+but values written the way you would say them.
+
+```json
+{
+  "name": "ball", "width": 200, "height": 200, "frameRate": 30, "outPoint": 60,
+  "layers": [
+    { "type": "null", "name": "mover", "position": [100, 100] },
+    {
+      "type": "shape", "name": "ball", "parent": "mover", "outPoint": 60,
+      "rotation": { "keys": [{ "t": 0, "v": 0, "ease": "easeInOut" }, { "t": 59, "v": 360 }] },
+      "shapes": [{ "type": "ellipse", "size": [16, 16] }, { "type": "fill", "color": "#3373f2" }]
+    }
+  ]
+}
+```
+
+| Value | Written as |
+|---|---|
+| scalar | `5`, or `{ "keys": [{ "t": 0, "v": 0, "ease": "easeOut" }, ...] }` |
+| vector | `[x, y]`, or `{ "keys": [{ "t": 0, "v": [x, y] }, ...] }` |
+| color | `"#3373f2"` (`#rgb`, `#rrggbbaa`), or `[r, g, b, a?]` in 0..1 |
+| path | `{ "closed": true, "points": [[x, y], { "p": [x, y], "in": [dx, dy], "out": [dx, dy] }] }`; handles are offsets from the point |
+| easing | `linear`, `ease`, `easeIn`, `easeOut`, `easeInOut` or `[outX, outY, inX, inY]` (CSS `cubic-bezier`) |
+| shape | `{ "type": "ellipse" \| "rect" \| "path" \| "fill" \| "stroke" \| "group" \| ..., ...fields }` |
+| gradient | `"colorStops": [[0, "#f00"], [1, "#00f"]]`, optional `"alphaStops"`, or `"keys"` to animate |
+
+A layer's (and group's, repeater's) transform fields (`position`, `anchor`, `scale`, `rotation`,
+`opacity`, `skew`) are written directly on it. Layers are listed top first; `index` defaults to the
+position (1-based); `parent` and `matteParent` take an index or a layer name. Everything else is the
+schema's camelCase field name (`inPoint`, `blendMode`, `isMatteSource`, ...) and enum values are
+their names (`"multiply"`, `"alpha"`).
+
+```bash
+ygga ball.ygga          # -> ball.yggab
+ygga --check ball.ygga  # every problem, with its path and a "did you mean"
+ygga --text anim.json   # Lottie (or .yggab) -> readable anim.ygga
+```
+
+```ts
+import { parseYgga, stringifyYgga, createPlayerFromAnimation } from 'ygg-animation';
+const anim = parseYgga(text);                    // throws YggaError: error.issues = [{ path, message }]
+createPlayerFromAnimation(canvas, anim, { loop: true });
+```
+
+Every sample in `samples/` round-trips (`.yggab` to text to `.yggab`) without loss; that test is what
+keeps the syntax complete.
 
 ## Development
 

@@ -17,3 +17,5 @@ export type { Overrides, LayerOverrides, OverrideValue } from './player/bindings
 export { installExpressions, compileExpression } from './player/expressions.js';
 export { bakeExpressions } from './player/bake.js';
 export type { BakeOptions } from './player/bake.js';
+export { parseYgga, checkYgga, stringifyYgga, writeYgga, YggaError } from './ygga/index.js';
+export type { YggaIssue } from './ygga/index.js';
