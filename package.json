@@ -73,7 +73,7 @@
     "vite": "^6.0.0",
     "vitest": "^3.0.0"
   },
-  "description": "Vector animation as text: the .ygga format, a Canvas 2D player faster than lottie-web, and a Lottie converter.",
+  "description": "Vector animation: a readable text form for people and agents, a compact binary for shipping, and fast players.",
   "files": [
     "dist",
     "dist-cli",

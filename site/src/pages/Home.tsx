@@ -59,7 +59,7 @@ createPlayerFromAnimation(canvas, anim, { loop: true });`,
     lang: 'sh' as const,
     code: `npx ygga anim.ygga            # text    ->  anim.yggab
 npx ygga --check anim.ygga    # every problem, with its path
-npx ygga lottie.json          # bring a Lottie file: about half the size
+npx ygga lottie.json          # bring a Lottie file
 npx ygga --text lottie.json   # ...or as readable .ygga
 npx ygga --bake anim.ygga     # run expressions ahead of time, ship no code`,
   },
@@ -85,7 +85,7 @@ export function Home() {
         <section className="hero">
           <h1>Animation you can <em>write</em>, <em>read</em> and ship.</h1>
           <p className="lede">
-            ygg-animation is a vector animation format that is plain text. You can write it by hand and an agent can write it correctly, because every error names its path and the fix. Check it, play it on a canvas in any page, and ship it as a compact binary.
+            ygg-animation is a vector animation format with two forms: readable text that people and agents write, and a compact binary you ship. Every error names its path and the fix, so an agent can get it right. Small files in, beautiful animation out.
           </p>
           <Command>npm install ygg-animation</Command>
           <div className="hero-actions">
@@ -110,9 +110,9 @@ export function Home() {
         <Ruler label="Use it" from={24} />
         <div className="two">
           <div>
-            <h2 className="section-title">Text in, canvas out.</h2>
+            <h2 className="section-title">Small files in, beautiful animation out.</h2>
             <p className="section-lede" style={{ marginBottom: 16 }}>
-              Write a file, check it, play it. Reach into a running animation from code with property overrides: wire a slider to a layer's rotation in one line.
+              Write it, check it, build it, play it. Reach into a running animation from code with property overrides: wire a slider to a layer's rotation in one line.
             </p>
             <div className="table-wrap" style={{ marginBottom: 16 }}><table><tbody>
               {BINDINGS.map(([name, what, badge]) => (
@@ -128,8 +128,7 @@ export function Home() {
           <Tabs />
         </div>
 
-        <Ruler label="Played live" from={36} />
-        <p className="section-lede">Five scenes made for this site, from a four-layer loader to a swarm of 360 moving shapes, played here by the library. The benchmark below says what each one costs.</p>
+        <Ruler label="Examples" from={36} />
         <div className="gallery">
           {[[loader, 'loader'], [orbits, 'orbits'], [aurora, 'aurora'], [skyline, 'skyline'], [swarm, 'swarm']].map(([src, name]) => {
             const row = bench.rows.find((r) => r.file === name)!;
@@ -142,10 +141,10 @@ export function Home() {
           })}
         </div>
 
-        <Ruler label="The numbers" from={48} />
+        <Ruler label="Benchmarks" from={48} />
         <div className="grid-3" style={{ marginBottom: 28 }}>
           <div className="card"><span className="num mono">LOAD</span><h3 style={{ fontSize: '2.4rem' }}>{stats.loadMedian.toFixed(1)}× faster</h3><p>Median time to get a file ready to play, up to {stats.maxLoad.toFixed(1)}× on the lightest.</p></div>
-          <div className="card"><span className="num mono">LIGHT SCENES</span><h3 style={{ fontSize: '2.4rem' }}>on par</h3><p>A loader or a few dozen layers costs a fraction of a millisecond a frame in any player.</p></div>
+          <div className="card"><span className="num mono">PICTURES</span><h3 style={{ fontSize: '2.4rem' }}>matching</h3><p>Every scene draws the same picture as the reference renderer, checked frame by frame, so the timings compare like with like.</p></div>
           <div className="card"><span className="num mono">HEAVY SCENES</span><h3 style={{ fontSize: '2.4rem' }}>up to {stats.maxFrame.toFixed(1)}×</h3><p>Hundreds of moving shapes is where the frame budget goes, and where this player pulls ahead.</p></div>
         </div>
         <p className="section-lede" style={{ marginBottom: 16 }}>Compared with lottie-web's canvas renderer, the most widely used player, drawing the same pictures. Lower is better; the last column is how many times faster per frame.</p>

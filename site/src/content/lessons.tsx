@@ -394,7 +394,7 @@ export const lessons: Lesson[] = [
       <>
         <p className="lede">An animation that stutters is worse than none. The player does a few things to stay smooth, and you can help it.</p>
         <h2>Static layers are drawn once</h2>
-        <p>Often most of a scene doesn't move: a background, a logo, a frame. The player works out which layers are static, and, using a measured cost for each (not a guess), decides whether it's cheaper to redraw them or to keep a picture of them and reuse it. A background that never changes costs almost nothing after the first frame.</p>
+        <p>Often most of a scene doesn't move: a background, a logo, a frame. The player works out which layers are static, and, using a cost model tuned offline on real hardware (nothing is measured while it plays), decides whether it's cheaper to redraw them or to keep a picture of them and reuse it. A background that never changes costs almost nothing after the first frame.</p>
         <h2>Expressions can be baked</h2>
         <p>Expressions are flexible but run code every frame. Run <code>npx ygga --bake anim.ygga</code> and each one is sampled into plain keyframes: slightly bigger file, zero code at runtime. Run live, the expression-heavy files we benchmark take about the same frame time as lottie-web's.</p>
         <h2>Three file formats</h2>
@@ -402,8 +402,8 @@ export const lessons: Lesson[] = [
           <thead><tr><th>Format</th><th>What it is</th><th>Use it for</th></tr></thead>
           <tbody>
             <tr><td><code>.ygga</code></td><td>text, written and read by people and agents</td><td>authoring, reviewing diffs, sharing</td></tr>
-            <tr><td><code>.yggab</code></td><td>compact binary (FlatBuffers)</td><td>shipping; typically 40-60% of the Lottie JSON's size</td></tr>
-            <tr><td><code>.yggabz</code></td><td>the binary, gzipped</td><td>serving over a network</td></tr>
+            <tr><td><code>.yggab</code></td><td>compact binary (FlatBuffers)</td><td>shipping; about a third of the equivalent Lottie JSON's bytes before compression</td></tr>
+            <tr><td><code>.yggabz</code></td><td>the binary, gzipped</td><td>serving over a network; across a set of real files, about the size of the equivalent <code>.lottie</code> (smaller on the largest files, larger on small ones)</td></tr>
           </tbody>
         </table></div>
         <Callout kind="agent">

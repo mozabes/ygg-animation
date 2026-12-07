@@ -32,7 +32,7 @@ export function Layout() {
             <div>
               <Link to="/" className="brand" style={{ color: 'inherit' }}><i /> ygg-animation</Link>
               <p style={{ marginTop: 12, color: 'var(--code-mute)', maxWidth: 340 }}>
-                A vector animation format for people and agents: plain text in, canvas out.
+                Small files in, beautiful animation out.
               </p>
             </div>
             <div><h4>Docs</h4><Link to="/learn">Learn</Link><Link to="/agents">For agents</Link><Link to="/agents/reference">.ygga reference</Link><Link to="/roadmap">Roadmap</Link></div>

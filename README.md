@@ -2,9 +2,10 @@
 
 [![CI](https://github.com/mozabes/ygg-animation/actions/workflows/ci.yml/badge.svg)](https://github.com/mozabes/ygg-animation/actions/workflows/ci.yml)
 
-A compact binary format for vector animation (`.yggab`, FlatBuffers), a converter from
-Lottie JSON, and a Canvas 2D player with React bindings. Converted files are typically 40–60%
-of the size of the Lottie JSON, and the schema can be read unchanged by a planned Rust port.
+A vector animation format: readable text (`.ygga`) for authoring, a compact binary (`.yggab`,
+FlatBuffers) for shipping, a Canvas 2D player with React bindings, and a converter from Lottie JSON.
+Gzipped (`.yggabz`) a file is about the size of the equivalent `.lottie` and loads several times
+faster (numbers below), and the schema can be read unchanged by a planned Rust port.
 
 The player is checked frame by frame against lottie-web, the reference Lottie player
 (`npm run compare`). Every sample matches it to within edge anti-aliasing, except three

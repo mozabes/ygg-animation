@@ -13,7 +13,7 @@ const example = (name: string) => readFileSync(`src/content/examples/${name}.ygg
 
 const short = `# ygg-animation
 
-> A vector animation format written as plain text (.ygga, JSON), compiled to a compact binary (.yggab), with a Canvas 2D player and a Lottie converter. Written to be easy for agents to author: precise validation errors, one example per feature.
+> A vector animation format: readable text (.ygga, JSON) for authoring, a compact binary (.yggab) for shipping, fast players, and a converter for Lottie files. Written to be easy for agents to author: precise validation errors, one example per feature.
 
 - [Full reference for agents](${BASE}/llms-full.txt): the rules, every field, and ${catalog.length} tested examples in one file
 - [Reference page](${BASE}/agents/reference)
