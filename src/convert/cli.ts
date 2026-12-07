@@ -100,7 +100,8 @@ for (const file of files) {
 
   const yggabBytes = binary.byteLength;
   const ratio = yggabBytes / inputBytes;
-  results.push({ file: name, jsonBytes: inputBytes, yggabBytes, ratio, savings: ((1 - ratio) * 100).toFixed(1) + '%' });
+  // Text to binary isn't a saving worth reporting; Lottie JSON to binary is.
+  results.push({ file: name, jsonBytes: inputBytes, yggabBytes, ratio, savings: ext === '.ygga' ? '' : ((1 - ratio) * 100).toFixed(1) + '%' });
 }
 
 // Print table
@@ -129,7 +130,7 @@ for (const r of results) {
     pad(r.file, nameW) + '  ' +
     rpad(formatBytes(r.jsonBytes), jsonW) + '  ' +
     rpad(formatBytes(r.yggabBytes), binW) + '  ' +
-    rpad(r.ratio.toFixed(2) + 'x', ratioW) + '  ' +
+    rpad(r.savings ? r.ratio.toFixed(2) + 'x' : '', ratioW) + '  ' +
     rpad(r.savings, saveW)
   );
 }
