@@ -51,10 +51,21 @@ function animated(v: unknown): boolean {
 /** True if anything reachable from `node` is animated. The schema objects are trees, so no cycle check. */
 function containsAnimation(node: unknown): boolean {
   if (!node || typeof node !== 'object') return false;
+  if (Array.isArray(node)) {
+    // A list of numbers (a path's coordinates, thousands of them) holds nothing to find.
+    if (typeof node[0] === 'number') return false;
+    for (let i = 0; i < node.length; i++) if (containsAnimation(node[i])) return true;
+    return false;
+  }
+  if (ArrayBuffer.isView(node)) return false;
   if (animated(node)) return true;
-  if (Array.isArray(node)) return node.some(containsAnimation);
   if ((node instanceof GradientFillShapeT || node instanceof GradientStrokeShapeT) && node.stopsKeyframes.length > 0) return true;
-  for (const v of Object.values(node)) if (v && typeof v === 'object' && containsAnimation(v)) return true;
+  // for-in rather than Object.values: this visits every node of every layer before the first frame,
+  // and an array per node is garbage to collect.
+  for (const key in node) {
+    const v = (node as Record<string, unknown>)[key];
+    if (v !== null && typeof v === 'object' && containsAnimation(v)) return true;
+  }
   return false;
 }
 

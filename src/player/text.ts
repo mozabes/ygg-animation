@@ -26,16 +26,28 @@ const staticLayouts = new WeakMap<TextDocumentT, ShapeT[]>();
 const frameLayouts = new WeakMap<TextDocumentT, { frame: number; shapes: ShapeT[] }>();
 
 /** Fonts carried in the file, registered once per family and style so `fillText` can use them. */
-const registered = new Set<string>();
-function registerFont(f: FontT) {
+const registered = new Map<string, Promise<void>>();
+function registerFont(f: FontT): Promise<void> | undefined {
   const key = `${f.family}|${f.style}`;
-  if (registered.has(key) || typeof FontFace === 'undefined' || typeof document === 'undefined') return;
-  registered.add(key);
+  if (typeof FontFace === 'undefined' || typeof document === 'undefined') return;
+  const known = registered.get(key);
+  if (known) return known;
   const face = new FontFace(String(f.family), new Uint8Array(f.data).buffer, {
     weight: /bold/i.test(String(f.style)) ? 'bold' : 'normal',
     style: /italic|oblique/i.test(String(f.style)) ? 'italic' : 'normal',
   });
-  face.load().then(() => (document.fonts as unknown as { add(f: FontFace): void }).add(face), () => registered.delete(key));
+  const done = face.load().then(
+    () => void (document.fonts as unknown as { add(f: FontFace): void }).add(face),
+    () => void registered.delete(key),
+  );
+  registered.set(key, done);
+  return done;
+}
+
+/** Resolves when the fonts the file carries can be drawn with; null when it carries none. */
+export function embeddedFonts(anim: AnimationT): Promise<unknown> | null {
+  const loading = anim.fonts.filter((f) => f.data.length).map(registerFont).filter(Boolean);
+  return loading.length ? Promise.all(loading) : null;
 }
 
 function library(anim: AnimationT): Library {

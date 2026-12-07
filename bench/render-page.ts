@@ -52,7 +52,7 @@ async function runYgga(text: string, bin: Uint8Array, n: number, passes: number)
   const t0 = performance.now();
   const player = createPlayer(canvas, bin, { dpr: 1, loop: false, cache: CACHE });
   await player.ready;
-  player.seek(j.ip);
+  // No seek here: createPlayer has drawn the first frame, as lottie-web does while loading.
   flush(canvas);
   const loadMs = performance.now() - t0;
   const frames = framesFor(j, n);

@@ -54,8 +54,7 @@ import {
   tracePaths,
   trimShapes,
   type ShapePaths,
-  transformPath,
-} from './geometry.js';
+  transformPath, type SubPath } from './geometry.js';
 import { zigZag, offsetPath, puckerBloat, twist } from './modifiers.js';
 import { combinePaths } from './boolean.js';
 import {
@@ -471,6 +470,10 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
     }
   }
 
+  // A solid is one opaque color, so its mask stack can be painted in that color: no content to
+  // draw first and no coverage to combine with it afterwards.
+  if (hasMasks && !hasMatte && layer.contentType === LayerContent.SolidLayer && solidThroughMasks(ctx, env, layer, world, frame, opacity, op)) return;
+
   // Composite the layer on its own: content at full opacity, then masks, matte, opacity. Only the
   // part of the frame the layer can touch is cleared, masked, matted and composited.
   const buf = flatten(env, comp, layer, world, frame, shapes);
@@ -674,8 +677,7 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
       break;
     case LayerContent.SolidLayer: {
       const solid = solidOf(layer)!;
-      const sc = solid.color;
-      const color = sc ? `rgb(${Math.round(sc.r * 255)},${Math.round(sc.g * 255)},${Math.round(sc.b * 255)})` : '#000000';
+      const color = solidColor(layer);
       ctx.save();
       setWorld(ctx, world);
       ctx.globalAlpha = alpha;
@@ -734,7 +736,113 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
   }
 }
 
+function solidColor(layer: LayerT): string {
+  const sc = solidOf(layer)!.color;
+  return sc ? `rgb(${Math.round(sc.r * 255)},${Math.round(sc.g * 255)},${Math.round(sc.b * 255)})` : '#000000';
+}
+
 // ─── Masks ───────────────────────────────────────────────────────────────
+
+const MASK_OPS: Record<number, GlobalCompositeOperation> = {
+  [MaskMode.Add]: 'source-over',
+  [MaskMode.Subtract]: 'destination-out',
+  [MaskMode.Intersect]: 'destination-in',
+  [MaskMode.Difference]: 'xor',
+};
+
+/**
+ * A masked solid, drawn as its masks filled with its color. The compositing is the same as for the
+ * coverage the general path builds (alpha follows the same formula, and the color is uniform), with
+ * the layer's color in place of white.
+ *
+ * With only add masks that stay inside the solid, full layer opacity and normal blending there is not
+ * even a surface: the outlines go straight onto the frame. Otherwise one surface holds the stack, cut
+ * to the solid's rectangle once at the end. (Not by clipping while it is built: on the partly covered
+ * pixels of a clip's edge, subtract and intersect leave some of what was there, drawing hairlines.)
+ *
+ * Returns false, drawing nothing, when a mask needs coverage of its own: inverted, feathered, shrunk,
+ * or expanded where drawing fill and stroke one after the other would not equal drawing their union.
+ */
+function solidThroughMasks(ctx: Ctx2D, env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, opacity: number, op: GlobalCompositeOperation): boolean {
+  const masks = drawnMasks(layer);
+  const parts: { path: SubPath | null; mode: MaskMode; alpha: number; grow: number }[] = [];
+  let addOnly = true;
+  for (const mask of masks) {
+    if (mask.inverted || featherOf(mask, frame) > 0) return false;
+    const alpha = resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100;
+    const grow = resolveScalar(mask.expansionType, mask.expansion, frame, 0);
+    if (grow < 0 || (grow > 0 && (alpha < 1 || (mask.mode !== MaskMode.Add && mask.mode !== MaskMode.Subtract)))) return false;
+    if (mask.mode !== MaskMode.Add) addOnly = false;
+    const p = resolvePath(mask.pathType, mask.path, frame);
+    parts.push({ path: p && p.closed && p.v.length > 1 ? p : null, mode: mask.mode, alpha, grow });
+  }
+  const solid = solidOf(layer)!;
+  const color = solidColor(layer);
+  // Whether any outline reaches past the solid itself, which then has to cut them.
+  const outside = parts.some(({ path, grow }) =>
+    path !== null && [path.v, path.i, path.o].some((points) => points.some(([x, y]) => x - grow < 0 || y - grow < 0 || x + grow > solid.width || y + grow > solid.height)),
+  );
+  const paint = (target: Ctx2D, part: (typeof parts)[number]) => {
+    if (!part.path) {
+      // No outline covers nothing: only an intersect changes anything, by leaving nothing.
+      if (part.mode === MaskMode.Intersect) {
+        toDevice(target);
+        target.clearRect(0, 0, env.width, env.height);
+      }
+      return;
+    }
+    setWorld(target, world);
+    target.globalAlpha = part.alpha;
+    target.globalCompositeOperation = MASK_OPS[part.mode] ?? 'source-over';
+    target.fillStyle = color;
+    target.beginPath();
+    tracePaths(target, [part.path]);
+    target.fill();
+    if (part.grow > 0) {
+      target.strokeStyle = color;
+      target.lineJoin = 'round';
+      target.lineWidth = part.grow * 2;
+      target.stroke();
+    }
+  };
+
+  if (addOnly && !outside && opacity >= 1 && op === 'source-over') {
+    ctx.save();
+    for (const part of parts) paint(ctx, part);
+    ctx.restore();
+    return true;
+  }
+
+  let box = layerBox(env, layer, world, frame);
+  if (box) box = maskBox(env, layer, world, frame, box);
+  if (!box) return true;
+  const buf = env.pool.acquire(box);
+  buf.ctx.save();
+  clipTo(buf.ctx, box);
+  // A stack that starts by taking away starts from everything.
+  const full = parts[0].mode === MaskMode.Subtract || parts[0].mode === MaskMode.Intersect;
+  if (full) {
+    toDevice(buf.ctx);
+    buf.ctx.fillStyle = color;
+    buf.ctx.fillRect(box.x, box.y, box.w, box.h);
+  }
+  for (const part of parts) paint(buf.ctx, part);
+  if (full || outside) {
+    setWorld(buf.ctx, world);
+    buf.ctx.globalAlpha = 1;
+    buf.ctx.globalCompositeOperation = 'destination-in';
+    buf.ctx.fillStyle = color;
+    buf.ctx.fillRect(0, 0, solid.width, solid.height);
+  }
+  buf.ctx.restore();
+  ctx.globalAlpha = Math.min(1, opacity);
+  ctx.globalCompositeOperation = op;
+  drawSurface(ctx, buf);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  env.pool.release(buf);
+  return true;
+}
 
 /**
  * After Effects mask stack: start empty (or full when the first mask subtracts / intersects),
@@ -1134,7 +1242,7 @@ function applyModifier(mod: Modifier, frame: number) {
     const amount = resolveScalar(b.amountType, b.amount, frame, 0);
     if (amount !== 0) for (const e of mod.shapes) e.paths = e.paths.map((p) => puckerBloat(p, amount));
   } else if (mod.shape.itemType === ShapeItem.MergePathsShape) {
-    mergePaths(mod.shapes, (mod.shape.item as MergePathsShapeT).mode);
+    mergePaths(mod.shapes, mod.shape.item as MergePathsShapeT);
   } else if (mod.shape.itemType === ShapeItem.TwistShape) {
     const t = mod.shape.item as TwistShapeT;
     const angle = resolveScalar(t.angleType, t.angle, frame, 0);
@@ -1148,20 +1256,42 @@ function applyModifier(mod: Modifier, frame: number) {
  * collected bottom up, so that is the last entry), in that shape's space. It is the one the others
  * are subtracted from. lottie-web does not draw merge paths, so this is not checked against it.
  */
-function mergePaths(shapes: Elem[], mode: MergeMode) {
-  if (!shapes.length) return;
+function mergePaths(shapes: Elem[], item: MergePathsShapeT) {
+  // With one shape there is nothing to combine it with: it stays as it is, curves and all. Files
+  // from After Effects often have a merge over a single path.
+  if (shapes.length < 2) return;
+  const { mode } = item;
   const base = shapes[shapes.length - 1];
   const m = base.matrix;
   const det = m.a * m.d - m.b * m.c;
   if (!det) return;
   const inverse = new Mat2D(m.d / det, -m.b / det, -m.c / det, m.a / det, (m.c * m.f - m.d * m.e) / det, (m.b * m.e - m.a * m.f) / det);
   const operands = [...shapes].reverse().map((e) => (e === base ? e.paths : e.paths.map((p) => transformPath(p, Mat2D.mul(inverse, e.matrix)))));
-  const merged =
-    mode === MergeMode.Merge
-      ? operands.flat()
-      : combinePaths(operands, mode === MergeMode.Subtract ? 'subtract' : mode === MergeMode.Intersect ? 'intersect' : mode === MergeMode.Exclude ? 'exclude' : 'add');
+  const merged = mode === MergeMode.Merge ? operands.flat() : combineOnce(item, operands);
   for (const e of shapes) e.paths = [];
   base.paths = merged;
+}
+
+/** The last result of each merge, with what it was made from. */
+const merges = new WeakMap<MergePathsShapeT, { from: string; paths: ShapePaths }>();
+
+/**
+ * Combine, unless the inputs are what they were last time: a boolean costs the square of the edge
+ * count, comparing the coordinates costs their number. The inputs are in the first shape's space,
+ * so a merged group that only moves is combined once.
+ */
+function combineOnce(item: MergePathsShapeT, operands: ShapePaths[]): ShapePaths {
+  let from = String(item.mode);
+  for (const paths of operands) {
+    from += '|';
+    for (const p of paths) from += `${p.closed ? 'c' : 'o'}${p.v.join()};${p.i.join()};${p.o.join()}/`;
+  }
+  const last = merges.get(item);
+  if (last?.from === from) return last.paths;
+  const { mode } = item;
+  const paths = combinePaths(operands, mode === MergeMode.Subtract ? 'subtract' : mode === MergeMode.Intersect ? 'intersect' : mode === MergeMode.Exclude ? 'exclude' : 'add');
+  merges.set(item, { from, paths });
+  return paths;
 }
 
 // ─── Repeaters ───────────────────────────────────────────────────────────

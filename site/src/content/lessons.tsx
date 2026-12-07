@@ -480,7 +480,7 @@ export const lessons: Lesson[] = [
         <P name="merge-paths" label="A disc with a moving bite taken out of it" rows={18} />
         <p>The <code>mode</code> is <code>merge</code> (keep every path, as one), <code>add</code>, <code>subtract</code> (the first shape in the list minus the rest), <code>intersect</code> or <code>exclude</code> (where an odd number overlap).</p>
         <Callout kind="trap" title="How far to trust it">
-          <p>lottie-web does not draw merge paths, so this is not checked against a reference or against After Effects, including which shape <code>subtract</code> starts from. Curves become fine polygons, and the work grows with the square of the number of edges: keep merges to a few shapes.</p>
+          <p>lottie-web does not draw merge paths, so this is not checked against a reference or against After Effects, including which shape <code>subtract</code> starts from. Curves become fine polygons, and the work grows with the square of the number of edges: keep merges to a few shapes. A merge over one shape costs nothing, and one whose shapes have not changed since the last frame is not recomputed.</p>
         </Callout>
         <Callout kind="agent">
           <p><code>{'{ "type": "mergePaths", "mode": "subtract" }'}</code> goes after the shapes and before the paint. Preview the result.</p>

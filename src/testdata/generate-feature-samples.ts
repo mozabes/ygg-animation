@@ -305,6 +305,26 @@ function masks(): Json {
   ]);
 }
 
+/** Masked solids, which the player paints without surfaces of their own where it can. */
+function solidMasks(): Json {
+  const poly = (...v: number[][]) => ({ a: 0, k: { c: true, v, i: v.map(() => [0, 0]), o: v.map(() => [0, 0]) } });
+  const mask = (mode: string, pt: Json, o = 100, x = 0): Json => ({ mode, inv: false, pt, o: st(o), x: st(x) });
+  const solid = (ind: number, sc: string, at: number[], masksProperties: Json[], extra: Json = {}): Json => ({
+    ddd: 0, ty: 1, ind, nm: `solid ${ind}`, sc, sw: 80, sh: 80, ip: 0, op: 60, st: 0, sr: 1,
+    ks: { p: st([at[0], at[1], 0]), a: st([40, 40, 0]), s: st([100, 100, 100]), r: an([kf(0, 0), end(59, 70)]), o: st(100), ...extra },
+    hasMask: true, masksProperties,
+  });
+  return { ...comp('masked solids', []), layers: [
+    // Adds that overlap, inside the solid; one grown.
+    solid(1, '#e8452c', [50, 50], [mask('a', poly([8, 8], [50, 14], [20, 55])), mask('a', poly([30, 30], [70, 34], [44, 68]), 100, 5), mask('a', poly([48, 8], [72, 8], [72, 26]), 60)]),
+    // Adds reaching past the solid.
+    solid(2, '#2748d6', [150, 50], [mask('a', poly([-20, 20], [60, -15], [50, 60])), mask('a', poly([30, 40], [100, 50], [40, 100]))]),
+    // Starts by intersecting: the solid's own edge is the picture's.
+    solid(3, '#2f9e6e', [50, 150], [mask('i', poly([-30, -30], [110, -30], [110, 110], [-30, 110])), mask('s', poly([20, 20], [60, 24], [40, 62]))]),
+    solid(4, '#f2b632', [150, 150], [mask('a', poly([6, 6], [74, 10], [70, 74], [10, 70])), mask('s', poly([24, 20], [58, 40], [26, 60])), mask('i', poly([-10, 40], [40, -10], [90, 40], [40, 90]))], { o: st(70) }),
+  ] };
+}
+
 /** A tiny RGBA PNG (encoded by hand, so the sample needs no image tools). */
 function png(w: number, h: number, pixel: (x: number, y: number) => [number, number, number, number]): string {
   const crcTable = Array.from({ length: 256 }, (_, n) => {
@@ -475,6 +495,7 @@ const samples: [string, () => Json][] = [
   ['f-mask-feather', feathers],
   ['f-merge-paths', merges],
   ['f-masks', masks],
+  ['f-solid-masks', solidMasks],
   ['f-solids-images', solidsImages],
   ['f-images', images],
   ['f-time-remap', timeRemap],

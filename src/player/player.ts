@@ -10,6 +10,7 @@ import { Bindings, type Overrides } from './bindings.js';
 import { installExpressions } from './expressions.js';
 import { ImageStore, type ImageInput, type ImageSources } from './images.js';
 export type { ImageInput } from './images.js';
+import { embeddedFonts } from './text.js';
 import { createLayerCache, clearLayerCache, renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────
@@ -57,7 +58,7 @@ export interface PlayerOptions extends ImageSources {
 
 export interface YggPlayer {
   canvas: HTMLCanvasElement;
-  /** Resolves once the images have loaded and decoded (the first frames draw without them). */
+  /** Resolves once images and embedded fonts have loaded (the first frames draw without them). */
   ready: Promise<void>;
   play(): void;
   pause(): void;
@@ -181,8 +182,11 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     canvas.style.height = `${anim.height}px`;
   }
 
-  const ready = store.loadAll().then(() => {
-    if (!destroyed) draw();
+  // The first frame is drawn below, at once. Draw it again only if something it lacked has arrived:
+  // on a scene with thousands of layers an unneeded redraw costs more than the first one.
+  const fonts = embeddedFonts(anim);
+  const ready = Promise.all([store.loadAll(), fonts]).then(() => {
+    if (!destroyed && (fonts || store.loaded.size > 0)) draw();
   });
 
   const player: YggPlayer = {
@@ -288,13 +292,15 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     },
   };
 
-  function measure() {
+  /** Size the backing store to the canvas; true if the picture would now be different. */
+  function measure(): boolean {
     const dpr = options.dpr ?? (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
     const cssW = canvas.clientWidth || anim.width;
     const cssH = canvas.clientHeight || anim.height;
     const w = Math.max(1, Math.round(cssW * dpr));
     const h = Math.max(1, Math.round(cssH * dpr));
     // Only touch the backing store when it changes; assigning width clears and resets the context.
+    const resized = canvas.width !== w || canvas.height !== h || w !== env.width || h !== env.height;
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
     env.width = w;
@@ -304,7 +310,10 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     if (fit === 'contain') sx = sy = Math.min(sx, sy);
     else if (fit === 'cover') sx = sy = Math.max(sx, sy);
     else if (fit === 'none') sx = sy = dpr;
-    base = new Mat2D().translate((w - anim.width * sx) / 2, (h - anim.height * sy) / 2).scale(sx, sy);
+    const next = new Mat2D().translate((w - anim.width * sx) / 2, (h - anim.height * sy) / 2).scale(sx, sy);
+    const moved = next.a !== base.a || next.d !== base.d || next.e !== base.e || next.f !== base.f;
+    base = next;
+    return resized || moved;
   }
 
   function draw() {
@@ -344,7 +353,8 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     }
   }
 
-  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => player.resize()) : null;
+  // The observer also reports when it starts watching: draw only if the size really changed.
+  const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure() && draw()) : null;
   observer?.observe(canvas);
 
   measure();
