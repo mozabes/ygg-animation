@@ -52,7 +52,7 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
       }
 
       if (l.matteType !== S.MatteType.None) {
-        const src = l.matteParent !== -1 ? byIndex.get(l.matteParent) : comp.layers[i - 1];
+        const src = l.matteParent !== -1 ? byIndex.get(l.matteParent) : (byIndex.get(l.index - 1) ?? comp.layers[i - 1]);
         if (!src) {
           err(`${at}.matteType`, l.matteParent !== -1 ? `${who}: no layer with index ${l.matteParent} to use as a matte` : `${who}: has a matte but no layer above it to use as the source`);
         } else if (!src.isMatteSource) {
