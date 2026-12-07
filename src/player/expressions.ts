@@ -13,7 +13,7 @@
 import type { AnimationT, EffectT, LayerT, ShapeT, GroupShapeT } from '../schema/ygg-animation.js';
 import { Bindings, toNumber, type Slot, type Stage } from './bindings.js';
 import {
-  cubicLength, cubicPoint, cubicTAtLength, segmentCount, segmentOf, type Cubic, type Pt, type SubPath,
+  cubicPoint, cubicTAtLength, pathMetrics, type Cubic, type Pt, type SubPath,
 } from './geometry.js';
 import { Mat2D } from './matrix.js';
 
@@ -199,10 +199,7 @@ class PropPath {
   readonly i: Pt[];
   readonly o: Pt[];
   readonly closed: boolean;
-  private all?: Cubic[];
-  private lens: number[] = [];
-  private total = 0;
-  constructor(readonly h: Handle, readonly f: number, p: SubPath) {
+  constructor(readonly h: Handle, readonly f: number, private readonly p: SubPath) {
     this.v = p.v;
     this.i = p.i;
     this.o = p.o;
@@ -210,16 +207,10 @@ class PropPath {
   }
   /** The segment holding `percent` of the path's length, and where in it. */
   private at(percent: number): { c: Cubic; t: number } {
-    if (!this.all) {
-      const p = this as unknown as SubPath;
-      this.all = Array.from({ length: segmentCount(p) }, (_, k) => segmentOf(p, k));
-      this.lens = this.all.map((c) => cubicLength(c));
-      this.total = this.lens.reduce((n, l) => n + l, 0);
-    }
-    const all = this.all;
-    let target = Math.min(1, Math.max(0, percent)) * this.total;
+    const { cubics: all, lengths: lens, total } = pathMetrics(this.p);
+    let target = Math.min(1, Math.max(0, percent)) * total;
     for (let k = 0; k < all.length; k++) {
-      const len = this.lens[k];
+      const len = lens[k];
       if (target <= len || k === all.length - 1) return { c: all[k], t: cubicTAtLength(all[k], Math.min(target, len), len) };
       target -= len;
     }

@@ -282,7 +282,8 @@ export function cubicTAtLength(c: Cubic, target: number, total = cubicLength(c))
   let hi = 1;
   let t = target / total;
   for (let k = 0; k < 30; k++) {
-    const err = cubicLength(c, 0, t) - target;
+    // Two Gauss panels are plenty here: the Newton steps only need the length to ~1e-9 of the total.
+    const err = gauss(c, 0, t / 2) + gauss(c, t / 2, t) - target;
     if (Math.abs(err) < 1e-9 * Math.max(1, total)) return t;
     if (err > 0) hi = t;
     else lo = t;
@@ -316,17 +317,40 @@ function splitAt(c: Cubic, t: number): [Cubic, Cubic] {
   ];
 }
 
-/** Segment lengths of a contour, and their sum. */
-export function contourLengths(p: SubPath): { lengths: number[]; total: number } {
-  const lengths: number[] = [];
-  let total = 0;
+/** A contour's segments, their lengths and the sum; worked out once per path object (paths are not edited once built). */
+export interface PathMetrics {
+  cubics: Cubic[];
+  lengths: number[];
+  total: number;
+}
+const metricsCache = new WeakMap<SubPath, PathMetrics>();
+
+export function pathMetrics(p: SubPath): PathMetrics {
+  let m = metricsCache.get(p);
+  if (m) return m;
   const n = segmentCount(p);
+  const cubics: Cubic[] = new Array(n);
+  const lengths: number[] = new Array(n);
+  let total = 0;
   for (let k = 0; k < n; k++) {
-    const len = cubicLength(segmentOf(p, k));
-    lengths.push(len);
-    total += len;
+    cubics[k] = segmentOf(p, k);
+    lengths[k] = cubicLength(cubics[k]);
+    total += lengths[k];
   }
-  return { lengths, total };
+  m = { cubics, lengths, total };
+  metricsCache.set(p, m);
+  return m;
+}
+
+/** Segment lengths of a contour, and their sum. Read only: the arrays are shared. */
+export function contourLengths(p: SubPath): { lengths: number[]; total: number } {
+  return pathMetrics(p);
+}
+
+function uncachedTotal(p: SubPath): number {
+  let t = 0;
+  for (let k = 0, n = segmentCount(p); k < n; k++) t += cubicLength(segmentOf(p, k));
+  return t;
 }
 
 // ─── Trim paths ──────────────────────────────────────────────────────────
@@ -432,7 +456,7 @@ function cutShape(m: MeasuredShape, from: number, to: number, continueFrom?: Sub
   }
   // Drop zero-length pieces (a window ending exactly at a contour boundary would otherwise
   // leave a degenerate piece of the next contour, which round caps draw as a dot).
-  return out.filter((q) => q === continueFrom || (q.v.length > 1 && contourLengths(q).total > 1e-9));
+  return out.filter((q) => q === continueFrom || (q.v.length > 1 && uncachedTotal(q) > 1e-9));
 }
 
 /**

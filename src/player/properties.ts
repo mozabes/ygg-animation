@@ -252,6 +252,17 @@ export function resolveGradientRaw(raw: number[], keyframes: GradientKeyframeT[]
  * [pos, r, g, b, a]: every position from either list, with the other channel interpolated.
  */
 export function mergeGradientStops(raw: number[], colorCount: number): [number, number, number, number, number][] {
+  // A static gradient hands in the same array every frame; an animated one a fresh array.
+  const hit = mergedStops.get(raw);
+  if (hit && hit.count === colorCount && hit.len === raw.length) return hit.stops;
+  const stops = mergeStops(raw, colorCount);
+  mergedStops.set(raw, { count: colorCount, len: raw.length, stops });
+  return stops;
+}
+
+const mergedStops = new WeakMap<number[], { count: number; len: number; stops: [number, number, number, number, number][] }>();
+
+function mergeStops(raw: number[], colorCount: number): [number, number, number, number, number][] {
   const colors: [number, number, number, number][] = [];
   for (let k = 0; k < colorCount; k++) colors.push([raw[k * 4] ?? 0, raw[k * 4 + 1] ?? 0, raw[k * 4 + 2] ?? 0, raw[k * 4 + 3] ?? 0]);
   const alphas: [number, number][] = [];

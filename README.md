@@ -214,8 +214,8 @@ as small as the layer's bounds, and avoided when a layer makes one paint (clip t
 alpha directly).
 
 Expression files (`starfish`, `lights`, `ripple`) match lottie-web. Run live, starfish and lights
-take about the same frame time as lottie-web and ripple (the heaviest, with `toComp` and path
-tracing) about 1.4 times; baked, they run at full speed. Expressions compile to functions with
+take about the same frame time as lottie-web and ripple (the heaviest, with `toComp`, path
+tracing and trim paths) about 1.1 times; baked, they run at full speed. Expressions compile to functions with
 real local variables (no `with`), over layer, comp and property objects built once and read by
 frame, so an expression allocates little per frame. `banner` matches except two
 randomized text layers. `monster` differs on a few frames near its end (an existing layer-timing
