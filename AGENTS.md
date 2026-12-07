@@ -32,7 +32,9 @@ string, never a hash, and sets it before loading).
   `npx tsx src/convert/cli.ts samples/real/*.json samples/gradients.json samples/masks.json
   samples/precomps.json samples/shapes.json samples/trim-path.json`, then `npm run golden` (pictures must
   not change). A schema change is described for other runtimes as a prompt, not a migrator.
-- **Portable names.** The format and concept names stay 1:1 with a planned Rust port (see
+  The Rust reader is generated from the same file: after a schema change run `scripts/generate.sh` in
+  `../ygg-animation-rs` and `cargo test --release` there.
+- **Portable names.** The format and concept names stay 1:1 with the Rust port, `ygg-animation-rs` (see
   `../ygg-games/CLAUDE.md`). No TS-only encodings.
 - Library entry points are `src/index.ts` and `src/react.ts`. lottie-web is a dev dependency:
   never import it outside `src/player/story-helpers.tsx` and `harness/`.

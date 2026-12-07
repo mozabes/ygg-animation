@@ -105,7 +105,7 @@ export function Home() {
               Write it, check it, build it, play it. Reach into a running animation from code with property overrides: wire a slider to a layer's rotation in one line.
             </p>
             <p className="section-lede" style={{ marginBottom: 16 }}>
-              Plays today in plain JavaScript, React, and as a <code>&lt;ygg-animation&gt;</code> tag for Svelte, Solid, Vue, Astro and plain HTML. The <code>ygga</code> command line checks, builds and converts. A Rust runtime is planned.
+              Plays today in plain JavaScript, React, and as a <code>&lt;ygg-animation&gt;</code> tag for Svelte, Solid, Vue, Astro and plain HTML. The <code>ygga</code> command line checks, builds and converts. A Rust runtime reads the same files and draws them on the CPU and on the GPU.
             </p>
             <p><Link to="/learn/overrides">Try the sliders live →</Link></p>
           </div>
@@ -153,9 +153,9 @@ export function Home() {
 
         <Ruler label="Where it goes next" from={60} />
         <div className="grid-3">
-          <div className="card"><h3>Rust</h3><p>The schema and shaders are written to port 1:1. A Rust runtime is next.</p></div>
+          <div className="card"><h3>Rust</h3><p>A Rust runtime reads <code>.yggab</code>, evaluates any frame and draws it on the CPU or on the GPU with wgpu, checked against the same golden frames as the player. The browser build is next.</p></div>
           <div className="card"><h3>Swift and Kotlin</h3><p>Native runtimes for iOS and Android, reading the same <code>.yggab</code> files.</p></div>
-          <div className="card"><h3>More ways in</h3><p>A custom element for Svelte, Solid, Vue and Astro, an After Effects exporter, and a skill that teaches agents to make animations.</p></div>
+          <div className="card"><h3>More ways in</h3><p>An After Effects exporter, and a skill that teaches agents to make animations.</p></div>
         </div>
         <p className="note" style={{ marginBottom: 0 }}><Link to="/roadmap">The full roadmap</Link>: what exists, what's planned, what isn't supported yet.</p>
       </div>

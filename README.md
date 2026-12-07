@@ -5,7 +5,7 @@
 A vector animation format: readable text (`.ygga`) for authoring, a compact binary (`.yggab`,
 FlatBuffers) for shipping, a Canvas 2D player with React bindings, and a converter from Lottie JSON.
 Gzipped (`.yggabz`) a file is about half the size of the equivalent `.lottie` and loads about five
-times faster (numbers below), and the schema can be read unchanged by a planned Rust port.
+times faster (numbers below), and the schema is read unchanged by a Rust runtime (in progress) that draws on the CPU and the GPU.
 
 The player is checked frame by frame against lottie-web, the reference Lottie player
 (`npm run compare`). Every sample matches it to within edge anti-aliasing, except three
