@@ -110,4 +110,12 @@ describe('baking', () => {
     expect(later.slice(0, 3)).toEqual([2, 2, 10]);
     expect(later[3]).toBeCloseTo(50, 3); // frame 15 loops back to frame 5
   });
+
+  it('does not read a name that only appears as a property (no self-recursion)', () => {
+    const { b, get } = build([
+      layer('A', 1, { p: pos([10, 20, 0]) }),
+      layer('B', 2, { p: pos([1, 1, 0], 'var $bm_rt;\n$bm_rt = thisComp.layer("A").transform.position;') }),
+    ]);
+    expect(b.read(get('B'), 'transform.position', 3)).toEqual([10, 20]);
+  });
 });

@@ -213,8 +213,11 @@ took 6.9 ms, from a 100x100 surface 0.5 ms. So offscreen surfaces (masks, mattes
 as small as the layer's bounds, and avoided when a layer makes one paint (clip to the outline or use the
 alpha directly).
 
-Expression files (`starfish`, `lights`, `ripple`) match lottie-web, at about 2 to 3 times its frame time
-because the expressions run every frame; baked, they run at full speed. `banner` matches except two
+Expression files (`starfish`, `lights`, `ripple`) match lottie-web. Run live, starfish and lights
+take about the same frame time as lottie-web and ripple (the heaviest, with `toComp` and path
+tracing) about 1.4 times; baked, they run at full speed. Expressions compile to functions with
+real local variables (no `with`), over layer, comp and property objects built once and read by
+frame, so an expression allocates little per frame. `banner` matches except two
 randomized text layers. `monster` differs on a few frames near its end (an existing layer-timing
 difference, not an expression). `.ygga` parse time is not measured (no TS reader yet).
 

@@ -238,6 +238,8 @@ function makeSlot(layer: LayerT, path: string): Slot | null {
 
 export class Bindings {
   private byLayer = new Map<LayerT, Map<string, Slot>>();
+  /** Slots of properties nothing drives, kept so readers can hold on to them. */
+  private undriven = new Map<LayerT, Map<string, Slot>>();
   private textPatches: { layer: LayerT; original: TextDocumentT[] }[] = [];
   private depth = 0;
   /** Bumped whenever the set of bindings changes, so caches built on it can tell. */
@@ -261,12 +263,30 @@ export class Bindings {
     return false;
   }
 
-  private slotFor(layer: LayerT, path: string): Slot | null {
-    let slots = this.byLayer.get(layer);
-    const found = slots?.get(path);
+  /**
+   * The slot of the property at `path`, driven or not (null if the path names nothing). The same
+   * object is returned every time, and stays the property's slot if a binding is added or removed
+   * later, so a reader can keep it.
+   */
+  slot(layer: LayerT, path: string): Slot | null {
+    const driven = this.byLayer.get(layer)?.get(path);
+    if (driven) return driven;
+    let idle = this.undriven.get(layer);
+    const found = idle?.get(path);
     if (found) return found;
     const slot = makeSlot(layer, path);
     if (!slot) return null;
+    if (!idle) this.undriven.set(layer, (idle = new Map()));
+    idle.set(path, slot);
+    return slot;
+  }
+
+  private slotFor(layer: LayerT, path: string): Slot | null {
+    const slot = this.slot(layer, path);
+    if (!slot) return null;
+    // Driven from now on.
+    this.undriven.get(layer)?.delete(path);
+    let slots = this.byLayer.get(layer);
     if (!slots) this.byLayer.set(layer, (slots = new Map()));
     slots.set(path, slot);
     return slot;
@@ -280,6 +300,10 @@ export class Bindings {
       const slots = this.byLayer.get(slot.layer);
       slots?.delete(slot.path);
       if (slots && !slots.size) this.byLayer.delete(slot.layer);
+      let idle = this.undriven.get(slot.layer);
+      if (!idle) this.undriven.set(slot.layer, (idle = new Map()));
+      idle.set(slot.path, slot);
+      slot.cacheFrame = undefined;
     } else if (!slot.dynamic) {
       write(slot, this.valueAt(slot, 0)); // constant: written once
     }
@@ -366,8 +390,13 @@ export class Bindings {
 
   /** The value of the property at `path` on `layer` at `frame`, with bindings applied. */
   read(layer: LayerT, path: string, frame: number): unknown {
-    const slot = this.byLayer.get(layer)?.get(path) ?? makeSlot(layer, path);
+    const slot = this.slot(layer, path);
     return slot ? this.valueAt(slot, frame) : undefined;
+  }
+
+  /** The keyframed value of a slot, ignoring expressions and overrides. */
+  baseAt(slot: Slot, frame: number): unknown {
+    return readBase(slot, frame);
   }
 
   /** The keyframed value, ignoring expressions and overrides. */
@@ -376,13 +405,13 @@ export class Bindings {
    * slot has a static value written over its keyframes while the layer draws.
    */
   keyframes(layer: LayerT, path: string): { time: number }[] {
-    const slot = this.byLayer.get(layer)?.get(path) ?? makeSlot(layer, path);
+    const slot = this.slot(layer, path);
     const v = slot?.origValue as { keyframes?: { time: number }[] } | undefined;
     return slot && v && Array.isArray(v.keyframes) ? v.keyframes : [];
   }
 
   readBase(layer: LayerT, path: string, frame: number): unknown {
-    const slot = this.byLayer.get(layer)?.get(path) ?? makeSlot(layer, path);
+    const slot = this.slot(layer, path);
     return slot ? readBase(slot, frame) : undefined;
   }
 
@@ -391,6 +420,7 @@ export class Bindings {
     for (const slots of this.byLayer.values()) for (const slot of slots.values()) restore(slot);
     for (const p of this.textPatches) p.layer.text = p.original;
     this.byLayer.clear();
+    this.undriven.clear();
     this.textPatches = [];
     this.version++;
   }

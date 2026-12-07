@@ -10,9 +10,8 @@
  * the expressions into keyframes first (`bakeExpressions`) and load the result with
  * `expressions: false`.
  */
-import type { AnimationT, EffectControlT, EffectT, LayerT, ShapeT, GroupShapeT } from '../schema/ygg-animation.js';
-import { AnimatedColorT, AnimatedPathT, AnimatedScalarT, AnimatedVectorT } from '../schema/ygg-animation.js';
-import { Bindings, locate, toNumber, type Stage } from './bindings.js';
+import type { AnimationT, EffectT, LayerT, ShapeT, GroupShapeT } from '../schema/ygg-animation.js';
+import { Bindings, toNumber, type Slot, type Stage } from './bindings.js';
 import {
   cubicLength, cubicPoint, cubicTAtLength, segmentCount, segmentOf, type Cubic, type Pt, type SubPath,
 } from './geometry.js';
@@ -22,22 +21,48 @@ import { Mat2D } from './matrix.js';
 
 type Val = number | number[];
 const isArr = (v: unknown): v is number[] => Array.isArray(v);
-const plain = (v: any): Val => (isArr(v) ? Array.from(v, (x) => +x) : +toNumber(v));
+/** A plain number or a fresh plain array of numbers, whatever the value is wrapped in. */
+function plain(v: any): Val {
+  if (typeof v === 'number') return v;
+  if (isArr(v)) {
+    const n = v.length;
+    const out = new Array<number>(n);
+    for (let i = 0; i < n; i++) out[i] = +v[i];
+    return out;
+  }
+  return +toNumber(v);
+}
 
 function zip(a: any, b: any, f: (x: number, y: number) => number): Val {
-  a = plain(a);
-  b = plain(b);
-  if (isArr(a) && isArr(b)) return a.map((x, i) => f(x, b[i] ?? 0));
-  if (isArr(a)) return a.map((x) => f(x, b as number));
-  if (isArr(b)) return b.map((y) => f(a as number, y));
+  if (!isArr(a)) a = typeof a === 'number' ? a : +toNumber(a);
+  if (!isArr(b)) b = typeof b === 'number' ? b : +toNumber(b);
+  if (isArr(a)) {
+    const n = a.length;
+    const out = new Array<number>(n);
+    if (isArr(b)) for (let i = 0; i < n; i++) out[i] = f(+a[i], +(b[i] ?? 0));
+    else for (let i = 0; i < n; i++) out[i] = f(+a[i], b);
+    return out;
+  }
+  if (isArr(b)) {
+    const n = b.length;
+    const out = new Array<number>(n);
+    for (let i = 0; i < n; i++) out[i] = f(a, +b[i]);
+    return out;
+  }
   return f(a, b);
 }
 
-const add = (a: any, b: any) => zip(a, b, (x, y) => x + y);
-const sub = (a: any, b: any) => zip(a, b, (x, y) => x - y);
-const mul = (a: any, b: any) => zip(a, b, (x, y) => x * y);
-const div = (a: any, b: any) => zip(a, b, (x, y) => x / y);
-const mod = (a: any, b: any) => zip(a, b, (x, y) => x % y);
+const addf = (x: number, y: number) => x + y;
+const subf = (x: number, y: number) => x - y;
+const mulf = (x: number, y: number) => x * y;
+const divf = (x: number, y: number) => x / y;
+const modf = (x: number, y: number) => x % y;
+// A number op a number is by far the commonest call; keep it free of the general path.
+const add = (a: any, b: any): Val => (typeof a === 'number' && typeof b === 'number' ? a + b : zip(a, b, addf));
+const sub = (a: any, b: any): Val => (typeof a === 'number' && typeof b === 'number' ? a - b : zip(a, b, subf));
+const mul = (a: any, b: any): Val => (typeof a === 'number' && typeof b === 'number' ? a * b : zip(a, b, mulf));
+const div = (a: any, b: any): Val => (typeof a === 'number' && typeof b === 'number' ? a / b : zip(a, b, divf));
+const mod = (a: any, b: any): Val => (typeof a === 'number' && typeof b === 'number' ? a % b : zip(a, b, modf));
 
 function length(a: any, b?: any): number {
   if (b !== undefined) {
@@ -83,145 +108,152 @@ function noise1(x: number, seed: number): number {
 }
 
 // ─── The composition model ───────────────────────────────────────────────
+//
+// Everything an expression can reach is built once and kept: a *handle* for each property, an
+// interface object for each layer, comp, effect, shape group and mask. They do not hold a frame;
+// they read `ctx.frame`, the frame of the evaluation in progress, whenever they are asked. So an
+// expression does almost no allocation per frame: it looks things up in objects that already
+// exist, and the few values it makes (a number or array that also answers `valueAtTime` and
+// friends) are small instances of fixed classes.
 
 interface CompInfo {
   layers: LayerT[];
   name: string;
 }
 
-interface Ctx {
-  /** Objects built for one frame, shared by every expression that asks for them that frame. */
-  memo: { frame: number; version: number; layers: Map<LayerT, any>; props: Map<string, any> };
+export interface ExpressionContext {
   bindings: Bindings;
   anim: AnimationT;
   comps: Map<LayerT, CompInfo>;
   frameRate: number;
+  /** The frame being evaluated (set around every expression call). */
+  frame: number;
+  handles: Map<LayerT, Map<string, Handle>>;
+  ownHandles: Map<LayerT, Map<string, Handle>>;
+  layerIfs: Map<LayerT, any>;
+  compIfs: Map<CompInfo, any>;
+  effectIfs: Map<EffectT, any>;
+  worldDepth: number;
 }
+type Ctx = ExpressionContext;
 
 const DEG = Math.PI / 180;
 
-function worldMatrix(ctx: Ctx, layer: LayerT, frame: number, depth = 0): Mat2D {
-  const t = layer.transform;
-  const read = (key: string, fallback: any) => (t ? ctx.bindings.read(layer, `transform.${key}`, frame) : fallback) ?? fallback;
-  const p = read('position', [0, 0]) as number[];
-  const a = read('anchor', [0, 0]) as number[];
-  const s = read('scale', [100, 100]) as number[];
-  const r = +toNumber(read('rotation', 0));
-  const local = new Mat2D().translate(p[0], p[1]).rotate(r * DEG).scale(s[0] / 100, s[1] / 100).translate(-a[0], -a[1]);
-  const parent = layer.parentIndex >= 0 && depth < 32 ? ctx.comps.get(layer)?.layers.find((l) => l.index === layer.parentIndex) : undefined;
-  return parent && parent !== layer ? Mat2D.mul(worldMatrix(ctx, parent, frame, depth + 1), local) : local;
+function getter(target: object, key: string, get: () => unknown) {
+  Object.defineProperty(target, key, { get, enumerable: true, configurable: true });
 }
-
-const API = Symbol('api');
-const API_KEYS = [
-  'value', 'valueAtTime', 'velocityAtTime', 'velocity', 'numKeys', 'key', 'nearestKey', 'loopOut', 'loopIn',
-  'loopOutDuration', 'loopInDuration', 'propertyGroup', 'wiggle', 'smooth', 'temporalWiggle',
-];
-
-function protoWithApi(base: object): object {
-  const proto = Object.create(base);
-  for (const k of API_KEYS) {
-    Object.defineProperty(proto, k, {
-      configurable: true,
-      get(this: any) {
-        const make = this[API];
-        return make ? make()[k] : undefined;
-      },
-    });
-  }
-  return proto;
-}
-const NUMBER_PROTO = protoWithApi(Number.prototype);
-const ARRAY_PROTO = protoWithApi(Array.prototype);
-
-/**
- * A number or array that also answers the property API (`value`, `valueAtTime`, `numKeys`, ...),
- * which is how AE properties behave in arithmetic. The API object is built on first use.
- */
-function boxed(value: Val, makeApi?: () => Record<string, unknown>): any {
-  const v: any = isArr(value) ? Array.from(value) : new Number(value);
-  if (makeApi) {
-    let api: Record<string, unknown> | undefined;
-    Object.setPrototypeOf(v, isArr(value) ? ARRAY_PROTO : NUMBER_PROTO);
-    Object.defineProperty(v, API, { configurable: true, enumerable: false, value: () => (api ??= makeApi()) });
-  }
-  return v;
-}
-
-/** Object.assign for function targets (a function's own `name` is read-only, so assignment fails). */
-function decorate<T extends object, E extends Record<string, unknown>>(target: T, props: E): T & E {
-  const t = target as Record<string, unknown>;
-  for (const k in props) {
-    // Only `name` and `length` of a function are read-only; the rest is a plain (fast) assignment.
-    if (k === 'name' || k === 'length') Object.defineProperty(target, k, { value: props[k], enumerable: true, configurable: true, writable: true });
-    else t[k] = props[k];
-  }
-  return target as T & E;
-}
-
-/** A property that is computed the first time it is read (references between layers must not eagerly evaluate each other). */
-function defineLazy(target: object, key: string, compute: () => unknown) {
-  Object.defineProperty(target, key, {
-    enumerable: false,
-    configurable: true,
-    get() {
-      const v = compute();
-      Object.defineProperty(target, key, { value: v, enumerable: false, configurable: true, writable: true });
-      return v;
-    },
-  });
+function data(target: object, key: string, value: unknown) {
+  Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
 }
 
 function matches(name: unknown, query: unknown): boolean {
   return typeof query === 'number' ? false : String(name ?? '') === String(query);
 }
 
-function pathApi(p: SubPath, frame: number, ctx: Ctx, fr: number) {
-  // Segments and their lengths, worked out the first time a position on the path is asked for.
-  let all: Cubic[] | undefined;
-  let lens: number[] = [];
-  let T = 0;
-  const at = (percent: number): { c: Cubic; t: number } => {
-    if (!all) {
-      all = Array.from({ length: segmentCount(p) }, (_, k) => segmentOf(p, k));
-      lens = all.map((c) => cubicLength(c));
-      T = lens.reduce((n, l) => n + l, 0);
+// ─── Paths as expressions see them ───────────────────────────────────────
+
+/** The members every property value answers, whatever its shape (they live on the prototypes). */
+const API: PropertyDescriptorMap = {
+  value: { get(this: any) { return this.h.plainAt(this.f, this); } },
+  velocity: { get(this: any) { return this.h.velocity(this.f); } },
+  numKeys: { get(this: any) { return this.h.keys().length; } },
+  valueAtTime: { value(this: any, t: unknown) { return this.h.valueAtTime(t); } },
+  velocityAtTime: { value(this: any, t: unknown) { return this.h.velocityAtTime(t); } },
+  key: { value(this: any, n: number) { return this.h.key(n); } },
+  nearestKey: { value(this: any, t: unknown) { return this.h.nearestKey(t); } },
+  loopOut: { value(this: any, type?: string, n?: number) { return this.h.loop('out', type, n, this.f); } },
+  loopIn: { value(this: any, type?: string, n?: number) { return this.h.loop('in', type, n, this.f); } },
+  loopOutDuration: { value(this: any, type?: string) { return this.h.loop('out', type, 0, this.f); } },
+  loopInDuration: { value(this: any, type?: string) { return this.h.loop('in', type, 0, this.f); } },
+  propertyGroup: { value(this: any, n = 1) { return this.h.group(n); } },
+  wiggle: { value(this: any, freq: number, amp: number, octaves?: number, mult?: number, t?: number) { return this.h.wiggle(this.f, freq, amp, octaves, mult, t); } },
+  temporalWiggle: { value(this: any, freq: number, amp: number) { return this.h.wiggle(this.f, freq, amp); } },
+  smooth: { value(this: any) { return this.h.plainAt(this.f, this); } },
+};
+
+class PropNum extends Number {
+  constructor(v: number, readonly h: Handle, readonly f: number) {
+    super(v);
+  }
+}
+Object.defineProperties(PropNum.prototype, API);
+
+class PropVec extends Array<number> {
+  declare h: Handle;
+  declare f: number;
+  static get [Symbol.species]() {
+    return Array;
+  }
+  static of2(src: ArrayLike<number>, h: Handle, f: number): PropVec {
+    const v = new PropVec();
+    for (let i = 0; i < src.length; i++) v.push(+src[i]);
+    // Not enumerable: a vector that comes back out of an expression should compare as its numbers.
+    Object.defineProperties(v, { h: { value: h }, f: { value: f } });
+    return v;
+  }
+}
+Object.defineProperties(PropVec.prototype, API);
+
+class PropPath {
+  readonly v: Pt[];
+  readonly i: Pt[];
+  readonly o: Pt[];
+  readonly closed: boolean;
+  private all?: Cubic[];
+  private lens: number[] = [];
+  private total = 0;
+  constructor(readonly h: Handle, readonly f: number, p: SubPath) {
+    this.v = p.v;
+    this.i = p.i;
+    this.o = p.o;
+    this.closed = p.closed;
+  }
+  /** The segment holding `percent` of the path's length, and where in it. */
+  private at(percent: number): { c: Cubic; t: number } {
+    if (!this.all) {
+      const p = this as unknown as SubPath;
+      this.all = Array.from({ length: segmentCount(p) }, (_, k) => segmentOf(p, k));
+      this.lens = this.all.map((c) => cubicLength(c));
+      this.total = this.lens.reduce((n, l) => n + l, 0);
     }
-    let target = Math.min(1, Math.max(0, percent)) * T;
+    const all = this.all;
+    let target = Math.min(1, Math.max(0, percent)) * this.total;
     for (let k = 0; k < all.length; k++) {
-      const c = all[k];
-      const len = lens[k];
-      if (target <= len || k === all.length - 1) return { c, t: cubicTAtLength(c, Math.min(target, len), len) };
+      const len = this.lens[k];
+      if (target <= len || k === all.length - 1) return { c: all[k], t: cubicTAtLength(all[k], Math.min(target, len), len) };
       target -= len;
     }
     return { c: all[0], t: 0 };
-  };
-  void frame; void ctx; void fr;
-  const out: any = { v: p.v, i: p.i, o: p.o, closed: p.closed };
-  const api: Record<string, unknown> = {
-    points: () => p.v.map((q) => [q[0], q[1]]),
-    inTangents: () => p.i.map((q, k) => [q[0] - p.v[k][0], q[1] - p.v[k][1]]),
-    outTangents: () => p.o.map((q, k) => [q[0] - p.v[k][0], q[1] - p.v[k][1]]),
-    isClosed: () => p.closed,
-    pointOnPath: (percent: number) => {
-      const { c, t } = at(+toNumber(percent));
-      return cubicPoint(c, t);
-    },
-    tangentOnPath: (percent: number) => {
-      const { c, t } = at(+toNumber(percent));
-      const a = cubicPoint(c, Math.max(0, t - 0.001));
-      const b = cubicPoint(c, Math.min(1, t + 0.001));
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      return [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
-    },
-    normalOnPath: (percent: number) => {
-      const t = (api.tangentOnPath as (n: number) => number[])(percent);
-      return [t[1], -t[0]];
-    },
-  };
-  for (const [k, f] of Object.entries(api)) Object.defineProperty(out, k, { value: f, enumerable: false });
-  return out;
+  }
+  points(): Pt[] {
+    return this.v.map((q) => [q[0], q[1]] as Pt);
+  }
+  inTangents(): Pt[] {
+    return this.i.map((q, k) => [q[0] - this.v[k][0], q[1] - this.v[k][1]] as Pt);
+  }
+  outTangents(): Pt[] {
+    return this.o.map((q, k) => [q[0] - this.v[k][0], q[1] - this.v[k][1]] as Pt);
+  }
+  isClosed(): boolean {
+    return this.closed;
+  }
+  pointOnPath(percent: unknown): Pt {
+    const { c, t } = this.at(+toNumber(percent));
+    return cubicPoint(c, t);
+  }
+  tangentOnPath(percent: unknown): Pt {
+    const { c, t } = this.at(+toNumber(percent));
+    const a = cubicPoint(c, Math.max(0, t - 0.001));
+    const b = cubicPoint(c, Math.min(1, t + 0.001));
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+  }
+  normalOnPath(percent: unknown): Pt {
+    const t = this.tangentOnPath(percent);
+    return [t[1], -t[0]];
+  }
 }
+Object.defineProperties(PropPath.prototype, API);
 
 function createPath(points: Pt[], inT: Pt[] = [], outT: Pt[] = [], closed = true): SubPath {
   return {
@@ -232,267 +264,383 @@ function createPath(points: Pt[], inT: Pt[] = [], outT: Pt[] = [], closed = true
   };
 }
 
-/** Keyframe list of a slot's original property, if it has one. */
-function keyframesOf(ctx: Ctx, layer: LayerT, path: string): { time: number }[] {
-  return ctx.bindings.keyframes(layer, path);
-}
+// ─── Deterministic noise (wiggle) ────────────────────────────────────────
 
-/** The model an expression sees for a property at `frame`. */
-function frameMemo(ctx: Ctx, frame: number) {
-  const m = ctx.memo;
-  if (m.frame !== frame || m.version !== ctx.bindings.version) {
-    m.frame = frame;
-    m.version = ctx.bindings.version;
-    m.layers.clear();
-    m.props.clear();
+const noKeys: { time: number }[] = [];
+
+// ─── A property ──────────────────────────────────────────────────────────
+
+/**
+ * One property of one layer. `own` reads only its keyframes (what `thisProperty` means inside the
+ * property's own expression, where reading the full value would recurse); otherwise the whole
+ * pipeline (keyframes, expression, override), which is what other properties see.
+ */
+class Handle {
+  readonly slot: Slot | null;
+  private cFrame = NaN;
+  private cVersion = -1;
+  private cValue: unknown;
+  private ks?: { time: number }[];
+
+  constructor(
+    readonly ctx: Ctx,
+    readonly layer: LayerT,
+    readonly path: string,
+    readonly own: boolean,
+  ) {
+    this.slot = ctx.bindings.slot(layer, path);
   }
-  return m;
-}
 
-function propertyObject(ctx: Ctx, layer: LayerT, path: string, frame: number, own: boolean): any {
-  const memo = frameMemo(ctx, frame);
-  const key = `${own ? 1 : 0}${layer.index}\n${path}\n${ctx.comps.get(layer)?.name}`;
-  let hit = memo.props.get(key);
-  if (hit === undefined) {
-    hit = buildPropertyObject(ctx, layer, path, frame, own);
-    memo.props.set(key, hit);
+  raw(f: number): unknown {
+    const s = this.slot;
+    if (!s) return undefined;
+    return this.own ? this.ctx.bindings.baseAt(s, f) : this.ctx.bindings.valueAt(s, f);
   }
-  return hit;
-}
 
-function buildPropertyObject(ctx: Ctx, layer: LayerT, path: string, frame: number, own: boolean): any {
-  const { bindings, frameRate: fr } = ctx;
-  const sample = (f: number) => (own ? bindings.readBase(layer, path, f) : bindings.read(layer, path, f));
-  const wrap = (raw: unknown, f: number): any => {
-    if (raw && typeof raw === 'object' && 'closed' in (raw as any) && Array.isArray((raw as any).v)) return pathApi(raw as SubPath, f, ctx, fr);
-    return boxed(plain(raw as any), () => ({ ...api(f), value: plain(raw as any), get velocity() { return derivative(f / fr); }, get numKeys() { return keys().length; } }));
-  };
-  const keys = () => keyframesOf(ctx, layer, path);
-  const keyObj = (n: number) => {
-    const k = keys()[n - 1];
+  private wrap(raw: unknown, f: number): any {
+    if (raw && typeof raw === 'object' && !isArr(raw) && 'closed' in (raw as object) && isArr((raw as SubPath).v)) return new PropPath(this, f, raw as SubPath);
+    if (isArr(raw)) return PropVec.of2(raw, this, f);
+    return new PropNum(+toNumber(raw), this, f);
+  }
+
+  /** The value at the frame being evaluated (the same object for everyone who asks this frame). */
+  value(f: number): any {
+    const b = this.ctx.bindings;
+    if (this.cFrame === f && this.cVersion === b.version) return this.cValue;
+    const v = this.wrap(this.raw(f), f);
+    this.cFrame = f;
+    this.cVersion = b.version;
+    this.cValue = v;
+    return v;
+  }
+
+  /** The value at some other frame. */
+  at(f: number): any {
+    return this.wrap(this.raw(f), f);
+  }
+
+  /** A plain number / array / path for `value`. */
+  plainAt(f: number, wrapped: any): unknown {
+    if (wrapped instanceof PropNum) return +wrapped;
+    if (wrapped instanceof PropVec) return plain(wrapped);
+    return wrapped;
+  }
+
+  keys(): { time: number }[] {
+    if (this.ks) return this.ks;
+    const v = this.slot?.origValue as { keyframes?: { time: number }[] } | undefined;
+    return (this.ks = v && Array.isArray(v.keyframes) ? v.keyframes : noKeys);
+  }
+
+  valueAtTime(t: unknown): any {
+    return this.at(+toNumber(t) * this.ctx.frameRate);
+  }
+
+  velocity(f: number): Val {
+    return this.velocityAtTime(f / this.ctx.frameRate);
+  }
+
+  /** lottie-web: (value(t - 0.001 s) - value(t)) / -0.001, a step back, so at a keyframe it is the arriving segment's. */
+  velocityAtTime(t: unknown): Val {
+    const fr = this.ctx.frameRate;
+    const time = +toNumber(t);
+    const a = plain(this.raw(time * fr));
+    const b = plain(this.raw((time - 0.001) * fr));
+    return mul(sub(a, b), 1000);
+  }
+
+  key(n: number): { time: number; index: number; value: any } {
+    const k = this.keys()[n - 1];
     if (!k) throw new Error('Key index out of range');
-    return { time: k.time / fr, index: n, value: wrapAt(k.time) };
-  };
-  const wrapAt = (frameNo: number) => wrap(sample(frameNo), frameNo);
-  const derivative = (t: number) => {
-    // lottie-web: (value(t - 0.001 s) - value(t)) / -0.001. A backward step, so at a keyframe the
-    // velocity is that of the segment arriving there, not an average with the one leaving.
-    const step = 0.001;
-    const a = plain(sample(t * fr));
-    const b = plain(sample((t - step) * fr));
-    return mul(sub(a, b), 1 / step);
-  };
-  const loop = (kind: 'in' | 'out', type = 'cycle', numKeys = 0): any => {
-    const ks = keys();
-    if (ks.length < 2) return wrapAt(frame);
+    return { time: k.time / this.ctx.frameRate, index: n, value: this.at(k.time) };
+  }
+
+  nearestKey(t: unknown): { time: number; index: number; value: any } {
+    const ks = this.keys();
+    if (!ks.length) throw new Error('No keys');
+    const fr = this.ctx.frameRate;
+    const time = +toNumber(t);
+    let best = 0;
+    for (let i = 1; i < ks.length; i++) if (Math.abs(ks[i].time / fr - time) < Math.abs(ks[best].time / fr - time)) best = i;
+    return this.key(best + 1);
+  }
+
+  loop(kind: 'in' | 'out', type = 'cycle', numKeys = 0, frame: number): any {
+    const ks = this.keys();
+    if (ks.length < 2) return this.value(frame);
     const first = ks[0].time;
     const last = ks[ks.length - 1].time;
-    let n = Math.min(numKeys || ks.length - 1, ks.length - 1);
+    const n = Math.min(numKeys || ks.length - 1, ks.length - 1);
     const lo = kind === 'out' ? ks[ks.length - 1 - n].time : first;
     const hi = kind === 'out' ? last : ks[n].time;
     const outside = kind === 'out' ? frame > hi : frame < lo;
-    if (!outside) return wrapAt(frame);
+    if (!outside) return this.value(frame);
     const span = hi - lo;
-    if (span <= 0) return wrapAt(lo);
-    const k = kind === 'out' ? Math.floor((frame - lo) / span) : Math.floor((frame - hi) / span) + 0;
+    if (span <= 0) return this.at(lo);
+    const k = kind === 'out' ? Math.floor((frame - lo) / span) : Math.floor((frame - hi) / span);
     const wrapped = kind === 'out' ? lo + ((frame - lo) % span) : hi - ((hi - frame) % span || 0);
     if (type === 'pingpong') {
       const phase = ((frame - lo) / span) % 2;
       const u = phase < 0 ? phase + 2 : phase;
-      return wrapAt(u <= 1 ? lo + u * span : hi - (u - 1) * span);
+      return this.at(u <= 1 ? lo + u * span : hi - (u - 1) * span);
     }
     if (type === 'offset') {
-      const delta = sub(sample(hi) as any, sample(lo) as any);
-      return boxed(plain(add(sample(wrapped) as any, mul(delta, kind === 'out' ? k : k + 1) as any)) as any, () => api(frame));
+      const delta = sub(this.raw(hi) as any, this.raw(lo) as any);
+      return this.wrap(plain(add(this.raw(wrapped) as any, mul(delta, kind === 'out' ? k : k + 1))), frame);
     }
     if (type === 'continue') {
       const edge = kind === 'out' ? hi : lo;
-      return boxed(plain(add(sample(edge) as any, mul(derivative(edge / fr), (frame - edge) / fr) as any)) as any, () => api(frame));
+      return this.wrap(plain(add(this.raw(edge) as any, mul(this.velocityAtTime(edge / this.ctx.frameRate), (frame - edge) / this.ctx.frameRate))), frame);
     }
-    return wrapAt(wrapped);
-  };
-  function api(f: number): Record<string, unknown> {
-    return {
-      valueAtTime: (t: number) => wrapAt(+toNumber(t) * fr),
-      velocityAtTime: (t: number) => derivative(+toNumber(t)),
-      key: (n: number) => keyObj(n),
-      nearestKey: (t: number) => {
-        const ks = keys();
-        if (!ks.length) throw new Error('No keys');
-        let best = 0;
-        ks.forEach((k, i) => Math.abs(k.time / fr - +toNumber(t)) < Math.abs(ks[best].time / fr - +toNumber(t)) && (best = i));
-        return keyObj(best + 1);
-      },
-      loopOut: (type?: string, n?: number) => loop('out', type, n),
-      loopIn: (type?: string, n?: number) => loop('in', type, n),
-      loopOutDuration: (type?: string, d = 0) => loop('out', type),
-      loopInDuration: (type?: string, d = 0) => loop('in', type),
-      propertyGroup: (n = 1) => groupOf(ctx, layer, path, n, frame),
-      wiggle: (freq: number, amp: number, octaves = 1, mult = 0.5, t = f / fr) => {
-        let base = plain(sample(f) as any);
-        const seed = (layer.index ?? 0) * 977 + path.length;
-        for (let o = 0; o < octaves; o++) {
-          const m = mult ** o;
-          const nz = (axis: number) => noise1(t * freq * 2 ** o, seed + axis * 131 + o * 17) * amp * m;
-          base = isArr(base) ? base.map((x, i) => x + nz(i)) : base + nz(0);
-        }
-        return base;
-      },
-      smooth: () => plain(sample(f) as any),
-      temporalWiggle: (freq: number, amp: number) => (api(f).wiggle as any)(freq, amp),
-    };
+    return this.at(wrapped);
   }
-  return wrapAt(frame);
-}
 
-function groupOf(ctx: Ctx, layer: LayerT, path: string, n: number, frame: number): any {
-  const fx = /^effects\/#(\d+)\//.exec(path);
-  if (fx && n === 1) return effectObject(ctx, layer, layer.effects[+fx[1]], +fx[1], frame);
-  return layerObject(ctx, layer, frame);
-}
-
-function controlValue(ctx: Ctx, layer: LayerT, fxIndex: number, c: EffectControlT, ci: number, frame: number): any {
-  const base = `effects/#${fxIndex}/#${ci}`;
-  if (c.kind === 2) return propertyObject(ctx, layer, `${base}.color`, frame, false);
-  if (c.kind === 3) return propertyObject(ctx, layer, `${base}.vector`, frame, false);
-  const v = propertyObject(ctx, layer, `${base}.scalar`, frame, false);
-  if (c.kind === 10) {
-    const target = ctx.comps.get(layer)?.layers.find((l) => l.index === +toNumber(v));
-    return target ? layerObject(ctx, target, frame) : null;
+  wiggle(f: number, freq: number, amp: number, octaves = 1, mult = 0.5, t = f / this.ctx.frameRate): Val {
+    let base = plain(this.raw(f));
+    const seed = (this.layer.index ?? 0) * 977 + this.path.length;
+    for (let o = 0; o < octaves; o++) {
+      const m = mult ** o;
+      const nz = (axis: number) => noise1(t * freq * 2 ** o, seed + axis * 131 + o * 17) * amp * m;
+      base = isArr(base) ? base.map((x, i) => x + nz(i)) : base + nz(0);
+    }
+    return base;
   }
-  return v;
+
+  group(n: number): unknown {
+    const fx = /^effects\/#(\d+)\//.exec(this.path);
+    if (fx && n === 1) return effectIf(this.ctx, this.layer, this.layer.effects[+fx[1]], +fx[1]);
+    return layerIf(this.ctx, this.layer);
+  }
 }
 
-function effectObject(ctx: Ctx, layer: LayerT, fx: EffectT, fxIndex: number, frame: number): any {
-  const get = (q: string | number) => {
-    const i = typeof q === 'number' ? q - 1 : fx.controls.findIndex((c) => matches(c.name, q) || matches(c.matchName, q));
-    const c = fx.controls[i];
-    if (!c) throw new Error(`No control "${q}" in effect "${fx.name}"`);
-    return controlValue(ctx, layer, fxIndex, c, i, frame);
-  };
-  return decorate(get, { name: fx.name, matchName: fx.matchName });
+/** The one handle for a property (and `own`-ness). */
+function handleOf(ctx: Ctx, layer: LayerT, path: string, own: boolean): Handle {
+  const table = own ? ctx.ownHandles : ctx.handles;
+  let m = table.get(layer);
+  if (!m) table.set(layer, (m = new Map()));
+  let h = m.get(path);
+  if (!h) m.set(path, (h = new Handle(ctx, layer, path, own)));
+  return h;
 }
 
-function shapeGroup(ctx: Ctx, layer: LayerT, chain: string[], list: ShapeT[], frame: number): any {
-  const pick = (q: string | number): { shape: ShapeT; at: number } => {
-    if (typeof q === 'number') return { shape: list[q - 1], at: q - 1 };
-    const at = list.findIndex((s) => s.name === q || MATCH[s.type] === q);
-    return { shape: list[at], at };
+// ─── Layers, comps, effects, shapes ──────────────────────────────────────
+
+function layerIf(ctx: Ctx, layer: LayerT): any {
+  let L = ctx.layerIfs.get(layer);
+  if (!L) ctx.layerIfs.set(layer, (L = makeLayerIf(ctx, layer)));
+  return L;
+}
+
+function compIf(ctx: Ctx, layer: LayerT): any {
+  const info = ctx.comps.get(layer);
+  const key = info ?? ({ layers: [], name: '' } as CompInfo);
+  let C = ctx.compIfs.get(key);
+  if (C) return C;
+  const byName = new Map<string, LayerT | undefined>();
+  const byIndex = new Map<number, LayerT | undefined>();
+  const list = info?.layers ?? [];
+  C = (q: string | number) => C.layer(q);
+  data(C, 'layer', (q: string | number) => {
+    const n = typeof q === 'number' ? q : typeof q === 'string' ? q : +toNumber(q);
+    let found: LayerT | undefined;
+    if (typeof n === 'number') {
+      if (!byIndex.has(n)) byIndex.set(n, list.find((l) => l.index === n));
+      found = byIndex.get(n);
+    } else {
+      if (!byName.has(n)) byName.set(n, list.find((l) => l.name === n));
+      found = byName.get(n);
+    }
+    if (!found) throw new Error(`No layer "${q}"`);
+    return layerIf(ctx, found);
+  });
+  data(C, 'name', info?.name ?? '');
+  data(C, 'numLayers', list.length);
+  data(C, 'width', ctx.anim.width);
+  data(C, 'height', ctx.anim.height);
+  data(C, 'frameDuration', 1 / ctx.frameRate);
+  data(C, 'duration', (ctx.anim.outPoint - ctx.anim.inPoint) / ctx.frameRate);
+  data(C, 'displayStartTime', 0);
+  ctx.compIfs.set(key, C);
+  return C;
+}
+
+function effectIf(ctx: Ctx, layer: LayerT, fx: EffectT, fxIndex: number): any {
+  let E = ctx.effectIfs.get(fx);
+  if (E) return E;
+  const controls = new Map<string | number, { read: () => unknown }>();
+  E = (q: string | number) => {
+    let c = controls.get(q);
+    if (!c) {
+      const i = typeof q === 'number' ? q - 1 : fx.controls.findIndex((k) => matches(k.name, q) || matches(k.matchName, q));
+      const control = fx.controls[i];
+      if (!control) throw new Error(`No control "${q}" in effect "${fx.name}"`);
+      const base = `effects/#${fxIndex}/#${i}`;
+      const h = (field: string) => handleOf(ctx, layer, `${base}.${field}`, false);
+      let read: () => unknown;
+      if (control.kind === 2) read = () => h('color').value(ctx.frame);
+      else if (control.kind === 3) read = () => h('vector').value(ctx.frame);
+      else if (control.kind === 10) {
+        const list = ctx.comps.get(layer)?.layers ?? [];
+        read = () => {
+          const target = list.find((l) => l.index === +toNumber(h('scalar').value(ctx.frame)));
+          return target ? layerIf(ctx, target) : null;
+        };
+      } else read = () => h('scalar').value(ctx.frame);
+      controls.set(q, (c = { read }));
+    }
+    return c.read();
   };
-  const get = (q: string | number): any => {
+  data(E, 'name', fx.name);
+  data(E, 'matchName', fx.matchName);
+  ctx.effectIfs.set(fx, E);
+  return E;
+}
+
+const MATCH: Record<number, string> = { 3: 'ADBE Vector Shape', 4: 'ADBE Vector Graphic - Fill', 5: 'ADBE Vector Graphic - Stroke', 0: 'ADBE Vector Group' };
+
+function shapeGroupIf(ctx: Ctx, layer: LayerT, chain: string[], list: ShapeT[]): any {
+  const kids = new Map<string | number, any>();
+  const out: any = (q: string | number): any => {
     // Match names name the container levels; contents are 1-based.
-    if (q === 'ADBE Root Vectors Group' || q === 'ADBE Vectors Group' || q === 'Contents') return shapeGroup(ctx, layer, chain, list, frame);
-    const { shape, at } = pick(q);
+    if (q === 'ADBE Root Vectors Group' || q === 'ADBE Vectors Group' || q === 'Contents') return out;
+    const hit = kids.get(q);
+    if (hit) return hit;
+    const at = typeof q === 'number' ? q - 1 : list.findIndex((s) => s.name === q || MATCH[s.type] === q);
+    const shape = list[at];
     if (!shape) throw new Error(`No shape "${q}"`);
     const next = [...chain, `#${at}`];
-    if (shape.type === 0) return shapeGroup(ctx, layer, next, (shape.item as GroupShapeT).shapes, frame);
-    // A leaf: callable with the match name of its property, and carrying the properties directly.
-    const item: any = (name: string | number) => {
-      const field = /shape|path/i.test(String(name)) ? 'path' : /color|fill|stroke/i.test(String(name)) ? 'color' : /opacity/i.test(String(name)) ? 'opacity' : undefined;
-      if (!field || !(`${field}Type` in (shape.item as any))) throw new Error(`No property "${name}"`);
-      return propertyObject(ctx, layer, `shapes/${next.join('/')}.${field}`, frame, false);
-    };
-    for (const field of ['path', 'color', 'opacity', 'size', 'position']) {
-      if (`${field}Type` in (shape.item as any)) defineLazy(item, field, () => propertyObject(ctx, layer, `shapes/${next.join('/')}.${field}`, frame, false));
+    let child: any;
+    if (shape.type === 0) child = shapeGroupIf(ctx, layer, next, (shape.item as GroupShapeT).shapes);
+    else {
+      // A leaf: callable with the match name of its property, and carrying the properties directly.
+      const prop = (field: string) => handleOf(ctx, layer, `shapes/${next.join('/')}.${field}`, false).value(ctx.frame);
+      child = (name: string | number) => {
+        const field = /shape|path/i.test(String(name)) ? 'path' : /color|fill|stroke/i.test(String(name)) ? 'color' : /opacity/i.test(String(name)) ? 'opacity' : undefined;
+        if (!field || !(`${field}Type` in (shape.item as any))) throw new Error(`No property "${name}"`);
+        return prop(field);
+      };
+      for (const field of ['path', 'color', 'opacity', 'size', 'position']) {
+        if (`${field}Type` in (shape.item as any)) getter(child, field, () => prop(field));
+      }
     }
-    return item;
+    kids.set(q, child);
+    return child;
   };
-  const out: any = get;
-  defineLazy(out, 'path', () => {
+  getter(out, 'path', () => {
     const at = list.findIndex((s) => s.type === 3);
-    return at < 0 ? undefined : propertyObject(ctx, layer, `shapes/${[...chain, `#${at}`].join('/')}.path`, frame, false);
+    return at < 0 ? undefined : handleOf(ctx, layer, `shapes/${[...chain, `#${at}`].join('/')}.path`, false).value(ctx.frame);
   });
   return out;
 }
-const MATCH: Record<number, string> = { 3: 'ADBE Vector Shape', 4: 'ADBE Vector Graphic - Fill', 5: 'ADBE Vector Graphic - Stroke', 0: 'ADBE Vector Group' };
 
-function layerObject(ctx: Ctx, layer: LayerT, frame: number): any {
-  const memo = frameMemo(ctx, frame);
-  let hit = memo.layers.get(layer);
-  if (!hit) memo.layers.set(layer, (hit = buildLayerObject(ctx, layer, frame)));
-  return hit;
-}
-
-function buildLayerObject(ctx: Ctx, layer: LayerT, frame: number): any {
-  const comp = ctx.comps.get(layer);
-  const prop = (path: string) => propertyObject(ctx, layer, path, frame, false);
+function makeLayerIf(ctx: Ctx, layer: LayerT): any {
   const fr = ctx.frameRate;
-  let transformObj: any;
+  const comp = ctx.comps.get(layer);
+  const h = (path: string) => handleOf(ctx, layer, path, false);
   let rootGroup: any;
-  const root = (q: string | number) => (rootGroup ??= shapeGroup(ctx, layer, [], layer.shapes, frame))(q);
-  const transform = () => {
-    if (!transformObj) {
-      transformObj = () => null;
-      for (const [k, path] of [['position', 'transform.position'], ['anchorPoint', 'transform.anchor'], ['scale', 'transform.scale'], ['rotation', 'transform.rotation'], ['opacity', 'transform.opacity']]) {
-        defineLazy(transformObj, k, () => prop(path));
+  const root = (q: string | number) => (rootGroup ??= shapeGroupIf(ctx, layer, [], layer.shapes))(q);
+
+  const transform: any = () => null;
+  getter(transform, 'position', () => h('transform.position').value(ctx.frame));
+  getter(transform, 'anchorPoint', () => h('transform.anchor').value(ctx.frame));
+  getter(transform, 'scale', () => h('transform.scale').value(ctx.frame));
+  getter(transform, 'rotation', () => h('transform.rotation').value(ctx.frame));
+  getter(transform, 'opacity', () => h('transform.opacity').value(ctx.frame));
+
+  // The layer's matrix to the composition, for the frame being evaluated.
+  const parent = layer.parentIndex >= 0 ? comp?.layers.find((l) => l.index === layer.parentIndex) : undefined;
+  let mFrame = NaN;
+  let mVersion = -1;
+  let mat: Mat2D = new Mat2D();
+  const world = (): Mat2D => {
+    const f = ctx.frame;
+    if (mFrame === f && mVersion === ctx.bindings.version) return mat;
+    const raw = (key: string, fallback: unknown) => (layer.transform ? h(`transform.${key}`).raw(f) : fallback) ?? fallback;
+    const p = raw('position', [0, 0]) as number[];
+    const a = raw('anchor', [0, 0]) as number[];
+    const s = raw('scale', [100, 100]) as number[];
+    const r = +toNumber(raw('rotation', 0));
+    let m = new Mat2D().translate(p[0], p[1]).rotate(r * DEG).scale(s[0] / 100, s[1] / 100).translate(-a[0], -a[1]);
+    if (parent && parent !== layer && ctx.worldDepth < 32) {
+      ctx.worldDepth++;
+      try {
+        m = Mat2D.mul((layerIf(ctx, parent) as any)._world(), m);
+      } finally {
+        ctx.worldDepth--;
       }
     }
-    return transformObj;
+    mFrame = f;
+    mVersion = ctx.bindings.version;
+    return (mat = m);
   };
-  const toComp = (pt: Val) => {
+  const toComp = (pt: unknown) => {
     const p = plain(pt) as number[];
-    return worldMatrix(ctx, layer, frame).apply(p[0], p[1]);
+    return world().apply(p[0], p[1]);
   };
-  const fromComp = (pt: Val) => {
+  const fromComp = (pt: unknown) => {
     const p = plain(pt) as number[];
-    const inv = worldMatrix(ctx, layer, frame).invert();
+    const inv = world().invert();
     return inv ? inv.apply(p[0], p[1]) : p;
   };
+
+  const effects = new Map<string | number, any>();
   const effect = (q: string | number) => {
-    const i = typeof q === 'number' ? q - 1 : layer.effects.findIndex((e) => matches(e.name, q) || matches(e.matchName, q));
-    const fx = layer.effects[i];
-    if (!fx) throw new Error(`No effect "${q}" on layer "${layer.name}"`);
-    return effectObject(ctx, layer, fx, i, frame);
+    let e = effects.get(q);
+    if (!e) {
+      const i = typeof q === 'number' ? q - 1 : layer.effects.findIndex((x) => matches(x.name, q) || matches(x.matchName, q));
+      const fx = layer.effects[i];
+      if (!fx) throw new Error(`No effect "${q}" on layer "${layer.name}"`);
+      effects.set(q, (e = effectIf(ctx, layer, fx, i)));
+    }
+    return e;
   };
+  const masks = new Map<string | number, any>();
   const mask = (q: string | number) => {
-    const all = [...layer.masks, ...layer.referenceMasks];
-    const i = typeof q === 'number' ? q - 1 : all.findIndex((m) => matches(m.name, q));
-    if (i < 0) throw new Error(`No mask "${q}"`);
-    const key = i < layer.masks.length ? `masks/#${i}` : `masks/${all[i].name}`;
-    const m: any = {};
-    defineLazy(m, 'maskPath', () => prop(`${key}.path`));
-    defineLazy(m, 'maskOpacity', () => prop(`${key}.opacity`));
-    defineLazy(m, 'maskExpansion', () => prop(`${key}.expansion`));
+    let m = masks.get(q);
+    if (!m) {
+      const all = [...layer.masks, ...layer.referenceMasks];
+      const i = typeof q === 'number' ? q - 1 : all.findIndex((k) => matches(k.name, q));
+      if (i < 0 || !all[i]) throw new Error(`No mask "${q}"`);
+      const key = i < layer.masks.length ? `masks/#${i}` : `masks/${all[i].name}`;
+      m = {};
+      getter(m, 'maskPath', () => h(`${key}.path`).value(ctx.frame));
+      getter(m, 'maskOpacity', () => h(`${key}.opacity`).value(ctx.frame));
+      getter(m, 'maskExpansion', () => h(`${key}.expansion`).value(ctx.frame));
+      masks.set(q, m);
+    }
     return m;
   };
-  const MEMBERS = new Set(['index', 'name', 'hasParent', 'inPoint', 'outPoint', 'startTime', 'transform', 'position', 'anchorPoint', 'scale', 'rotation', 'opacity', 'timeRemap', 'content', 'effect', 'mask', 'toComp', 'fromComp', 'toWorld', 'fromWorld', 'sourceTime', 'comp']);
-  const member = (k: string): unknown => {
-    switch (k) {
-      case 'index': return layer.index;
-      case 'name': return layer.name;
-      case 'hasParent': return layer.parentIndex >= 0;
-      case 'inPoint': return layer.inPoint / fr;
-      case 'outPoint': return layer.outPoint / fr;
-      case 'startTime': return layer.startTime / fr;
-      case 'transform': return transform();
-      case 'position': case 'anchorPoint': case 'scale': case 'rotation': case 'opacity': return (transform() as any)[k];
-      case 'timeRemap': return layer.timeRemap ? prop('timeRemap') : undefined;
-      case 'content': return root;
-      case 'effect': return effect;
-      case 'mask': return mask;
-      case 'toComp': case 'toWorld': return toComp;
-      case 'fromComp': case 'fromWorld': return fromComp;
-      case 'sourceTime': return (t = frame / fr) => t;
-      case 'comp': return comp;
-      default: return undefined;
-    }
+
+  const L: any = (q: string | number) => {
+    if (q === 'ADBE Root Vectors Group' || q === 'Contents') return root;
+    if (q === 'ADBE Transform Group' || q === 'Transform') return transform;
+    return root(q);
   };
-  // A proxy, not an object with twenty properties defined: these are built every frame.
-  return new Proxy(() => null, {
-    apply: (_t, _this, args) => {
-      const q = args[0];
-      if (q === 'ADBE Root Vectors Group' || q === 'Contents') return root;
-      if (q === 'ADBE Transform Group' || q === 'Transform') return transform();
-      return root(q);
-    },
-    get: (_t, k) => (typeof k === 'string' ? member(k) : undefined),
-    has: (_t, k) => typeof k === 'string' && MEMBERS.has(k),
-  });
+  data(L, 'index', layer.index);
+  data(L, 'name', layer.name);
+  data(L, 'hasParent', layer.parentIndex >= 0);
+  data(L, 'inPoint', layer.inPoint / fr);
+  data(L, 'outPoint', layer.outPoint / fr);
+  data(L, 'startTime', layer.startTime / fr);
+  data(L, 'transform', transform);
+  for (const k of ['position', 'anchorPoint', 'scale', 'rotation', 'opacity']) getter(L, k, () => transform[k]);
+  if (layer.timeRemap) getter(L, 'timeRemap', () => h('timeRemap').value(ctx.frame));
+  data(L, 'content', root);
+  data(L, 'effect', effect);
+  data(L, 'mask', mask);
+  data(L, 'toComp', toComp);
+  data(L, 'fromComp', fromComp);
+  data(L, 'toWorld', toComp);
+  data(L, 'fromWorld', fromComp);
+  data(L, 'sourceTime', (t = ctx.frame / fr) => t);
+  data(L, 'comp', comp);
+  Object.defineProperty(L, '_world', { value: world, enumerable: false });
+  return L;
 }
 
-// ─── Compiling ───────────────────────────────────────────────────────────
+// ─── Math the expressions can call (the names bodymovin's output uses) ───
 
-const helpers = Object.assign(Object.create(null), {
+const helpers: Record<string, unknown> = Object.assign(Object.create(null), {
   add, sum: add, sub, mul, div, mod, clamp, linear, ease, easeIn, easeOut, length,
   degreesToRadians: (d: any) => +toNumber(d) * DEG,
   radiansToDegrees: (r: any) => +toNumber(r) / DEG,
@@ -517,101 +665,96 @@ const helpers = Object.assign(Object.create(null), {
   $bm_sum: add, $bm_sub: sub, $bm_mul: mul, $bm_div: div, $bm_mod: mod,
 });
 
-export interface CompiledExpression {
-  (env: { base: unknown; frame: number; layer: LayerT; path: string; ctx: Ctx }): unknown;
+// ─── Compiling ───────────────────────────────────────────────────────────
+
+/** What a compiled expression needs to run for one property of one layer. */
+export interface ExpressionInstance {
+  (base: unknown, frame: number): unknown;
 }
+export type CompiledExpression = (ctx: ExpressionContext, layer: LayerT, path: string) => ExpressionInstance;
 
-/** Compile expression source; throws on a syntax error. */
+/** Names an expression gets that are the same on every call (bound once, when it is attached). */
+const STATIC_NAMES = [
+  'thisLayer', 'thisComp', 'effect', 'mask', 'content', 'comp', 'index', 'key', 'nearestKey', 'valueAtTime', 'velocityAtTime',
+  'loopOut', 'loopIn', 'wiggle', 'toComp', 'fromComp', 'fromCompToSurface', 'framesToTime', 'timeToFrames',
+];
+/** Names that depend on the call; they are parameters of the compiled function, and only the ones the source mentions are computed. */
+const CALL_NAMES = ['thisProperty', 'numKeys', 'velocity', 'position', 'anchorPoint', 'scale', 'rotation', 'opacity'];
+
+/**
+ * Compile expression source (throws on a syntax error). The result is made once per expression
+ * and attached to a property with `(ctx, layer, path)`.
+ *
+ * The source becomes the body of a function whose free names are real variables: the helpers and
+ * layer / comp / property objects it mentions are bound once; `time`, `value` and the few that
+ * change per call are parameters. There is no `with` and no Proxy in the way.
+ */
 export function compileExpression(source: string): CompiledExpression {
-  // `with` lets the expression's free names resolve against `scope`. The function body is
-  // sloppy-mode on purpose (bodymovin output assigns to `value`). The scope is built once per
-  // expression; its names read `cur`, the call in progress.
-  const fn = new Function('__scope', `with (__scope) { ${source}\nreturn typeof $bm_rt === 'undefined' ? undefined : $bm_rt; }`) as (s: object) => unknown;
-  interface Cur {
-    env: Parameters<CompiledExpression>[0];
-    time: number;
-    layerObj?: any;
-    compObj?: any;
-    propObj?: any;
-  }
-  let cur!: Cur;
-  const thisLayer = () => (cur.layerObj ??= layerObject(cur.env.ctx, cur.env.layer, cur.env.frame));
-  const thisProperty = () => (cur.propObj ??= propertyObject(cur.env.ctx, cur.env.layer, cur.env.path, cur.env.frame, true));
-  const thisComp = (): any => {
-    if (cur.compObj) return cur.compObj;
-    const { ctx, layer, frame } = cur.env;
-    const comp = ctx.comps.get(layer);
-    const obj: any = decorate((q: string | number) => obj.layer(q), {
-      layer: (q: string | number) => {
-        const list = comp?.layers ?? [];
-        const found = typeof q === 'number' ? list.find((l) => l.index === q) : list.find((l) => l.name === q);
-        if (!found) throw new Error(`No layer "${q}"`);
-        return layerObject(ctx, found, frame);
-      },
-      name: comp?.name ?? '',
-      numLayers: comp?.layers.length ?? 0,
-      width: ctx.anim.width,
-      height: ctx.anim.height,
-      frameDuration: 1 / ctx.frameRate,
-      duration: (ctx.anim.outPoint - ctx.anim.inPoint) / ctx.frameRate,
-      displayStartTime: 0,
-    });
-    return (cur.compObj = obj);
-  };
+  // Bare names only: `transform.position` mentions `position` as a property, not the variable.
+  const mentioned = new Set(Array.from(source.matchAll(/(?<![.\w$])[A-Za-z_$][\w$]*/g), (m) => m[0]));
+  // A name the model owns (timeToFrames, which needs this composition's rate) wins over the plain helper.
+  const helperNames = Object.keys(helpers).filter((n) => mentioned.has(n) && !STATIC_NAMES.includes(n));
+  const staticNames = STATIC_NAMES.filter((n) => mentioned.has(n));
+  const callNames = CALL_NAMES.filter((n) => mentioned.has(n));
+  const code =
+    (helperNames.length ? `var ${helperNames.map((n) => `${n} = S.h.${n}`).join(', ')};\n` : '') +
+    (staticNames.length ? `var ${staticNames.map((n) => `${n} = S.s.${n}`).join(', ')};\n` : '') +
+    // Sloppy mode on purpose: bodymovin output assigns to undeclared names.
+    `return function (time, value${callNames.map((n) => `, ${n}`).join('')}) {\nvar $bm_rt;\n${source}\n;return $bm_rt;\n};`;
+  const make = new Function('S', code) as (S: { h: typeof helpers; s: Record<string, unknown> }) => (...args: unknown[]) => unknown;
 
-  const scope = Object.create(helpers);
-  const getters: Record<string, () => unknown> = {
-    time: () => cur.time,
-    index: () => cur.env.layer.index,
-    thisLayer,
-    thisComp,
-    thisProperty,
-    effect: () => thisLayer().effect,
-    mask: () => thisLayer().mask,
-    content: () => thisLayer().content,
-    comp: () => (_q: string) => thisComp(),
-    key: () => (n: number) => thisProperty().key(n),
-    nearestKey: () => (t: number) => thisProperty().nearestKey(t),
-    valueAtTime: () => (t: number) => thisProperty().valueAtTime(t),
-    velocityAtTime: () => (t: number) => thisProperty().velocityAtTime(t),
-    loopOut: () => (a?: string, n?: number) => thisProperty().loopOut(a, n),
-    loopIn: () => (a?: string, n?: number) => thisProperty().loopIn(a, n),
-    wiggle: () => (...a: any[]) => thisProperty().wiggle(...a),
-    numKeys: () => thisProperty().numKeys,
-    velocity: () => thisProperty().velocity,
-    toComp: () => thisLayer().toComp,
-    fromComp: () => thisLayer().fromComp,
-    fromCompToSurface: () => thisLayer().fromComp,
-    anchorPoint: () => thisLayer().anchorPoint,
-    position: () => thisLayer().position,
-    scale: () => thisLayer().scale,
-    rotation: () => thisLayer().rotation,
-    opacity: () => thisLayer().opacity,
-    framesToTime: () => (f: number) => f / cur.env.ctx.frameRate,
-    timeToFrames: () => (t = cur.time) => Math.round(t * cur.env.ctx.frameRate),
-  };
-  for (const [k, get] of Object.entries(getters)) Object.defineProperty(scope, k, { get, set: () => {}, configurable: true });
-  scope.value = undefined;
-  scope.$bm_rt = undefined;
-  // Free names that aren't ours (Math, Number, ...) must reach the real globals, but the proxy
-  // only claims the names the scope has.
-  const proxy = new Proxy(scope, { has: (t, k) => typeof k === 'string' && k in t });
+  return (ctx, layer, path) => {
+    const own = handleOf(ctx, layer, path, true);
+    const L = layerIf(ctx, layer);
+    const C = compIf(ctx, layer);
+    const fr = ctx.frameRate;
+    const statics: Record<string, unknown> = {
+      thisLayer: L,
+      thisComp: C,
+      effect: L.effect,
+      mask: L.mask,
+      content: L.content,
+      comp: () => C,
+      index: layer.index,
+      key: (n: number) => own.key(n),
+      nearestKey: (t: unknown) => own.nearestKey(t),
+      valueAtTime: (t: unknown) => own.valueAtTime(t),
+      velocityAtTime: (t: unknown) => own.velocityAtTime(t),
+      loopOut: (type?: string, n?: number) => own.loop('out', type, n, ctx.frame),
+      loopIn: (type?: string, n?: number) => own.loop('in', type, n, ctx.frame),
+      wiggle: (freq: number, amp: number, octaves?: number, mult?: number, t?: number) => own.wiggle(ctx.frame, freq, amp, octaves, mult, t),
+      toComp: L.toComp,
+      fromComp: L.fromComp,
+      fromCompToSurface: L.fromComp,
+      framesToTime: (f: number) => f / fr,
+      timeToFrames: (t = ctx.frame / fr) => Math.round(t * fr),
+    };
+    const run = make({ h: helpers, s: statics });
+    const perCall: Record<string, () => unknown> = {
+      thisProperty: () => own.value(ctx.frame),
+      numKeys: () => own.keys().length,
+      velocity: () => own.velocity(ctx.frame),
+      position: () => L.position,
+      anchorPoint: () => L.anchorPoint,
+      scale: () => L.scale,
+      rotation: () => L.rotation,
+      opacity: () => L.opacity,
+    };
+    const fetchers = callNames.map((n) => perCall[n]);
+    const args: unknown[] = new Array(2 + fetchers.length);
 
-  return (env) => {
-    const prev = cur;
-    const prevValue = scope.value;
-    const prevRt = scope.$bm_rt;
-    cur = { env, time: env.frame / env.ctx.frameRate };
-    const base = env.base;
-    scope.value = isArr(base) ? Array.from(base as number[]) : base && typeof base === 'object' ? base : boxed(plain(base as any));
-    scope.$bm_rt = undefined;
-    try {
-      return fn(proxy);
-    } finally {
-      scope.value = prevValue;
-      scope.$bm_rt = prevRt;
-      cur = prev; // an expression reached again through another one (a different frame) must not leave its state behind
-    }
+    return (base, frame) => {
+      const prev = ctx.frame;
+      ctx.frame = frame;
+      try {
+        args[0] = frame / fr;
+        args[1] = typeof base === 'number' ? base : isArr(base) ? plain(base) : base && typeof base === 'object' ? base : +toNumber(base);
+        for (let i = 0; i < fetchers.length; i++) args[2 + i] = fetchers[i]();
+        return run.apply(null, args);
+      } finally {
+        ctx.frame = prev;
+      }
+    };
   };
 }
 
@@ -628,23 +771,30 @@ function allLayerSets(anim: AnimationT): CompInfo[] {
 export function installExpressions(bindings: Bindings, anim: AnimationT, options: ExpressionOptions = {}): number {
   const comps = new Map<LayerT, CompInfo>();
   for (const c of allLayerSets(anim)) for (const l of c.layers) comps.set(l, c);
-  const ctx: Ctx = { bindings, anim, comps, frameRate: anim.frameRate || 30, memo: { frame: NaN, version: -1, layers: new Map(), props: new Map() } };
+  const ctx: Ctx = {
+    bindings, anim, comps, frameRate: anim.frameRate || 30, frame: NaN,
+    handles: new Map(), ownHandles: new Map(), layerIfs: new Map(), compIfs: new Map(), effectIfs: new Map(), worldDepth: 0,
+  };
   let count = 0;
   const warned = new Set<string>();
+  const compiledBySource = new Map<string, CompiledExpression>();
   for (const info of comps.values()) {
     for (const layer of info.layers) {
       for (const e of layer.expressions) {
-        let compiled: CompiledExpression;
+        const path = String(e.path);
+        const source = String(e.source);
+        let instance: ExpressionInstance;
         try {
-          compiled = compileExpression(String(e.source));
+          let compiled = compiledBySource.get(source);
+          if (!compiled) compiledBySource.set(source, (compiled = compileExpression(source)));
+          instance = compiled(ctx, layer, path);
         } catch (err) {
-          options.onError?.(err, layer, String(e.path));
+          options.onError?.(err, layer, path);
           continue;
         }
-        const path = String(e.path);
         const stage: Stage = (base, frame) => {
           try {
-            const out = compiled({ base, frame, layer, path, ctx });
+            const out = instance(base, frame);
             return out === undefined ? base : out;
           } catch (err) {
             const key = `${layer.name}:${path}:${String((err as Error)?.message)}`;
