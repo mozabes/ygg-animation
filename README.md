@@ -217,8 +217,12 @@ lottie-web draws things we do not). **The result depends on where the canvas dra
 On the GPU canvas (`FLUSH=gpu`, what browsers normally use; AMD RX 5700 XT, three runs):
 
 - **Real files, load (bytes to first frame):** 1.7x to 2.2x faster in total across the three runs.
-- **Real files, frame time: slower.** 0.87x to 0.94x of lottie-web's speed in total. Worst is `monster`
-  (about half speed), then `banner` and `adrock` (about 0.8x). Not yet investigated.
+- **Real files, frame time: level where the comparison is fair.** The totals come out at 0.87x to 0.94x of
+  lottie-web's speed, but on two files its canvas renderer does not draw the same picture as its own SVG
+  renderer: `monster` (wrong on all 36 frames checked, much of the character missing) and `navidad` (30 of
+  36). Skipping that work makes it faster. On the seven files where both players match the SVG renderer on
+  every frame (`adrock`, `bacon`, `bodymovin`, `dalek`, `lights`, `ripple`, `starfish`) the totals are level
+  (1.02x); `bodymovin` is the slowest for us at about 0.8x.
 - **Generated heavy scenes** (`bench/generate-heavy.ts`): up to 2x faster per frame on morphing paths,
   1.2x to 1.5x on moving shapes, level on gradients and large fills; first frame is often slower than
   lottie-web on many-layer scenes. The home page of the site has the table.

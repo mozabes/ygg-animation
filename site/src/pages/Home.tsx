@@ -151,7 +151,7 @@ export function Home() {
         <div className="grid-3" style={{ marginBottom: 28 }}>
           <div className="card"><span className="num mono">HEAVY SCENES</span><h3 style={{ fontSize: '2.4rem' }}>up to {stats.maxFrame.toFixed(1)}×</h3><p>Per frame, on a thousand morphing paths. Thousands of moving shapes run about 1.4× faster.</p></div>
           <div className="card"><span className="num mono">FILE SIZE</span><h3 style={{ fontSize: '2.4rem' }}>half the bytes</h3><p>Compressed, against the equivalent <code>.lottie</code>, across eleven real production files. Under half on the largest.</p></div>
-          <div className="card"><span className="num mono">NOT YET</span><h3 style={{ fontSize: '2.4rem' }}>about level</h3><p>Gradients and large fills are limited by pixels. On eleven real After Effects exports, files are ready about 2× sooner but frames are level or slightly slower overall. Many-layer scenes can take longer to show their first frame.</p></div>
+          <div className="card"><span className="num mono">NOT YET</span><h3 style={{ fontSize: '2.4rem' }}>about level</h3><p>Gradients and large fills are limited by pixels. On real After Effects exports that both players draw correctly, files are ready sooner and frames run about level. Many-layer scenes can take longer to show their first frame.</p></div>
         </div>
         <p className="section-lede" style={{ marginBottom: 16 }}>Compared with lottie-web's canvas renderer, the most widely used player, drawing the same pictures. Lower times are better; above 1× in the last column means ygg is faster per frame.</p>
         <BenchTable title="Heavy scenes" rows={bench.heavy} />

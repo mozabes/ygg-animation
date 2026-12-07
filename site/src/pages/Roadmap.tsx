@@ -17,7 +17,7 @@ const NEXT = [
   ['Rust runtime', 'Reads .yggab, evaluates any frame, and draws it on the CPU (tiny-skia) or the GPU (wgpu: Vulkan, Metal, DX12). Every golden frame is compared with the player\'s: the CPU backend matches all 99; the GPU backend matches 95 and the other four differ only in edge anti-aliasing. Text layers and running expressions are still to do, and the code is not published yet.', 'in progress'],
   ['Rust in the browser', 'The same runtime compiled to WebAssembly, drawing with WebGPU from the same shaders. It builds and matches the same golden frames in Chromium; experimental, not packaged, and not yet tried in other browsers.', 'experimental'],
   ['Faster first frame', 'On scenes with thousands of layers the player takes longer than lottie-web to draw its first frame.'],
-  ['Real-file frame time', 'On the GPU canvas, some real After Effects exports play slower than in lottie-web. Finding out why comes first.'],
+  ['Mask-heavy files', 'Files with hundreds of masks spend most of a frame compositing them. Doing that with fewer, smaller surfaces is the next speed work on real files.'],
   ['Merged static layers', 'Draw a run of still layers as one cached surface, so large illustrations cost one blit.'],
   ['Skill for agents', 'A packaged skill that teaches an agent to write, check and preview .ygga.'],
   ['After Effects exporter', 'Export straight to .ygga from the tool motion designers use.'],
