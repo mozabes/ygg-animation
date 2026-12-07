@@ -1,7 +1,7 @@
 # ygg-animation — agent guide
 
 Vector animation format (`.yggab`, FlatBuffers), Lottie → ygga converter, Canvas 2D
-player, React bindings. Read `README.md` for what's supported and how to run things.
+player, UI framework bindings. Read `README.md` for what's supported and how to run things.
 
 ## The reference is lottie-web
 
@@ -36,7 +36,9 @@ string, never a hash, and sets it before loading).
   `../ygg-animation-rs` and `cargo test --release` there.
 - **Portable names.** The format and concept names stay 1:1 with the Rust port, `ygg-animation-rs` (see
   `../ygg-games/CLAUDE.md`). No TS-only encodings.
-- Library entry points are `src/index.ts` and `src/react.ts`. lottie-web is a dev dependency:
+- Library entry points are `src/index.ts`, `react.ts`, `element.ts`, `vue.ts`, `svelte.ts` and `solid.ts` (Solid 2).
+  The element, Vue, Svelte and Solid share `src/controller.ts`: put behavior there, then `npm run build &&
+  npm run check:bindings`. lottie-web is a dev dependency:
   never import it outside `src/player/story-helpers.tsx` and `harness/`.
 
 ## Layout
@@ -88,6 +90,7 @@ npm run dev          # harness :5186
 npm run compare      # with dev running
 npm run golden       # with dev running: player output vs golden/*.png; `node scripts/golden.mjs --update` after an intended change
 npm run storybook    # :6006
+npm run check:bindings   # after npm run build: element, Vue, Svelte, Solid in a real browser
 npm run generate:samples
 npm run bench:calibrate  # with dev running: the numbers for COST in src/player/analysis.ts
 FLUSH=gpu npm run bench:render   # with dev running: against lottie-web on the GPU canvas (the site's numbers)

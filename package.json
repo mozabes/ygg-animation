@@ -17,6 +17,18 @@
     "./element": {
       "types": "./dist/element.d.ts",
       "import": "./dist/element.js"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.js"
+    },
+    "./solid": {
+      "types": "./dist/solid.d.ts",
+      "import": "./dist/solid.js"
+    },
+    "./svelte": {
+      "types": "./dist/svelte.d.ts",
+      "import": "./dist/svelte.js"
     }
   },
   "bin": {
@@ -43,14 +55,18 @@
     "check:images": "node scripts/check-images.mjs",
     "bench:calibrate": "node bench/calibrate.mjs",
     "bench:render": "node bench/render.mjs samples/showcase",
-    "prepare": "npm run build && npm run build:cli"
+    "prepare": "npm run build && npm run build:cli",
+    "check:bindings": "node scripts/check-bindings.mjs"
   },
   "dependencies": {
     "flatbuffers": "^24.3.25"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",
-    "react-dom": "^18.0.0 || ^19.0.0"
+    "react-dom": "^18.0.0 || ^19.0.0",
+    "solid-js": "^2.0.0",
+    "vue": "^3.3.0",
+    "@solidjs/web": "^2.0.0"
   },
   "peerDependenciesMeta": {
     "react": {
@@ -58,9 +74,19 @@
     },
     "react-dom": {
       "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    },
+    "@solidjs/web": {
+      "optional": true
     }
   },
   "devDependencies": {
+    "@solidjs/web": "^2.0.5",
     "@storybook/experimental-addon-test": "8.6.19",
     "@storybook/react": "8.6.19",
     "@storybook/react-vite": "8.6.19",
@@ -72,10 +98,13 @@
     "puppeteer-core": "^25.1.0",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
+    "solid-js": "^2.0.5",
     "storybook": "8.6.19",
+    "svelte": "^5.60.2",
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
-    "vitest": "^3.0.0"
+    "vitest": "^3.0.0",
+    "vue": "^3.5.47"
   },
   "description": "Vector animation: a readable text form for people and agents, a compact binary for shipping, and fast players.",
   "files": [
@@ -84,7 +113,9 @@
     "bin",
     "schema"
   ],
-  "sideEffects": ["./dist/element.js"],
+  "sideEffects": [
+    "./dist/element.js"
+  ],
   "homepage": "https://mozabes.github.io/ygg-animation/",
   "repository": {
     "type": "git",

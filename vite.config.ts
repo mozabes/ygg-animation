@@ -15,13 +15,16 @@ export default defineConfig({
         index: path.resolve(dirname, 'src/index.ts'),
         react: path.resolve(dirname, 'src/react.ts'),
         element: path.resolve(dirname, 'src/element.ts'),
+        vue: path.resolve(dirname, 'src/vue.ts'),
+        solid: path.resolve(dirname, 'src/solid.ts'),
+        svelte: path.resolve(dirname, 'src/svelte.ts'),
       },
       formats: ['es'],
     },
     sourcemap: true,
     minify: true,
     rollupOptions: {
-      external: ['flatbuffers', 'react', 'react-dom', 'react/jsx-runtime'],
+      external: ['flatbuffers', 'react', 'react-dom', 'react/jsx-runtime', 'vue', 'solid-js', '@solidjs/web'],
     },
   },
   test: {

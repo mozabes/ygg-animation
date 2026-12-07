@@ -13,29 +13,14 @@
  *
  * It pauses when scrolled out of view, and does not autoplay for people who prefer reduced motion.
  */
-import { createPlayerFromAnimation, decode } from './player/player.js';
-import type { Fit, PlayerOptions, YggPlayer } from './player/player.js';
+import { createController } from './controller.js';
+import type { YggController, YggControllerOptions } from './controller.js';
+import type { Fit, YggPlayer } from './player/player.js';
 import type { AnimationT } from './schema/ygg-animation.js';
 import type { Overrides } from './player/bindings.js';
-import { parseYgga } from './ygga/index.js';
 
 // On a server there is no HTMLElement; the class must still be definable so importing is safe.
 const Base: typeof HTMLElement = typeof HTMLElement === 'undefined' ? (class {} as never) : HTMLElement;
-
-const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const FITS = new Set<string>(['contain', 'cover', 'fill', 'none']);
-
-/** Bytes of a .yggab / .yggabz, or the text of a .ygga, to an animation. */
-async function load(url: string, signal: AbortSignal): Promise<AnimationT> {
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error(`Could not load ${url}: ${res.status} ${res.statusText}`);
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  // JSON text (.ygga) starts with { after any whitespace; the binary formats never do.
-  let i = 0;
-  while (i < bytes.length && (bytes[i] === 0x20 || bytes[i] === 0x0a || bytes[i] === 0x0d || bytes[i] === 0x09 || bytes[i] === 0xef || bytes[i] === 0xbb || bytes[i] === 0xbf)) i++;
-  if (bytes[i] === 0x7b) return parseYgga(new TextDecoder().decode(bytes));
-  return decode(bytes);
-}
 
 export class YggAnimationElement extends Base {
   static get observedAttributes() {
@@ -43,21 +28,16 @@ export class YggAnimationElement extends Base {
   }
 
   private canvas!: HTMLCanvasElement;
-  private _player: YggPlayer | null = null;
+  private controller!: YggController;
   private _animation: AnimationT | null = null;
   private _overrides: Overrides | null = null;
-  private abort: AbortController | null = null;
-  private visible = true;
-  private wantsPlay = false;
-  private observer: IntersectionObserver | null = null;
-  private generation = 0;
-  private _ready: Promise<void> = Promise.resolve();
 
   constructor() {
     super();
     const root = this.attachShadow({ mode: 'open' });
     root.innerHTML = '<style>:host{display:block;position:relative}canvas{display:block;width:100%;height:auto}</style><canvas part="canvas" role="img"></canvas>';
     this.canvas = root.querySelector('canvas')!;
+    this.controller = createController(this.canvas);
   }
 
   // ─── Properties ───
@@ -75,7 +55,7 @@ export class YggAnimationElement extends Base {
   }
   set animation(a: AnimationT | null) {
     this._animation = a;
-    if (this.isConnected) this.build();
+    this.sync();
   }
 
   get overrides(): Overrides | null {
@@ -83,7 +63,7 @@ export class YggAnimationElement extends Base {
   }
   set overrides(o: Overrides | null) {
     this._overrides = o;
-    this._player?.setOverrides(o);
+    this.controller.setOverrides(o);
   }
 
   get autoplay(): boolean {
@@ -152,87 +132,55 @@ export class YggAnimationElement extends Base {
 
   /** The underlying player, once the animation has loaded. */
   get player(): YggPlayer | null {
-    return this._player;
+    return this.controller.player;
   }
 
   /** Resolves when the current animation is loaded and its images decoded. */
   get ready(): Promise<void> {
-    return this._ready;
+    return this.controller.ready;
   }
 
   // ─── Methods ───
 
   play() {
-    this.wantsPlay = true;
-    if (this.visible) this._player?.play();
+    this.controller.play();
   }
   pause() {
-    this.wantsPlay = false;
-    this._player?.pause();
+    this.controller.pause();
   }
   stop() {
-    this.wantsPlay = false;
-    this._player?.stop();
+    this.controller.stop();
   }
   seek(frame: number) {
-    this._player?.seek(frame);
+    this.controller.seek(frame);
   }
   playMarker(name: string): boolean {
-    const ok = this._player?.playMarker(name) ?? false;
-    if (ok) this.wantsPlay = true;
-    return ok;
+    return this.controller.playMarker(name);
   }
   read(layer: string, path: string, frame?: number): unknown {
-    return this._player?.read(layer, path, frame);
+    return this.controller.read(layer, path, frame);
   }
 
   // ─── Lifecycle ───
 
   connectedCallback() {
-    if (typeof IntersectionObserver === 'function') {
-      this.observer = new IntersectionObserver((entries) => {
-        this.visible = entries[entries.length - 1].isIntersecting;
-        if (!this._player) return;
-        if (!this.visible) this._player.pause();
-        else if (this.wantsPlay) this._player.play();
-      });
-      this.observer.observe(this);
-    }
     this.syncLabel();
-    this.build();
+    this.controller.update(this.options());
+    this.controller.start();
   }
 
   disconnectedCallback() {
-    this.observer?.disconnect();
-    this.observer = null;
-    this.teardown();
+    this.controller.destroy();
   }
 
   attributeChangedCallback(name: string, old: string | null, value: string | null) {
     if (old === value || !this.isConnected) return;
-    const p = this._player;
-    switch (name) {
-      case 'src':
-        this.build();
-        break;
-      case 'autoplay':
-        if (value !== null && p && !reducedMotion()) this.play();
-        break;
-      case 'loop':
-        if (p) p.loop = this.loop;
-        break;
-      case 'speed':
-        if (p) p.speed = this.speed;
-        break;
-      case 'marker':
-        if (value && p) this.playMarker(value);
-        break;
-      case 'label':
-        this.syncLabel();
-        break;
-      default:
-        this.build(); // fit, expressions, cache: options the player is made with
-    }
+    if (name === 'label') this.syncLabel();
+    else this.sync();
+  }
+
+  private sync() {
+    if (this.isConnected) this.controller.update(this.options());
   }
 
   private syncLabel() {
@@ -241,64 +189,26 @@ export class YggAnimationElement extends Base {
     else this.canvas.removeAttribute('aria-label');
   }
 
-  private teardown() {
-    this.abort?.abort();
-    this.abort = null;
-    this.generation++;
-    this._player?.destroy();
-    this._player = null;
-  }
-
-  private options(): PlayerOptions {
-    const fit = this.getAttribute('fit');
+  /** The attributes and properties as controller options; events become DOM events. */
+  private options(): YggControllerOptions {
     const cache = this.getAttribute('cache');
+    const emit = (type: string, detail?: unknown) => this.dispatchEvent(new CustomEvent(type, { detail }));
     return {
-      autoplay: false,
+      src: this.src,
+      animation: this._animation,
+      autoplay: this.autoplay,
       loop: this.loop,
       speed: this.speed,
-      fit: fit && FITS.has(fit) ? (fit as Fit) : undefined,
-      expressions: this.getAttribute('expressions') !== 'false',
+      fit: (this.getAttribute('fit') as Fit | null) ?? undefined,
+      marker: this.getAttribute('marker'),
+      expressions: this.expressions,
       cache: cache === 'false' ? false : cache === 'fast' ? 'fast' : 'exact',
-      overrides: this._overrides ?? undefined,
+      overrides: this._overrides,
+      onReady: () => emit('ready'),
+      onLoop: () => emit('loop'),
+      onComplete: () => emit('complete'),
+      onError: (e) => emit('error', e),
     };
-  }
-
-  /** (Re)create the player from `animation`, or from `src`. */
-  private build() {
-    this.teardown();
-    const generation = this.generation;
-    const abort = (this.abort = new AbortController());
-    const finish = (anim: AnimationT) => {
-      if (generation !== this.generation) return Promise.resolve();
-      const cv = this.canvas;
-      cv.style.aspectRatio = `${anim.width} / ${anim.height}`;
-      const player = createPlayerFromAnimation(cv, anim, this.options());
-      this._player = player;
-      player.onLoop = () => this.dispatchEvent(new CustomEvent('loop'));
-      player.onComplete = () => {
-        this.wantsPlay = false;
-        this.dispatchEvent(new CustomEvent('complete'));
-      };
-      const marker = this.getAttribute('marker');
-      const start = this.autoplay && !reducedMotion();
-      if (marker && player.playMarker(marker)) this.wantsPlay = true;
-      else if (start) this.play();
-      else {
-        // Paused: show a frame that has something in it, as the site's examples do.
-        player.seek(player.inPoint + (player.outPoint - player.inPoint) * 0.35);
-      }
-      if (!this.visible) player.pause();
-      return player.ready.then(() => {
-        if (generation === this.generation) this.dispatchEvent(new CustomEvent('ready'));
-      });
-    };
-    const fail = (e: unknown) => {
-      if ((e as Error)?.name === 'AbortError' || generation !== this.generation) return;
-      this.dispatchEvent(new CustomEvent('error', { detail: e }));
-    };
-    if (this._animation) this._ready = Promise.resolve().then(() => finish(this._animation!)).catch(fail);
-    else if (this.src) this._ready = load(this.src, abort.signal).then(finish).catch(fail);
-    else this._ready = Promise.resolve();
   }
 }
 

@@ -59,12 +59,44 @@ import { PlayerProvider, YggCanvas, PlayerControls } from 'ygg-animation/react';
 </PlayerProvider>;
 ```
 
-Svelte, Solid, Vue, Astro or plain HTML: one custom element, no wrapper.
+Vue 3 (`ygg-animation/vue`):
+
+```vue
+<script setup lang="ts">
+import { YggAnimation } from 'ygg-animation/vue';
+</script>
+<template>
+  <YggAnimation src="/anim.yggab" autoplay loop label="A spinning loader" />
+</template>
+```
+
+Svelte 4 or 5 (`ygg-animation/svelte`), an action on a canvas:
+
+```svelte
+<script>
+  import { ygg } from 'ygg-animation/svelte';
+</script>
+<canvas use:ygg={{ src: '/anim.yggab', autoplay: true, loop: true }} aria-label="A spinning loader"></canvas>
+```
+
+Solid 2 (`ygg-animation/solid`, needs `solid-js` and `@solidjs/web`):
+
+```tsx
+import { YggAnimation } from 'ygg-animation/solid';
+
+<YggAnimation src="/anim.yggab" autoplay loop label="A spinning loader" />;
+```
+
+Astro, Solid 1.x or plain HTML: the custom element.
 
 ```html
 <script type="module">import 'ygg-animation/element';</script>
 <ygg-animation src="/anim.yggab" autoplay loop label="A spinning loader"></ygg-animation>
 ```
+
+The element and the Vue, Svelte and Solid bindings share one controller, so they behave alike: `src` or
+`animation`, `autoplay` (not for people who prefer reduced motion), `loop` (off unless asked), `marker`,
+`overrides`, pause while out of view. `npm run check:bindings` runs all four in a browser.
 
 Convert in code (works in the browser too):
 

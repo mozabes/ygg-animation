@@ -7,7 +7,10 @@
   "include": [
     "src/index.ts",
     "src/react.ts",
-    "src/element.ts"
+    "src/element.ts",
+    "src/vue.ts",
+    "src/solid.ts",
+    "src/svelte.ts"
   ],
   "exclude": [
     "node_modules",

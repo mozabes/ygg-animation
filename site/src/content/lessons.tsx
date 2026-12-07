@@ -35,47 +35,40 @@ const FRAMEWORKS: Record<string, { lang: 'ts' | 'sh'; code: string }> = {
   },
   Vue: {
     lang: 'ts',
-    code: `// vite.config.js: tell Vue the tag is not a Vue component
-vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'ygg-animation' } } })
-
-<script setup>
-import 'ygg-animation/element';
+    code: `<script setup lang="ts">
+import { ref } from 'vue';
+import { YggAnimation } from 'ygg-animation/vue';
+const speed = ref(1);
 </script>
 <template>
-  <ygg-animation src="/anim.yggab" autoplay loop :speed="speed" label="A spinning loader" />
+  <YggAnimation src="/anim.yggab" autoplay loop :speed="speed" label="A spinning loader"
+    @complete="done" />
 </template>`,
   },
   Svelte: {
     lang: 'ts',
     code: `<script>
-  import 'ygg-animation/element';
-  let speed = 1;
+  import { ygg } from 'ygg-animation/svelte';
+  let speed = $state(1);
 </script>
 
-<ygg-animation src="/anim.yggab" autoplay loop {speed} label="A spinning loader" />
-
-// TypeScript: declare the tag once, in a .d.ts (Svelte 5)
-import type { YggAnimationElement } from 'ygg-animation/element';
-declare module 'svelte/elements' {
-  interface SvelteHTMLElements {
-    'ygg-animation': Partial<YggAnimationElement> & { class?: string; style?: string };
-  }
-}`,
+<canvas use:ygg={{ src: '/anim.yggab', autoplay: true, loop: true, speed }}
+  aria-label="A spinning loader"></canvas>`,
   },
   Solid: {
     lang: 'ts',
-    code: `import 'ygg-animation/element';
+    code: `// Solid 2 (with @solidjs/web)
+import { createSignal } from 'solid-js';
+import { YggAnimation } from 'ygg-animation/solid';
 
-const Loader = () => <ygg-animation src="/anim.yggab" autoplay loop label="A spinning loader" />;
+const Loader = () => {
+  const [speed] = createSignal(1);
+  return <YggAnimation src="/anim.yggab" autoplay loop speed={speed()} label="A spinning loader" />;
+};
 
-// TypeScript: declare the tag once, in a .d.ts
-import 'solid-js';
-import type { YggAnimationElement } from 'ygg-animation/element';
-declare module 'solid-js' {
-  namespace JSX {
-    interface IntrinsicElements { 'ygg-animation': Partial<YggAnimationElement> & JSX.HTMLAttributes<YggAnimationElement> }
-  }
-}`,
+// Solid 1.x: use the element instead
+import 'ygg-animation/element';
+<ygg-animation src="/anim.yggab" autoplay loop label="A spinning loader" />;`,
   },
   Astro: {
     lang: 'ts',
@@ -496,16 +489,17 @@ export const lessons: Lesson[] = [
     slug: 'frameworks',
     title: 'In your framework',
     group: 'Dynamic',
-    blurb: 'One tag for Svelte, Solid, Vue, Astro, React and plain HTML.',
+    blurb: 'React, Vue, Svelte and Solid bindings, and a tag for everything else.',
     body: () => (
       <>
-        <p className="lede">Every framework can write a tag. <code>ygg-animation/element</code> defines one, <code>&lt;ygg-animation&gt;</code>, so the same player works in all of them with no wrapper to install. React also has its own bindings, shown earlier.</p>
+        <p className="lede">Vue, Svelte, Solid and React have their own bindings. Everything else can write a tag: <code>ygg-animation/element</code> defines <code>&lt;ygg-animation&gt;</code>. The demo below is that tag.</p>
         <ElementDemo />
-        <p>Import the element once (that defines the tag), then use it like an <code>&lt;img&gt;</code>:</p>
+        <p>Pick yours:</p>
         <FrameworkTabs />
+        <p>The tag and the Vue, Svelte and Solid bindings run on the same controller, so the settings below mean the same in each. In the bindings they are props or options with the same names, and you give <code>overrides</code> or an in-memory <code>animation</code> the same way.</p>
         <h2>What you can set</h2>
         <div className="table-wrap"><table>
-          <thead><tr><th>Attribute</th><th>Does</th></tr></thead>
+          <thead><tr><th>Setting</th><th>Does</th></tr></thead>
           <tbody>
             <tr><td><code>src</code></td><td>The file: <code>.yggab</code>, <code>.yggabz</code> or <code>.ygga</code>. A file that is not an animation is an <code>error</code> event with a message.</td></tr>
             <tr><td><code>autoplay</code>, <code>loop</code></td><td>Start playing; repeat. <code>loop="3"</code> repeats three times. People who prefer reduced motion get a still frame instead of autoplay.</td></tr>
@@ -515,9 +509,9 @@ export const lessons: Lesson[] = [
             <tr><td><code>label</code></td><td>The accessible name. Without one the canvas is silent to screen readers.</td></tr>
           </tbody>
         </table></div>
-        <p>From script: the properties <code>animation</code> (an animation already in memory), <code>overrides</code> (as in the last lesson), <code>player</code> and <code>ready</code>; the methods <code>play()</code>, <code>pause()</code>, <code>stop()</code>, <code>seek(frame)</code>, <code>playMarker(name)</code> and <code>read(layer, path)</code>; the events <code>ready</code>, <code>loop</code>, <code>complete</code> and <code>error</code>. It pauses itself while scrolled out of view, and the canvas is <code>::part(canvas)</code> if you need to style it.</p>
+        <p>From script, on the element: the properties <code>animation</code> (an animation already in memory), <code>overrides</code> (as in the last lesson), <code>player</code> and <code>ready</code>; the methods <code>play()</code>, <code>pause()</code>, <code>stop()</code>, <code>seek(frame)</code>, <code>playMarker(name)</code> and <code>read(layer, path)</code>; the events <code>ready</code>, <code>loop</code>, <code>complete</code> and <code>error</code>. It pauses itself while scrolled out of view, and the canvas is <code>::part(canvas)</code> if you need to style it.</p>
         <Callout kind="agent">
-          <p>The import is safe on a server: in Node it defines nothing, so Astro, SvelteKit and Solid Start can import it anywhere and the tag upgrades in the browser. In Vue, tell the compiler the tag is a custom element. In Solid and Svelte with TypeScript, declare the tag once so it type-checks (snippets above; both were checked with <code>tsc</code> and <code>svelte-check</code>).</p>
+          <p>Every import is safe on a server. Vue: <code>YggAnimation</code> emits <code>ready</code>, <code>loop</code>, <code>complete</code>, <code>frame</code>, <code>error</code>; a template ref has the methods. Svelte: <code>use:ygg</code> takes <code>onReady</code>, <code>onLoop</code>, <code>onComplete</code>, <code>onFrame</code>, <code>onError</code> and <code>onController</code>; pass a new object to change anything. Solid 2: the same callbacks as props. <code>loop</code> is off unless you set it.</p>
         </Callout>
       </>
     ),

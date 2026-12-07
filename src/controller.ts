@@ -1,0 +1,236 @@
+/**
+ * What every UI binding does with a canvas: load, make the player, keep it in step with changing
+ * options, pause out of view, respect reduced motion, and clean up. `<ygg-animation>` and the Vue,
+ * Solid and Svelte bindings are thin layers over this, so they behave the same way.
+ */
+import { createPlayerFromAnimation, decode } from './player/player.js';
+import type { Fit, PlayerOptions, YggPlayer } from './player/player.js';
+import type { AnimationT } from './schema/ygg-animation.js';
+import type { Overrides } from './player/bindings.js';
+import { parseYgga } from './ygga/index.js';
+
+export interface YggOptions extends Omit<PlayerOptions, 'overrides' | 'autoplay' | 'loop'> {
+  /** A .yggab, .yggabz or .ygga URL. */
+  src?: string | null;
+  /** An animation already in memory (used instead of `src`). */
+  animation?: AnimationT | null;
+  /** Play once loaded. Ignored for people who prefer reduced motion. Default false. */
+  autoplay?: boolean;
+  /** true loops forever, a number plays that many times. Default false: play once. */
+  loop?: boolean | number;
+  /** A named range to play. */
+  marker?: string | null;
+  overrides?: Overrides | null;
+}
+
+export interface YggEvents {
+  /** The animation is loaded and its images decoded. */
+  onReady?: (player: YggPlayer) => void;
+  onLoop?: () => void;
+  onComplete?: () => void;
+  onFrame?: (frame: number) => void;
+  /** Loading or setting up failed. Without a handler the error is logged. */
+  onError?: (error: unknown) => void;
+}
+
+export type YggControllerOptions = YggOptions & YggEvents;
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FITS = new Set<string>(['contain', 'cover', 'fill', 'none']);
+
+/** Bytes of a .yggab / .yggabz, or the text of a .ygga, to an animation. */
+async function load(url: string, signal: AbortSignal): Promise<AnimationT> {
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Could not load ${url}: ${res.status} ${res.statusText}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  // JSON text (.ygga) starts with { after any whitespace; the binary formats never do.
+  let i = 0;
+  while (i < bytes.length && (bytes[i] === 0x20 || bytes[i] === 0x0a || bytes[i] === 0x0d || bytes[i] === 0x09 || bytes[i] === 0xef || bytes[i] === 0xbb || bytes[i] === 0xbf)) i++;
+  if (bytes[i] === 0x7b) return parseYgga(new TextDecoder().decode(bytes));
+  return decode(bytes);
+}
+
+const fitOf = (o: YggOptions): Fit => (o.fit && FITS.has(o.fit) ? o.fit : 'contain');
+const sameSegment = (a?: [number, number] | null, b?: [number, number] | null) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
+
+/** Do these two need different players, or can the running one be adjusted? */
+const needsRebuild = (a: YggOptions, b: YggOptions) =>
+  (a.src ?? null) !== (b.src ?? null) ||
+  (a.animation ?? null) !== (b.animation ?? null) ||
+  fitOf(a) !== fitOf(b) ||
+  (a.expressions ?? true) !== (b.expressions ?? true) ||
+  (a.cache ?? 'exact') !== (b.cache ?? 'exact') ||
+  (a.subframes ?? true) !== (b.subframes ?? true) ||
+  a.dpr !== b.dpr ||
+  a.imageBase !== b.imageBase;
+
+export interface YggController {
+  /** The underlying player, once the animation has loaded. */
+  readonly player: YggPlayer | null;
+  /** Resolves when the current animation is loaded (also when it failed; see `onError`). */
+  readonly ready: Promise<void>;
+  /** Load and begin watching the canvas. */
+  start(): void;
+  /** Give the whole new set of options; only what changed is applied. */
+  update(options: YggControllerOptions): void;
+  play(): void;
+  pause(): void;
+  stop(): void;
+  seek(frame: number): void;
+  playMarker(name: string): boolean;
+  setOverrides(overrides: Overrides | null): void;
+  read(layer: string, path: string, frame?: number): unknown;
+  /** Release the player and observers. `start()` may be called again. */
+  destroy(): void;
+}
+
+export function createController(canvas: HTMLCanvasElement, initial: YggControllerOptions = {}): YggController {
+  let options: YggControllerOptions = { ...initial };
+  let player: YggPlayer | null = null;
+  let abort: AbortController | null = null;
+  let observer: IntersectionObserver | null = null;
+  let ready: Promise<void> = Promise.resolve();
+  let generation = 0;
+  let visible = true;
+  let wantsPlay = false;
+  let running = false;
+
+  const play = () => {
+    wantsPlay = true;
+    if (visible) player?.play();
+  };
+
+  const teardown = () => {
+    abort?.abort();
+    abort = null;
+    generation++;
+    player?.destroy();
+    player = null;
+  };
+
+  const fail = (e: unknown) => {
+    if (options.onError) options.onError(e);
+    else console.error('ygg-animation:', e);
+  };
+
+  /** (Re)create the player from `animation`, or from `src`. */
+  const build = () => {
+    teardown();
+    const mine = generation;
+    const controller = (abort = new AbortController());
+    const finish = (anim: AnimationT) => {
+      if (mine !== generation) return Promise.resolve();
+      canvas.style.aspectRatio = `${anim.width} / ${anim.height}`;
+      const made = createPlayerFromAnimation(canvas, anim, {
+        autoplay: false,
+        loop: options.loop ?? false,
+        speed: options.speed,
+        direction: options.direction,
+        segment: options.segment,
+        dpr: options.dpr,
+        fit: fitOf(options),
+        subframes: options.subframes,
+        expressions: options.expressions ?? true,
+        cache: options.cache ?? 'exact',
+        overrides: options.overrides ?? undefined,
+        images: options.images,
+        imageBase: options.imageBase,
+        imageLoader: options.imageLoader,
+      });
+      player = made;
+      made.onFrame = (frame) => options.onFrame?.(frame);
+      made.onLoop = () => options.onLoop?.();
+      made.onComplete = () => {
+        wantsPlay = false;
+        options.onComplete?.();
+      };
+      if (options.marker && made.playMarker(options.marker)) wantsPlay = true;
+      else if (options.autoplay && !reducedMotion()) play();
+      // Paused: show a frame that has something in it.
+      else made.seek(made.inPoint + (made.outPoint - made.inPoint) * 0.35);
+      if (!visible) made.pause();
+      return made.ready.then(() => {
+        if (mine === generation) options.onReady?.(made);
+      });
+    };
+    const failed = (e: unknown) => {
+      if ((e as Error)?.name === 'AbortError' || mine !== generation) return;
+      fail(e);
+    };
+    const { animation, src } = options;
+    if (animation) ready = Promise.resolve().then(() => finish(animation)).catch(failed);
+    else if (src) ready = load(src, controller.signal).then(finish).catch(failed);
+    else ready = Promise.resolve();
+  };
+
+  return {
+    get player() {
+      return player;
+    },
+    get ready() {
+      return ready;
+    },
+    start() {
+      if (running) return;
+      running = true;
+      if (typeof IntersectionObserver === 'function') {
+        observer = new IntersectionObserver((entries) => {
+          visible = entries[entries.length - 1].isIntersecting;
+          if (!player) return;
+          if (!visible) player.pause();
+          else if (wantsPlay) player.play();
+        });
+        observer.observe(canvas);
+      }
+      build();
+    },
+    update(next) {
+      const prev = options;
+      options = { ...next };
+      if (!running) return;
+      if (needsRebuild(prev, options)) return build();
+      if (options.autoplay && !prev.autoplay && !reducedMotion()) play();
+      const p = player;
+      if (!p) return; // still loading: the player is made with the new options
+      if ((options.loop ?? false) !== (prev.loop ?? false)) p.loop = options.loop ?? false;
+      if ((options.speed ?? 1) !== (prev.speed ?? 1)) p.speed = options.speed ?? 1;
+      if ((options.direction ?? 1) !== (prev.direction ?? 1)) p.direction = options.direction ?? 1;
+      if (!sameSegment(options.segment, prev.segment)) p.setSegment(options.segment ?? null);
+      if ((options.overrides ?? null) !== (prev.overrides ?? null)) p.setOverrides(options.overrides ?? null);
+      for (const id of new Set([...Object.keys(prev.images ?? {}), ...Object.keys(options.images ?? {})])) {
+        if (options.images?.[id] !== prev.images?.[id]) void p.setImage(id, options.images?.[id] ?? null);
+      }
+      if (options.marker && options.marker !== prev.marker && p.playMarker(options.marker)) wantsPlay = true;
+    },
+    play,
+    pause() {
+      wantsPlay = false;
+      player?.pause();
+    },
+    stop() {
+      wantsPlay = false;
+      player?.stop();
+    },
+    seek(frame) {
+      player?.seek(frame);
+    },
+    playMarker(name) {
+      const ok = player?.playMarker(name) ?? false;
+      if (ok) wantsPlay = true;
+      return ok;
+    },
+    setOverrides(overrides) {
+      options = { ...options, overrides };
+      player?.setOverrides(overrides);
+    },
+    read(layer, path, frame) {
+      return player?.read(layer, path, frame);
+    },
+    destroy() {
+      running = false;
+      observer?.disconnect();
+      observer = null;
+      teardown();
+    },
+  };
+}

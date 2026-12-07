@@ -1,0 +1,64 @@
+/**
+ * Solid 2 binding. (Solid 1.x has a different API: use `<ygg-animation>` there.)
+ *
+ *   import { YggAnimation } from 'ygg-animation/solid';
+ *
+ *   <YggAnimation src="/anim.yggab" autoplay loop label="A flower" onComplete={done} />
+ *
+ * Every prop is reactive. `onController` hands over `play`, `pause`, `stop`, `seek`, `playMarker`,
+ * `read` and `player`. `class` and `style` go to the canvas. `overrides` is compared by identity.
+ * Written without JSX, so it needs no Solid compiler step of its own; it renders on the server as
+ * an empty canvas.
+ */
+import { createComponent, createEffect, onSettled, untrack } from 'solid-js';
+import { dynamic } from '@solidjs/web';
+import type { JSX } from '@solidjs/web';
+import { createController } from './controller.js';
+import type { YggController, YggControllerOptions } from './controller.js';
+
+export type { YggController, YggControllerOptions, YggOptions, YggEvents } from './controller.js';
+
+export interface YggAnimationProps extends YggControllerOptions {
+  /** The canvas's accessible name. */
+  label?: string;
+  class?: string;
+  style?: JSX.CSSProperties;
+  onController?: (controller: YggController) => void;
+}
+
+const KEYS = [
+  'src', 'animation', 'autoplay', 'loop', 'speed', 'direction', 'segment', 'marker', 'fit', 'subframes', 'expressions',
+  'cache', 'dpr', 'overrides', 'images', 'imageBase', 'imageLoader', 'onReady', 'onLoop', 'onComplete', 'onFrame', 'onError',
+] as const;
+
+const Canvas = /* @__PURE__ */ dynamic(() => 'canvas' as const);
+
+export function YggAnimation(props: YggAnimationProps): JSX.Element {
+  let canvas: HTMLCanvasElement | undefined;
+  let controller: YggController | undefined;
+  // Reading each prop here is what makes the effect below follow it.
+  const options = (): YggControllerOptions => Object.fromEntries(KEYS.map((k) => [k, props[k]])) as YggControllerOptions;
+
+  createEffect(options, (next) => controller?.update(next));
+  onSettled(() => {
+    const made = createController(canvas!, untrack(options));
+    controller = made;
+    made.start();
+    untrack(() => props.onController)?.(made);
+    return () => made.destroy();
+  });
+
+  return createComponent(Canvas, {
+    role: 'img',
+    ref: (el: HTMLCanvasElement) => (canvas = el),
+    get 'aria-label'() {
+      return props.label;
+    },
+    get class() {
+      return props.class;
+    },
+    get style() {
+      return { display: 'block', width: '100%', ...props.style };
+    },
+  });
+}

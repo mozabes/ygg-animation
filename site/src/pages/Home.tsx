@@ -127,7 +127,7 @@ export function Home() {
               Write it, check it, build it, play it. Reach into a running animation from code with property overrides: wire a slider to a layer's rotation in one line.
             </p>
             <p className="section-lede" style={{ marginBottom: 16 }}>
-              Plays today in plain JavaScript, React, and as a <code>&lt;ygg-animation&gt;</code> tag for Svelte, Solid, Vue, Astro and plain HTML. The <code>ygga</code> command line checks, builds and converts. A Rust runtime reads the same files and draws them on the CPU and on the GPU.
+              Plays today in plain JavaScript, React, Vue, Svelte and Solid, and as a <code>&lt;ygg-animation&gt;</code> tag for Astro and plain HTML. The <code>ygga</code> command line checks, builds and converts. A Rust runtime reads the same files and draws them on the CPU and on the GPU.
             </p>
             <p><Link to="/learn/overrides">Try the sliders live →</Link></p>
           </div>
