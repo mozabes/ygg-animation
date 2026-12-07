@@ -50,10 +50,9 @@ import {
   type ShapePaths,
 } from './geometry.js';
 import {
-  mergeGradientStops,
+  resolveGradient,
   motionAngle,
   resolveColor,
-  resolveGradientRaw,
   resolvePath,
   resolveScalar,
   resolveVector,
@@ -1275,10 +1274,4 @@ function gradient(ctx: Ctx2D, g: GradientFillShapeT | GradientStrokeShapeT, fram
   return grad;
 }
 
-function gradientStops(g: GradientFillShapeT | GradientStrokeShapeT, frame: number): [number, number, number, number, number][] {
-  if (g.colorStopCount > 0) return mergeGradientStops(resolveGradientRaw(g.rawStops, g.rawStopsKeyframes, frame), g.colorStopCount);
-  // Files from before raw stops: already merged as [pos, r, g, b, a].
-  const out: [number, number, number, number, number][] = [];
-  for (let i = 0; i + 4 < g.stops.length + 1; i += 5) out.push([g.stops[i], g.stops[i + 1], g.stops[i + 2], g.stops[i + 3], g.stops[i + 4]]);
-  return out;
-}
+const gradientStops = (g: GradientFillShapeT | GradientStrokeShapeT, frame: number) => resolveGradient(g.stops, g.stopsKeyframes, frame);

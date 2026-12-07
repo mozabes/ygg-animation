@@ -5,10 +5,11 @@
 import * as flatbuffers from 'flatbuffers';
 
 import { BezierHandle, BezierHandleT } from '../ygg-animation/bezier-handle.js';
+import { GradientStops, GradientStopsT } from '../ygg-animation/gradient-stops.js';
 
 
 /**
- * Animated gradient: the raw stop array at each keyframe (same layout as raw_stops).
+ * Animated gradient: the stops at a time. Stops are interpolated pairwise, up to the shorter list.
  */
 export class GradientKeyframe implements flatbuffers.IUnpackableObject<GradientKeyframeT> {
   bb: flatbuffers.ByteBuffer|null = null;
@@ -33,19 +34,9 @@ time():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
-stops(index: number):number|null {
+stops(obj?:GradientStops):GradientStops|null {
   const offset = this.bb!.__offset(this.bb_pos, 6);
-  return offset ? this.bb!.readFloat32(this.bb!.__vector(this.bb_pos + offset) + index * 4) : 0;
-}
-
-stopsLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 6);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
-stopsArray():Float32Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 6);
-  return offset ? new Float32Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+  return offset ? (obj || new GradientStops()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
 }
 
 easing(obj?:BezierHandle):BezierHandle|null {
@@ -70,23 +61,6 @@ static addStops(builder:flatbuffers.Builder, stopsOffset:flatbuffers.Offset) {
   builder.addFieldOffset(1, stopsOffset, 0);
 }
 
-static createStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array):flatbuffers.Offset;
-/**
- * @deprecated This Uint8Array overload will be removed in the future.
- */
-static createStopsVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
-static createStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array|Uint8Array):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addFloat32(data[i]!);
-  }
-  return builder.endVector();
-}
-
-static startStopsVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
-}
-
 static addEasing(builder:flatbuffers.Builder, easingOffset:flatbuffers.Offset) {
   builder.addFieldStruct(2, easingOffset, 0);
 }
@@ -104,7 +78,7 @@ static endGradientKeyframe(builder:flatbuffers.Builder):flatbuffers.Offset {
 unpack(): GradientKeyframeT {
   return new GradientKeyframeT(
     this.time(),
-    this.bb!.createScalarList<number>(this.stops.bind(this), this.stopsLength()),
+    (this.stops() !== null ? this.stops()!.unpack() : null),
     (this.easing() !== null ? this.easing()!.unpack() : null),
     this.hold()
   );
@@ -113,7 +87,7 @@ unpack(): GradientKeyframeT {
 
 unpackTo(_o: GradientKeyframeT): void {
   _o.time = this.time();
-  _o.stops = this.bb!.createScalarList<number>(this.stops.bind(this), this.stopsLength());
+  _o.stops = (this.stops() !== null ? this.stops()!.unpack() : null);
   _o.easing = (this.easing() !== null ? this.easing()!.unpack() : null);
   _o.hold = this.hold();
 }
@@ -122,14 +96,14 @@ unpackTo(_o: GradientKeyframeT): void {
 export class GradientKeyframeT implements flatbuffers.IGeneratedObject {
 constructor(
   public time: number = 0.0,
-  public stops: (number)[] = [],
+  public stops: GradientStopsT|null = null,
   public easing: BezierHandleT|null = null,
   public hold: boolean = false
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
-  const stops = GradientKeyframe.createStopsVector(builder, this.stops);
+  const stops = (this.stops !== null ? this.stops!.pack(builder) : 0);
 
   GradientKeyframe.startGradientKeyframe(builder);
   GradientKeyframe.addTime(builder, this.time);

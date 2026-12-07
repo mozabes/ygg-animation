@@ -79,7 +79,7 @@ function containsAnimation(node: unknown): boolean {
   if (!node || typeof node !== 'object') return false;
   if (animated(node)) return true;
   if (Array.isArray(node)) return node.some(containsAnimation);
-  if ((node instanceof GradientFillShapeT || node instanceof GradientStrokeShapeT) && node.rawStopsKeyframes.length > 0) return true;
+  if ((node instanceof GradientFillShapeT || node instanceof GradientStrokeShapeT) && node.stopsKeyframes.length > 0) return true;
   for (const v of Object.values(node)) if (v && typeof v === 'object' && containsAnimation(v)) return true;
   return false;
 }

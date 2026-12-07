@@ -113,13 +113,13 @@ const GRADIENT_FILL: Spec = {
   name: 'gradientFill',
   make: () => new S.GradientFillShapeT(),
   fields: { ...gradientFields, rule: en(S.FillRule) },
-  extraKeys: ['colorStops', 'alphaStops', 'keys', 'mergedStops'],
+  extraKeys: ['colorStops', 'alphaStops', 'keys'],
 };
 const GRADIENT_STROKE: Spec = {
   name: 'gradientStroke',
   make: () => new S.GradientStrokeShapeT(),
   fields: { ...gradientFields, width: scalar, lineCap: en(S.LineCap), lineJoin: en(S.LineJoin), miterLimit: num, dashes: list(() => DASH) },
-  extraKeys: ['colorStops', 'alphaStops', 'keys', 'mergedStops'],
+  extraKeys: ['colorStops', 'alphaStops', 'keys'],
 };
 const TRIM: Spec = { name: 'trim', make: () => new S.TrimShapeT(), fields: { start: scalar, end: scalar, offset: scalar, mode: en(S.TrimMode) } };
 const TRANSFORM_SHAPE: Spec = { name: 'transform', make: () => new S.TransformShapeT(), fields: {}, inline: inlineTransform };

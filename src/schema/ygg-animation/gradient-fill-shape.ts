@@ -8,6 +8,7 @@ import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scala
 import { AnimatedVector, AnimatedVectorT } from '../ygg-animation/animated-vector.js';
 import { FillRule } from '../ygg-animation/fill-rule.js';
 import { GradientKeyframe, GradientKeyframeT } from '../ygg-animation/gradient-keyframe.js';
+import { GradientStops, GradientStopsT } from '../ygg-animation/gradient-stops.js';
 import { GradientType } from '../ygg-animation/gradient-type.js';
 import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
 import { StaticScalar, StaticScalarT } from '../ygg-animation/static-scalar.js';
@@ -58,76 +59,41 @@ endPoint<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
-/**
- * Merged stops: [stop, r, g, b, a, ...] — 5 floats per stop
- */
-stops(index: number):number|null {
+stops(obj?:GradientStops):GradientStops|null {
   const offset = this.bb!.__offset(this.bb_pos, 14);
-  return offset ? this.bb!.readFloat32(this.bb!.__vector(this.bb_pos + offset) + index * 4) : 0;
+  return offset ? (obj || new GradientStops()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
 }
 
-stopsLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 14);
+/**
+ * When set, the stops animate and these supersede `stops`.
+ */
+stopsKeyframes(index: number, obj?:GradientKeyframe):GradientKeyframe|null {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
+  return offset ? (obj || new GradientKeyframe()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+stopsKeyframesLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
-stopsArray():Float32Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 14);
-  return offset ? new Float32Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
-}
-
 opacityType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 16);
+  const offset = this.bb!.__offset(this.bb_pos, 18);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
 }
 
 opacity<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 18);
+  const offset = this.bb!.__offset(this.bb_pos, 20);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 rule():FillRule {
-  const offset = this.bb!.__offset(this.bb_pos, 20);
+  const offset = this.bb!.__offset(this.bb_pos, 22);
   return offset ? this.bb!.readInt8(this.bb_pos + offset) : FillRule.NonZero;
 }
 
-/**
- * Lottie's own stop layout: color_stop_count x [pos, r, g, b], then optional
- * [pos, alpha] opacity stops. Supersedes `stops` when color_stop_count > 0, because the
- * opacity stops have their own positions and the stops can be animated.
- */
-colorStopCount():number {
-  const offset = this.bb!.__offset(this.bb_pos, 22);
-  return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
-}
-
-rawStops(index: number):number|null {
-  const offset = this.bb!.__offset(this.bb_pos, 24);
-  return offset ? this.bb!.readFloat32(this.bb!.__vector(this.bb_pos + offset) + index * 4) : 0;
-}
-
-rawStopsLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 24);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
-rawStopsArray():Float32Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 24);
-  return offset ? new Float32Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
-}
-
-rawStopsKeyframes(index: number, obj?:GradientKeyframe):GradientKeyframe|null {
-  const offset = this.bb!.__offset(this.bb_pos, 26);
-  return offset ? (obj || new GradientKeyframe()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
-}
-
-rawStopsKeyframesLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 26);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
 highlightLengthType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 28);
+  const offset = this.bb!.__offset(this.bb_pos, 24);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
 }
 
@@ -135,22 +101,22 @@ highlightLengthType():ScalarValue {
  * Radial only: focal point offset as a fraction of the radius, and its angle (degrees).
  */
 highlightLength<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 30);
+  const offset = this.bb!.__offset(this.bb_pos, 26);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 highlightAngleType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 32);
+  const offset = this.bb!.__offset(this.bb_pos, 28);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
 }
 
 highlightAngle<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 34);
+  const offset = this.bb!.__offset(this.bb_pos, 30);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 static startGradientFillShape(builder:flatbuffers.Builder) {
-  builder.startObject(16);
+  builder.startObject(14);
 }
 
 static addGradientType(builder:flatbuffers.Builder, gradientType:GradientType) {
@@ -177,65 +143,11 @@ static addStops(builder:flatbuffers.Builder, stopsOffset:flatbuffers.Offset) {
   builder.addFieldOffset(5, stopsOffset, 0);
 }
 
-static createStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array):flatbuffers.Offset;
-/**
- * @deprecated This Uint8Array overload will be removed in the future.
- */
-static createStopsVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
-static createStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array|Uint8Array):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addFloat32(data[i]!);
-  }
-  return builder.endVector();
+static addStopsKeyframes(builder:flatbuffers.Builder, stopsKeyframesOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(6, stopsKeyframesOffset, 0);
 }
 
-static startStopsVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
-}
-
-static addOpacityType(builder:flatbuffers.Builder, opacityType:ScalarValue) {
-  builder.addFieldInt8(6, opacityType, ScalarValue.NONE);
-}
-
-static addOpacity(builder:flatbuffers.Builder, opacityOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(7, opacityOffset, 0);
-}
-
-static addRule(builder:flatbuffers.Builder, rule:FillRule) {
-  builder.addFieldInt8(8, rule, FillRule.NonZero);
-}
-
-static addColorStopCount(builder:flatbuffers.Builder, colorStopCount:number) {
-  builder.addFieldInt32(9, colorStopCount, 0);
-}
-
-static addRawStops(builder:flatbuffers.Builder, rawStopsOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(10, rawStopsOffset, 0);
-}
-
-static createRawStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array):flatbuffers.Offset;
-/**
- * @deprecated This Uint8Array overload will be removed in the future.
- */
-static createRawStopsVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
-static createRawStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array|Uint8Array):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addFloat32(data[i]!);
-  }
-  return builder.endVector();
-}
-
-static startRawStopsVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
-}
-
-static addRawStopsKeyframes(builder:flatbuffers.Builder, rawStopsKeyframesOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(11, rawStopsKeyframesOffset, 0);
-}
-
-static createRawStopsKeyframesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+static createStopsKeyframesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
   builder.startVector(4, data.length, 4);
   for (let i = data.length - 1; i >= 0; i--) {
     builder.addOffset(data[i]!);
@@ -243,24 +155,36 @@ static createRawStopsKeyframesVector(builder:flatbuffers.Builder, data:flatbuffe
   return builder.endVector();
 }
 
-static startRawStopsKeyframesVector(builder:flatbuffers.Builder, numElems:number) {
+static startStopsKeyframesVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
+static addOpacityType(builder:flatbuffers.Builder, opacityType:ScalarValue) {
+  builder.addFieldInt8(7, opacityType, ScalarValue.NONE);
+}
+
+static addOpacity(builder:flatbuffers.Builder, opacityOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(8, opacityOffset, 0);
+}
+
+static addRule(builder:flatbuffers.Builder, rule:FillRule) {
+  builder.addFieldInt8(9, rule, FillRule.NonZero);
+}
+
 static addHighlightLengthType(builder:flatbuffers.Builder, highlightLengthType:ScalarValue) {
-  builder.addFieldInt8(12, highlightLengthType, ScalarValue.NONE);
+  builder.addFieldInt8(10, highlightLengthType, ScalarValue.NONE);
 }
 
 static addHighlightLength(builder:flatbuffers.Builder, highlightLengthOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(13, highlightLengthOffset, 0);
+  builder.addFieldOffset(11, highlightLengthOffset, 0);
 }
 
 static addHighlightAngleType(builder:flatbuffers.Builder, highlightAngleType:ScalarValue) {
-  builder.addFieldInt8(14, highlightAngleType, ScalarValue.NONE);
+  builder.addFieldInt8(12, highlightAngleType, ScalarValue.NONE);
 }
 
 static addHighlightAngle(builder:flatbuffers.Builder, highlightAngleOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(15, highlightAngleOffset, 0);
+  builder.addFieldOffset(13, highlightAngleOffset, 0);
 }
 
 static endGradientFillShape(builder:flatbuffers.Builder):flatbuffers.Offset {
@@ -268,26 +192,6 @@ static endGradientFillShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createGradientFillShape(builder:flatbuffers.Builder, gradientType:GradientType, startPointType:VectorValue, startPointOffset:flatbuffers.Offset, endPointType:VectorValue, endPointOffset:flatbuffers.Offset, stopsOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, rule:FillRule, colorStopCount:number, rawStopsOffset:flatbuffers.Offset, rawStopsKeyframesOffset:flatbuffers.Offset, highlightLengthType:ScalarValue, highlightLengthOffset:flatbuffers.Offset, highlightAngleType:ScalarValue, highlightAngleOffset:flatbuffers.Offset):flatbuffers.Offset {
-  GradientFillShape.startGradientFillShape(builder);
-  GradientFillShape.addGradientType(builder, gradientType);
-  GradientFillShape.addStartPointType(builder, startPointType);
-  GradientFillShape.addStartPoint(builder, startPointOffset);
-  GradientFillShape.addEndPointType(builder, endPointType);
-  GradientFillShape.addEndPoint(builder, endPointOffset);
-  GradientFillShape.addStops(builder, stopsOffset);
-  GradientFillShape.addOpacityType(builder, opacityType);
-  GradientFillShape.addOpacity(builder, opacityOffset);
-  GradientFillShape.addRule(builder, rule);
-  GradientFillShape.addColorStopCount(builder, colorStopCount);
-  GradientFillShape.addRawStops(builder, rawStopsOffset);
-  GradientFillShape.addRawStopsKeyframes(builder, rawStopsKeyframesOffset);
-  GradientFillShape.addHighlightLengthType(builder, highlightLengthType);
-  GradientFillShape.addHighlightLength(builder, highlightLengthOffset);
-  GradientFillShape.addHighlightAngleType(builder, highlightAngleType);
-  GradientFillShape.addHighlightAngle(builder, highlightAngleOffset);
-  return GradientFillShape.endGradientFillShape(builder);
-}
 
 unpack(): GradientFillShapeT {
   return new GradientFillShapeT(
@@ -304,7 +208,8 @@ unpack(): GradientFillShapeT {
       if(temp === null) { return null; }
       return temp.unpack()
   })(),
-    this.bb!.createScalarList<number>(this.stops.bind(this), this.stopsLength()),
+    (this.stops() !== null ? this.stops()!.unpack() : null),
+    this.bb!.createObjList<GradientKeyframe, GradientKeyframeT>(this.stopsKeyframes.bind(this), this.stopsKeyframesLength()),
     this.opacityType(),
     (() => {
       const temp = unionToScalarValue(this.opacityType(), this.opacity.bind(this));
@@ -312,9 +217,6 @@ unpack(): GradientFillShapeT {
       return temp.unpack()
   })(),
     this.rule(),
-    this.colorStopCount(),
-    this.bb!.createScalarList<number>(this.rawStops.bind(this), this.rawStopsLength()),
-    this.bb!.createObjList<GradientKeyframe, GradientKeyframeT>(this.rawStopsKeyframes.bind(this), this.rawStopsKeyframesLength()),
     this.highlightLengthType(),
     (() => {
       const temp = unionToScalarValue(this.highlightLengthType(), this.highlightLength.bind(this));
@@ -345,7 +247,8 @@ unpackTo(_o: GradientFillShapeT): void {
       if(temp === null) { return null; }
       return temp.unpack()
   })();
-  _o.stops = this.bb!.createScalarList<number>(this.stops.bind(this), this.stopsLength());
+  _o.stops = (this.stops() !== null ? this.stops()!.unpack() : null);
+  _o.stopsKeyframes = this.bb!.createObjList<GradientKeyframe, GradientKeyframeT>(this.stopsKeyframes.bind(this), this.stopsKeyframesLength());
   _o.opacityType = this.opacityType();
   _o.opacity = (() => {
       const temp = unionToScalarValue(this.opacityType(), this.opacity.bind(this));
@@ -353,9 +256,6 @@ unpackTo(_o: GradientFillShapeT): void {
       return temp.unpack()
   })();
   _o.rule = this.rule();
-  _o.colorStopCount = this.colorStopCount();
-  _o.rawStops = this.bb!.createScalarList<number>(this.rawStops.bind(this), this.rawStopsLength());
-  _o.rawStopsKeyframes = this.bb!.createObjList<GradientKeyframe, GradientKeyframeT>(this.rawStopsKeyframes.bind(this), this.rawStopsKeyframesLength());
   _o.highlightLengthType = this.highlightLengthType();
   _o.highlightLength = (() => {
       const temp = unionToScalarValue(this.highlightLengthType(), this.highlightLength.bind(this));
@@ -378,13 +278,11 @@ constructor(
   public startPoint: AnimatedVectorT|StaticVectorT|null = null,
   public endPointType: VectorValue = VectorValue.NONE,
   public endPoint: AnimatedVectorT|StaticVectorT|null = null,
-  public stops: (number)[] = [],
+  public stops: GradientStopsT|null = null,
+  public stopsKeyframes: (GradientKeyframeT)[] = [],
   public opacityType: ScalarValue = ScalarValue.NONE,
   public opacity: AnimatedScalarT|StaticScalarT|null = null,
   public rule: FillRule = FillRule.NonZero,
-  public colorStopCount: number = 0,
-  public rawStops: (number)[] = [],
-  public rawStopsKeyframes: (GradientKeyframeT)[] = [],
   public highlightLengthType: ScalarValue = ScalarValue.NONE,
   public highlightLength: AnimatedScalarT|StaticScalarT|null = null,
   public highlightAngleType: ScalarValue = ScalarValue.NONE,
@@ -395,30 +293,28 @@ constructor(
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const startPoint = builder.createObjectOffset(this.startPoint);
   const endPoint = builder.createObjectOffset(this.endPoint);
-  const stops = GradientFillShape.createStopsVector(builder, this.stops);
+  const stops = (this.stops !== null ? this.stops!.pack(builder) : 0);
+  const stopsKeyframes = GradientFillShape.createStopsKeyframesVector(builder, builder.createObjectOffsetList(this.stopsKeyframes));
   const opacity = builder.createObjectOffset(this.opacity);
-  const rawStops = GradientFillShape.createRawStopsVector(builder, this.rawStops);
-  const rawStopsKeyframes = GradientFillShape.createRawStopsKeyframesVector(builder, builder.createObjectOffsetList(this.rawStopsKeyframes));
   const highlightLength = builder.createObjectOffset(this.highlightLength);
   const highlightAngle = builder.createObjectOffset(this.highlightAngle);
 
-  return GradientFillShape.createGradientFillShape(builder,
-    this.gradientType,
-    this.startPointType,
-    startPoint,
-    this.endPointType,
-    endPoint,
-    stops,
-    this.opacityType,
-    opacity,
-    this.rule,
-    this.colorStopCount,
-    rawStops,
-    rawStopsKeyframes,
-    this.highlightLengthType,
-    highlightLength,
-    this.highlightAngleType,
-    highlightAngle
-  );
+  GradientFillShape.startGradientFillShape(builder);
+  GradientFillShape.addGradientType(builder, this.gradientType);
+  GradientFillShape.addStartPointType(builder, this.startPointType);
+  GradientFillShape.addStartPoint(builder, startPoint);
+  GradientFillShape.addEndPointType(builder, this.endPointType);
+  GradientFillShape.addEndPoint(builder, endPoint);
+  GradientFillShape.addStops(builder, stops);
+  GradientFillShape.addStopsKeyframes(builder, stopsKeyframes);
+  GradientFillShape.addOpacityType(builder, this.opacityType);
+  GradientFillShape.addOpacity(builder, opacity);
+  GradientFillShape.addRule(builder, this.rule);
+  GradientFillShape.addHighlightLengthType(builder, this.highlightLengthType);
+  GradientFillShape.addHighlightLength(builder, highlightLength);
+  GradientFillShape.addHighlightAngleType(builder, this.highlightAngleType);
+  GradientFillShape.addHighlightAngle(builder, highlightAngle);
+
+  return GradientFillShape.endGradientFillShape(builder);
 }
 }

@@ -480,10 +480,9 @@ const HOOKS: Record<string, { read(o: any, v: any, path: string, c: ReadCtx): vo
   gradientStroke: { read: readGradient, write: writeGradient },
 };
 
-/** colorStops [[pos, color]...] and alphaStops [[pos, alpha]...] <-> Lottie's raw layout. */
-function stopsToRaw(color: unknown, alpha: unknown, path: string, c: ReadCtx): { raw: number[]; count: number } | null {
-  const raw: number[] = [];
-  let count = 0;
+/** colorStops [[pos, color]...] and alphaStops [[pos, alpha]...] <-> the schema's typed stops. */
+function readStops(color: unknown, alpha: unknown, path: string, c: ReadCtx): S.GradientStopsT | null {
+  const out = new S.GradientStopsT();
   let ok = true;
   if (!Array.isArray(color) || !color.length) {
     c.err(join(path, 'colorStops'), 'expected a non-empty list of [position, color] pairs, position 0..1');
@@ -492,77 +491,56 @@ function stopsToRaw(color: unknown, alpha: unknown, path: string, c: ReadCtx): {
   color.forEach((s, i) => {
     const col = Array.isArray(s) && s.length === 2 && isNum(s[0]) ? parseColorValue(s[1]) : null;
     if (!col) (ok = false), c.err(join(join(path, 'colorStops'), i), 'expected [position, color], like [0, "#ff0000"]');
-    else (raw.push(s[0], col[0], col[1], col[2]), count++);
+    else out.colors.push(new S.ColorStopT(s[0], col[0], col[1], col[2]));
   });
   if (alpha !== undefined) {
     if (!Array.isArray(alpha)) (ok = false), c.err(join(path, 'alphaStops'), 'expected a list of [position, alpha] pairs');
     else
       alpha.forEach((s, i) => {
-        if (Array.isArray(s) && s.length === 2 && s.every(isNum)) raw.push(s[0], s[1]);
+        if (Array.isArray(s) && s.length === 2 && s.every(isNum)) out.alphas.push(new S.AlphaStopT(s[0], s[1]));
         else (ok = false), c.err(join(join(path, 'alphaStops'), i), 'expected [position, alpha], like [0, 1]');
       });
   }
-  return ok ? { raw, count } : null;
+  return ok ? out : null;
 }
 
-function rawToStops(raw: ArrayLike<number>, count: number): { colorStops: any[]; alphaStops?: any[] } {
-  const colorStops: any[] = [];
-  for (let i = 0; i < count; i++) colorStops.push([sf(raw[i * 4]), formatColor(raw[i * 4 + 1], raw[i * 4 + 2], raw[i * 4 + 3])]);
-  const alphaStops: any[] = [];
-  for (let i = count * 4; i + 1 < raw.length; i += 2) alphaStops.push([sf(raw[i]), sf(raw[i + 1])]);
+function writeStops(stops: S.GradientStopsT | null): { colorStops: any[]; alphaStops?: any[] } {
+  const colorStops = (stops?.colors ?? []).map((s) => [sf(s.position), formatColor(s.r, s.g, s.b)]);
+  const alphaStops = (stops?.alphas ?? []).map((s) => [sf(s.position), sf(s.alpha)]);
   return alphaStops.length ? { colorStops, alphaStops } : { colorStops };
 }
 
 function readGradient(o: any, v: any, path: string, c: ReadCtx) {
-  if ('mergedStops' in v) {
-    if (Array.isArray(v.mergedStops) && v.mergedStops.every(isNum)) o.stops = v.mergedStops;
-    else c.err(join(path, 'mergedStops'), 'expected a flat list of numbers [pos, r, g, b, a, ...]');
-    return;
-  }
   if ('keys' in v) {
     if (!Array.isArray(v.keys) || !v.keys.length) return c.err(join(path, 'keys'), 'expected a non-empty list of keyframes { t, colorStops, alphaStops?, ease? }');
-    const first = v.keys[0];
-    if (isObj(first)) {
-      const base = stopsToRaw(first.colorStops, first.alphaStops, join(join(path, 'keys'), 0), c);
-      if (base) {
-        o.colorStopCount = base.count;
-        o.rawStops = base.raw;
-      }
-    }
-    o.rawStopsKeyframes = v.keys
+    o.stopsKeyframes = v.keys
       .map((k: any, i: number) => {
         const at = join(join(path, 'keys'), i);
         if (!isObj(k)) return c.err(at, 'expected a keyframe { t, colorStops, alphaStops?, ease?, hold? }'), null;
         for (const key of Object.keys(k)) if (!['t', 'colorStops', 'alphaStops', 'ease', 'hold'].includes(key)) c.err(join(at, key), 'unknown keyframe field');
         if (!isNum(k.t)) c.err(join(at, 't'), `a keyframe needs "t", the frame number`);
-        const s = stopsToRaw(k.colorStops, k.alphaStops, at, c);
-        const kf = new S.GradientKeyframeT(isNum(k.t) ? k.t : 0, s?.raw ?? []);
+        const kf = new S.GradientKeyframeT(isNum(k.t) ? k.t : 0, readStops(k.colorStops, k.alphaStops, at, c));
         if ('ease' in k) readField(kf, 'easing', { k: 'ease' }, k.ease, join(at, 'ease'), c);
         if ('hold' in k) readField(kf, 'hold', { k: 'bool' }, k.hold, join(at, 'hold'), c);
         return kf;
       })
       .filter(nonNull);
+    o.stops = o.stopsKeyframes[0]?.stops ?? null;
     return;
   }
   if (!('colorStops' in v)) return c.err(join(path, 'colorStops'), 'a gradient needs colorStops: [[0, "#ff0000"], [1, "#0000ff"]]');
-  const s = stopsToRaw(v.colorStops, v.alphaStops, path, c);
-  if (s) {
-    o.colorStopCount = s.count;
-    o.rawStops = s.raw;
-  }
+  o.stops = readStops(v.colorStops, v.alphaStops, path, c);
 }
 
 function writeGradient(o: any, out: any) {
-  if (o.colorStopCount > 0 || o.rawStopsKeyframes?.length) {
-    if (o.rawStopsKeyframes?.length) {
-      out.keys = o.rawStopsKeyframes.map((k: any) => {
-        const kf: any = { t: sf(k.time), ...rawToStops(k.stops, o.colorStopCount) };
-        if (k.easing) kf.ease = formatEase(k.easing);
-        if (k.hold) kf.hold = true;
-        return kf;
-      });
-    } else Object.assign(out, rawToStops(o.rawStops, o.colorStopCount));
-  } else if (o.stops?.length) out.mergedStops = shorts(o.stops);
+  if (o.stopsKeyframes?.length) {
+    out.keys = o.stopsKeyframes.map((k: any) => {
+      const kf: any = { t: sf(k.time), ...writeStops(k.stops) };
+      if (k.easing) kf.ease = formatEase(k.easing);
+      if (k.hold) kf.hold = true;
+      return kf;
+    });
+  } else if (o.stops) Object.assign(out, writeStops(o.stops));
 }
 
 // ═════════════════════════════════════════════════════════════════════════

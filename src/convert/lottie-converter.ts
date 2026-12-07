@@ -28,6 +28,9 @@ import {
   RepeaterComposite,
   DashKind,
   MarkerT,
+  ColorStopT,
+  AlphaStopT,
+  GradientStopsT,
 } from '../schema/ygg-animation.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
 import { finalizeAnimation } from '../format.js';
@@ -465,7 +468,7 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
         gradientType: s.t === 2 ? GradientType.Radial : GradientType.Linear,
         startPointType: start.type, startPoint: start.value, endPointType: end.type, endPoint: end.value,
         opacityType: o.type, opacity: o.value,
-        colorStopCount: g.count, rawStops: g.raw, rawStopsKeyframes: g.keyframes,
+        stops: g.stops, stopsKeyframes: g.keyframes,
         highlightLengthType: h.type, highlightLength: h.value, highlightAngleType: a.type, highlightAngle: a.value,
       };
       if (s.ty === 'gf') {
@@ -527,18 +530,26 @@ function strokeStyle(s: any) {
 
 /**
  * Lottie gradient: `p` color stops as [pos, r, g, b] each, optionally followed by [pos, alpha]
- * opacity stops (at their own positions). Kept raw; the player merges colors and opacities.
+ * opacity stops (at their own positions).
  */
-function convertGradient(g: any): { count: number; raw: number[]; keyframes: GradientKeyframeT[] } {
+function gradientStops(raw: ArrayLike<number>, count: number): GradientStopsT {
+  const colors: ColorStopT[] = [];
+  for (let i = 0; i < count && i * 4 + 3 < raw.length; i++) colors.push(new ColorStopT(raw[i * 4], raw[i * 4 + 1], raw[i * 4 + 2], raw[i * 4 + 3]));
+  const alphas: AlphaStopT[] = [];
+  for (let i = count * 4; i + 1 < raw.length; i += 2) alphas.push(new AlphaStopT(raw[i], raw[i + 1]));
+  return new GradientStopsT(colors, alphas);
+}
+
+function convertGradient(g: any): { stops: GradientStopsT; keyframes: GradientKeyframeT[] } {
   const count = g?.p ?? 0;
   const k = g?.k;
   if (isAnimated(k)) {
     const keyframes = keyframesWithValues(k.k).map(({ kf, value }) =>
-      make(GradientKeyframeT, { time: kf.t, stops: [...value], easing: easingAxis(kf, 0), hold: kf.h === 1 }),
+      make(GradientKeyframeT, { time: kf.t, stops: gradientStops(value, count), easing: easingAxis(kf, 0), hold: kf.h === 1 }),
     );
-    return { count, raw: keyframes[0]?.stops ?? [], keyframes };
+    return { stops: keyframes[0]?.stops ?? new GradientStopsT(), keyframes };
   }
-  return { count, raw: Array.isArray(k?.k) ? [...k.k] : [], keyframes: [] };
+  return { stops: gradientStops(Array.isArray(k?.k) ? k.k : [], count), keyframes: [] };
 }
 
 // ─── Masks ─────────────────────────────────────────────────────────────

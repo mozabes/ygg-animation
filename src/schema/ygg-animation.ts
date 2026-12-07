@@ -2,6 +2,7 @@
 
 /* eslint-disable @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any, @typescript-eslint/no-non-null-assertion */
 
+export { AlphaStop, AlphaStopT } from './ygg-animation/alpha-stop.js';
 export { AnimatedColor, AnimatedColorT } from './ygg-animation/animated-color.js';
 export { AnimatedPath, AnimatedPathT } from './ygg-animation/animated-path.js';
 export { AnimatedScalar, AnimatedScalarT } from './ygg-animation/animated-scalar.js';
@@ -10,6 +11,7 @@ export { Animation, AnimationT } from './ygg-animation/animation.js';
 export { BezierHandle, BezierHandleT } from './ygg-animation/bezier-handle.js';
 export { BlendMode } from './ygg-animation/blend-mode.js';
 export { ColorKeyframe, ColorKeyframeT } from './ygg-animation/color-keyframe.js';
+export { ColorStop, ColorStopT } from './ygg-animation/color-stop.js';
 export { ColorValue } from './ygg-animation/color-value.js';
 export { Dash, DashT } from './ygg-animation/dash.js';
 export { DashKind } from './ygg-animation/dash-kind.js';
@@ -26,6 +28,7 @@ export { Font, FontT } from './ygg-animation/font.js';
 export { Glyph, GlyphT } from './ygg-animation/glyph.js';
 export { GradientFillShape, GradientFillShapeT } from './ygg-animation/gradient-fill-shape.js';
 export { GradientKeyframe, GradientKeyframeT } from './ygg-animation/gradient-keyframe.js';
+export { GradientStops, GradientStopsT } from './ygg-animation/gradient-stops.js';
 export { GradientStrokeShape, GradientStrokeShapeT } from './ygg-animation/gradient-stroke-shape.js';
 export { GradientType } from './ygg-animation/gradient-type.js';
 export { GroupShape, GroupShapeT } from './ygg-animation/group-shape.js';

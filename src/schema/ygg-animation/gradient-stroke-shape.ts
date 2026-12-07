@@ -8,6 +8,7 @@ import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scala
 import { AnimatedVector, AnimatedVectorT } from '../ygg-animation/animated-vector.js';
 import { Dash, DashT } from '../ygg-animation/dash.js';
 import { GradientKeyframe, GradientKeyframeT } from '../ygg-animation/gradient-keyframe.js';
+import { GradientStops, GradientStopsT } from '../ygg-animation/gradient-stops.js';
 import { GradientType } from '../ygg-animation/gradient-type.js';
 import { LineCap } from '../ygg-animation/line-cap.js';
 import { LineJoin } from '../ygg-animation/line-join.js';
@@ -60,121 +61,91 @@ endPoint<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
-/**
- * Merged stops: [stop, r, g, b, a, ...] — 5 floats per stop
- */
-stops(index: number):number|null {
+stops(obj?:GradientStops):GradientStops|null {
   const offset = this.bb!.__offset(this.bb_pos, 14);
-  return offset ? this.bb!.readFloat32(this.bb!.__vector(this.bb_pos + offset) + index * 4) : 0;
+  return offset ? (obj || new GradientStops()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
 }
 
-stopsLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 14);
+/**
+ * When set, the stops animate and these supersede `stops`.
+ */
+stopsKeyframes(index: number, obj?:GradientKeyframe):GradientKeyframe|null {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
+  return offset ? (obj || new GradientKeyframe()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+stopsKeyframesLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
-stopsArray():Float32Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 14);
-  return offset ? new Float32Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
-}
-
 opacityType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 16);
+  const offset = this.bb!.__offset(this.bb_pos, 18);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
 }
 
 opacity<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 18);
+  const offset = this.bb!.__offset(this.bb_pos, 20);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 widthType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 20);
+  const offset = this.bb!.__offset(this.bb_pos, 22);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
 }
 
 width<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 22);
+  const offset = this.bb!.__offset(this.bb_pos, 24);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 lineCap():LineCap {
-  const offset = this.bb!.__offset(this.bb_pos, 24);
+  const offset = this.bb!.__offset(this.bb_pos, 26);
   return offset ? this.bb!.readInt8(this.bb_pos + offset) : LineCap.Butt;
 }
 
 lineJoin():LineJoin {
-  const offset = this.bb!.__offset(this.bb_pos, 26);
+  const offset = this.bb!.__offset(this.bb_pos, 28);
   return offset ? this.bb!.readInt8(this.bb_pos + offset) : LineJoin.Miter;
 }
 
 miterLimit():number {
-  const offset = this.bb!.__offset(this.bb_pos, 28);
+  const offset = this.bb!.__offset(this.bb_pos, 30);
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 4.0;
 }
 
-colorStopCount():number {
-  const offset = this.bb!.__offset(this.bb_pos, 30);
-  return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
-}
-
-rawStops(index: number):number|null {
-  const offset = this.bb!.__offset(this.bb_pos, 32);
-  return offset ? this.bb!.readFloat32(this.bb!.__vector(this.bb_pos + offset) + index * 4) : 0;
-}
-
-rawStopsLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 32);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
-rawStopsArray():Float32Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 32);
-  return offset ? new Float32Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
-}
-
-rawStopsKeyframes(index: number, obj?:GradientKeyframe):GradientKeyframe|null {
-  const offset = this.bb!.__offset(this.bb_pos, 34);
-  return offset ? (obj || new GradientKeyframe()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
-}
-
-rawStopsKeyframesLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 34);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
 highlightLengthType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 36);
+  const offset = this.bb!.__offset(this.bb_pos, 32);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
 }
 
 highlightLength<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 38);
+  const offset = this.bb!.__offset(this.bb_pos, 34);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 highlightAngleType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 40);
+  const offset = this.bb!.__offset(this.bb_pos, 36);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
 }
 
 highlightAngle<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 42);
+  const offset = this.bb!.__offset(this.bb_pos, 38);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 dashes(index: number, obj?:Dash):Dash|null {
-  const offset = this.bb!.__offset(this.bb_pos, 44);
+  const offset = this.bb!.__offset(this.bb_pos, 40);
   return offset ? (obj || new Dash()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
 }
 
 dashesLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 44);
+  const offset = this.bb!.__offset(this.bb_pos, 40);
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
 static startGradientStrokeShape(builder:flatbuffers.Builder) {
-  builder.startObject(21);
+  builder.startObject(19);
 }
 
 static addGradientType(builder:flatbuffers.Builder, gradientType:GradientType) {
@@ -201,81 +172,11 @@ static addStops(builder:flatbuffers.Builder, stopsOffset:flatbuffers.Offset) {
   builder.addFieldOffset(5, stopsOffset, 0);
 }
 
-static createStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array):flatbuffers.Offset;
-/**
- * @deprecated This Uint8Array overload will be removed in the future.
- */
-static createStopsVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
-static createStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array|Uint8Array):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addFloat32(data[i]!);
-  }
-  return builder.endVector();
+static addStopsKeyframes(builder:flatbuffers.Builder, stopsKeyframesOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(6, stopsKeyframesOffset, 0);
 }
 
-static startStopsVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
-}
-
-static addOpacityType(builder:flatbuffers.Builder, opacityType:ScalarValue) {
-  builder.addFieldInt8(6, opacityType, ScalarValue.NONE);
-}
-
-static addOpacity(builder:flatbuffers.Builder, opacityOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(7, opacityOffset, 0);
-}
-
-static addWidthType(builder:flatbuffers.Builder, widthType:ScalarValue) {
-  builder.addFieldInt8(8, widthType, ScalarValue.NONE);
-}
-
-static addWidth(builder:flatbuffers.Builder, widthOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(9, widthOffset, 0);
-}
-
-static addLineCap(builder:flatbuffers.Builder, lineCap:LineCap) {
-  builder.addFieldInt8(10, lineCap, LineCap.Butt);
-}
-
-static addLineJoin(builder:flatbuffers.Builder, lineJoin:LineJoin) {
-  builder.addFieldInt8(11, lineJoin, LineJoin.Miter);
-}
-
-static addMiterLimit(builder:flatbuffers.Builder, miterLimit:number) {
-  builder.addFieldFloat32(12, miterLimit, 4.0);
-}
-
-static addColorStopCount(builder:flatbuffers.Builder, colorStopCount:number) {
-  builder.addFieldInt32(13, colorStopCount, 0);
-}
-
-static addRawStops(builder:flatbuffers.Builder, rawStopsOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(14, rawStopsOffset, 0);
-}
-
-static createRawStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array):flatbuffers.Offset;
-/**
- * @deprecated This Uint8Array overload will be removed in the future.
- */
-static createRawStopsVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
-static createRawStopsVector(builder:flatbuffers.Builder, data:number[]|Float32Array|Uint8Array):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addFloat32(data[i]!);
-  }
-  return builder.endVector();
-}
-
-static startRawStopsVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
-}
-
-static addRawStopsKeyframes(builder:flatbuffers.Builder, rawStopsKeyframesOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(15, rawStopsKeyframesOffset, 0);
-}
-
-static createRawStopsKeyframesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+static createStopsKeyframesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
   builder.startVector(4, data.length, 4);
   for (let i = data.length - 1; i >= 0; i--) {
     builder.addOffset(data[i]!);
@@ -283,28 +184,56 @@ static createRawStopsKeyframesVector(builder:flatbuffers.Builder, data:flatbuffe
   return builder.endVector();
 }
 
-static startRawStopsKeyframesVector(builder:flatbuffers.Builder, numElems:number) {
+static startStopsKeyframesVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
+static addOpacityType(builder:flatbuffers.Builder, opacityType:ScalarValue) {
+  builder.addFieldInt8(7, opacityType, ScalarValue.NONE);
+}
+
+static addOpacity(builder:flatbuffers.Builder, opacityOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(8, opacityOffset, 0);
+}
+
+static addWidthType(builder:flatbuffers.Builder, widthType:ScalarValue) {
+  builder.addFieldInt8(9, widthType, ScalarValue.NONE);
+}
+
+static addWidth(builder:flatbuffers.Builder, widthOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(10, widthOffset, 0);
+}
+
+static addLineCap(builder:flatbuffers.Builder, lineCap:LineCap) {
+  builder.addFieldInt8(11, lineCap, LineCap.Butt);
+}
+
+static addLineJoin(builder:flatbuffers.Builder, lineJoin:LineJoin) {
+  builder.addFieldInt8(12, lineJoin, LineJoin.Miter);
+}
+
+static addMiterLimit(builder:flatbuffers.Builder, miterLimit:number) {
+  builder.addFieldFloat32(13, miterLimit, 4.0);
+}
+
 static addHighlightLengthType(builder:flatbuffers.Builder, highlightLengthType:ScalarValue) {
-  builder.addFieldInt8(16, highlightLengthType, ScalarValue.NONE);
+  builder.addFieldInt8(14, highlightLengthType, ScalarValue.NONE);
 }
 
 static addHighlightLength(builder:flatbuffers.Builder, highlightLengthOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(17, highlightLengthOffset, 0);
+  builder.addFieldOffset(15, highlightLengthOffset, 0);
 }
 
 static addHighlightAngleType(builder:flatbuffers.Builder, highlightAngleType:ScalarValue) {
-  builder.addFieldInt8(18, highlightAngleType, ScalarValue.NONE);
+  builder.addFieldInt8(16, highlightAngleType, ScalarValue.NONE);
 }
 
 static addHighlightAngle(builder:flatbuffers.Builder, highlightAngleOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(19, highlightAngleOffset, 0);
+  builder.addFieldOffset(17, highlightAngleOffset, 0);
 }
 
 static addDashes(builder:flatbuffers.Builder, dashesOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(20, dashesOffset, 0);
+  builder.addFieldOffset(18, dashesOffset, 0);
 }
 
 static createDashesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
@@ -324,31 +253,6 @@ static endGradientStrokeShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createGradientStrokeShape(builder:flatbuffers.Builder, gradientType:GradientType, startPointType:VectorValue, startPointOffset:flatbuffers.Offset, endPointType:VectorValue, endPointOffset:flatbuffers.Offset, stopsOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, widthType:ScalarValue, widthOffset:flatbuffers.Offset, lineCap:LineCap, lineJoin:LineJoin, miterLimit:number, colorStopCount:number, rawStopsOffset:flatbuffers.Offset, rawStopsKeyframesOffset:flatbuffers.Offset, highlightLengthType:ScalarValue, highlightLengthOffset:flatbuffers.Offset, highlightAngleType:ScalarValue, highlightAngleOffset:flatbuffers.Offset, dashesOffset:flatbuffers.Offset):flatbuffers.Offset {
-  GradientStrokeShape.startGradientStrokeShape(builder);
-  GradientStrokeShape.addGradientType(builder, gradientType);
-  GradientStrokeShape.addStartPointType(builder, startPointType);
-  GradientStrokeShape.addStartPoint(builder, startPointOffset);
-  GradientStrokeShape.addEndPointType(builder, endPointType);
-  GradientStrokeShape.addEndPoint(builder, endPointOffset);
-  GradientStrokeShape.addStops(builder, stopsOffset);
-  GradientStrokeShape.addOpacityType(builder, opacityType);
-  GradientStrokeShape.addOpacity(builder, opacityOffset);
-  GradientStrokeShape.addWidthType(builder, widthType);
-  GradientStrokeShape.addWidth(builder, widthOffset);
-  GradientStrokeShape.addLineCap(builder, lineCap);
-  GradientStrokeShape.addLineJoin(builder, lineJoin);
-  GradientStrokeShape.addMiterLimit(builder, miterLimit);
-  GradientStrokeShape.addColorStopCount(builder, colorStopCount);
-  GradientStrokeShape.addRawStops(builder, rawStopsOffset);
-  GradientStrokeShape.addRawStopsKeyframes(builder, rawStopsKeyframesOffset);
-  GradientStrokeShape.addHighlightLengthType(builder, highlightLengthType);
-  GradientStrokeShape.addHighlightLength(builder, highlightLengthOffset);
-  GradientStrokeShape.addHighlightAngleType(builder, highlightAngleType);
-  GradientStrokeShape.addHighlightAngle(builder, highlightAngleOffset);
-  GradientStrokeShape.addDashes(builder, dashesOffset);
-  return GradientStrokeShape.endGradientStrokeShape(builder);
-}
 
 unpack(): GradientStrokeShapeT {
   return new GradientStrokeShapeT(
@@ -365,7 +269,8 @@ unpack(): GradientStrokeShapeT {
       if(temp === null) { return null; }
       return temp.unpack()
   })(),
-    this.bb!.createScalarList<number>(this.stops.bind(this), this.stopsLength()),
+    (this.stops() !== null ? this.stops()!.unpack() : null),
+    this.bb!.createObjList<GradientKeyframe, GradientKeyframeT>(this.stopsKeyframes.bind(this), this.stopsKeyframesLength()),
     this.opacityType(),
     (() => {
       const temp = unionToScalarValue(this.opacityType(), this.opacity.bind(this));
@@ -381,9 +286,6 @@ unpack(): GradientStrokeShapeT {
     this.lineCap(),
     this.lineJoin(),
     this.miterLimit(),
-    this.colorStopCount(),
-    this.bb!.createScalarList<number>(this.rawStops.bind(this), this.rawStopsLength()),
-    this.bb!.createObjList<GradientKeyframe, GradientKeyframeT>(this.rawStopsKeyframes.bind(this), this.rawStopsKeyframesLength()),
     this.highlightLengthType(),
     (() => {
       const temp = unionToScalarValue(this.highlightLengthType(), this.highlightLength.bind(this));
@@ -415,7 +317,8 @@ unpackTo(_o: GradientStrokeShapeT): void {
       if(temp === null) { return null; }
       return temp.unpack()
   })();
-  _o.stops = this.bb!.createScalarList<number>(this.stops.bind(this), this.stopsLength());
+  _o.stops = (this.stops() !== null ? this.stops()!.unpack() : null);
+  _o.stopsKeyframes = this.bb!.createObjList<GradientKeyframe, GradientKeyframeT>(this.stopsKeyframes.bind(this), this.stopsKeyframesLength());
   _o.opacityType = this.opacityType();
   _o.opacity = (() => {
       const temp = unionToScalarValue(this.opacityType(), this.opacity.bind(this));
@@ -431,9 +334,6 @@ unpackTo(_o: GradientStrokeShapeT): void {
   _o.lineCap = this.lineCap();
   _o.lineJoin = this.lineJoin();
   _o.miterLimit = this.miterLimit();
-  _o.colorStopCount = this.colorStopCount();
-  _o.rawStops = this.bb!.createScalarList<number>(this.rawStops.bind(this), this.rawStopsLength());
-  _o.rawStopsKeyframes = this.bb!.createObjList<GradientKeyframe, GradientKeyframeT>(this.rawStopsKeyframes.bind(this), this.rawStopsKeyframesLength());
   _o.highlightLengthType = this.highlightLengthType();
   _o.highlightLength = (() => {
       const temp = unionToScalarValue(this.highlightLengthType(), this.highlightLength.bind(this));
@@ -457,7 +357,8 @@ constructor(
   public startPoint: AnimatedVectorT|StaticVectorT|null = null,
   public endPointType: VectorValue = VectorValue.NONE,
   public endPoint: AnimatedVectorT|StaticVectorT|null = null,
-  public stops: (number)[] = [],
+  public stops: GradientStopsT|null = null,
+  public stopsKeyframes: (GradientKeyframeT)[] = [],
   public opacityType: ScalarValue = ScalarValue.NONE,
   public opacity: AnimatedScalarT|StaticScalarT|null = null,
   public widthType: ScalarValue = ScalarValue.NONE,
@@ -465,9 +366,6 @@ constructor(
   public lineCap: LineCap = LineCap.Butt,
   public lineJoin: LineJoin = LineJoin.Miter,
   public miterLimit: number = 4.0,
-  public colorStopCount: number = 0,
-  public rawStops: (number)[] = [],
-  public rawStopsKeyframes: (GradientKeyframeT)[] = [],
   public highlightLengthType: ScalarValue = ScalarValue.NONE,
   public highlightLength: AnimatedScalarT|StaticScalarT|null = null,
   public highlightAngleType: ScalarValue = ScalarValue.NONE,
@@ -479,37 +377,35 @@ constructor(
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const startPoint = builder.createObjectOffset(this.startPoint);
   const endPoint = builder.createObjectOffset(this.endPoint);
-  const stops = GradientStrokeShape.createStopsVector(builder, this.stops);
+  const stops = (this.stops !== null ? this.stops!.pack(builder) : 0);
+  const stopsKeyframes = GradientStrokeShape.createStopsKeyframesVector(builder, builder.createObjectOffsetList(this.stopsKeyframes));
   const opacity = builder.createObjectOffset(this.opacity);
   const width = builder.createObjectOffset(this.width);
-  const rawStops = GradientStrokeShape.createRawStopsVector(builder, this.rawStops);
-  const rawStopsKeyframes = GradientStrokeShape.createRawStopsKeyframesVector(builder, builder.createObjectOffsetList(this.rawStopsKeyframes));
   const highlightLength = builder.createObjectOffset(this.highlightLength);
   const highlightAngle = builder.createObjectOffset(this.highlightAngle);
   const dashes = GradientStrokeShape.createDashesVector(builder, builder.createObjectOffsetList(this.dashes));
 
-  return GradientStrokeShape.createGradientStrokeShape(builder,
-    this.gradientType,
-    this.startPointType,
-    startPoint,
-    this.endPointType,
-    endPoint,
-    stops,
-    this.opacityType,
-    opacity,
-    this.widthType,
-    width,
-    this.lineCap,
-    this.lineJoin,
-    this.miterLimit,
-    this.colorStopCount,
-    rawStops,
-    rawStopsKeyframes,
-    this.highlightLengthType,
-    highlightLength,
-    this.highlightAngleType,
-    highlightAngle,
-    dashes
-  );
+  GradientStrokeShape.startGradientStrokeShape(builder);
+  GradientStrokeShape.addGradientType(builder, this.gradientType);
+  GradientStrokeShape.addStartPointType(builder, this.startPointType);
+  GradientStrokeShape.addStartPoint(builder, startPoint);
+  GradientStrokeShape.addEndPointType(builder, this.endPointType);
+  GradientStrokeShape.addEndPoint(builder, endPoint);
+  GradientStrokeShape.addStops(builder, stops);
+  GradientStrokeShape.addStopsKeyframes(builder, stopsKeyframes);
+  GradientStrokeShape.addOpacityType(builder, this.opacityType);
+  GradientStrokeShape.addOpacity(builder, opacity);
+  GradientStrokeShape.addWidthType(builder, this.widthType);
+  GradientStrokeShape.addWidth(builder, width);
+  GradientStrokeShape.addLineCap(builder, this.lineCap);
+  GradientStrokeShape.addLineJoin(builder, this.lineJoin);
+  GradientStrokeShape.addMiterLimit(builder, this.miterLimit);
+  GradientStrokeShape.addHighlightLengthType(builder, this.highlightLengthType);
+  GradientStrokeShape.addHighlightLength(builder, highlightLength);
+  GradientStrokeShape.addHighlightAngleType(builder, this.highlightAngleType);
+  GradientStrokeShape.addHighlightAngle(builder, highlightAngle);
+  GradientStrokeShape.addDashes(builder, dashes);
+
+  return GradientStrokeShape.endGradientStrokeShape(builder);
 }
 }

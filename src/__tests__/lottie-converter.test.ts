@@ -64,8 +64,7 @@ describe('convertLottieToYgganim — sample round-trip', () => {
     const gradFill = shapes.find((s) => s.itemType === ShapeItem.GradientFillShape);
     expect(gradFill).toBeDefined();
     const gf = gradFill!.item as GradientFillShapeT;
-    expect(gf.colorStopCount).toBeGreaterThan(0);
-    expect(gf.rawStops.length).toBeGreaterThanOrEqual(gf.colorStopCount * 4);
+    expect(gf.stops!.colors.length).toBeGreaterThan(0);
   });
 
   it('converts masks.json', () => {
@@ -503,11 +502,10 @@ describe('gradient stops', () => {
     expect(shape.itemType).toBe(ShapeItem.GradientFillShape);
     const gf = shape.item as GradientFillShapeT;
     expect(gf.gradientType).toBe(GradientType.Linear);
-    // Kept in Lottie's raw layout ([pos, r, g, b] per color stop); the player merges in
-    // any opacity stops, which have their own positions.
-    expect(gf.colorStopCount).toBe(2);
-    expect(gf.rawStops).toEqual([0, 1, 0, 0, 1, 0, 0, 1]);
-    expect(gf.rawStopsKeyframes.length).toBe(0);
+    // Color stops and opacity stops stay separate (they have their own positions); the player merges them.
+    expect(gf.stops!.colors.map((c) => [c.position, c.r, c.g, c.b])).toEqual([[0, 1, 0, 0], [1, 0, 0, 1]]);
+    expect(gf.stops!.alphas).toEqual([]);
+    expect(gf.stopsKeyframes.length).toBe(0);
   });
 
   it('handles radial gradient type', () => {

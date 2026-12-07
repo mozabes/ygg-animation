@@ -3,10 +3,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { convertLottie } from '../convert/lottie-converter.js';
 import { deserialize } from '../player/player.js';
-import { mergeGradientStops, resolveScalar, resolveVector, resolveColor } from '../player/properties.js';
+import { resolveGradient, resolveScalar, resolveVector, resolveColor } from '../player/properties.js';
 import { cubicLength, cubicPoint, cubicTAtLength, type Cubic } from '../player/geometry.js';
 import type { GroupShapeT, GradientFillShapeT, FillShapeT, TransformT } from '../schema/ygg-animation.js';
-import { ShapeItem } from '../schema/ygg-animation.js';
+import { ShapeItem, GradientStopsT, ColorStopT, AlphaStopT } from '../schema/ygg-animation.js';
 
 const ease = { o: { x: [0.333], y: [0] }, i: { x: [0.667], y: [1] } };
 
@@ -76,7 +76,8 @@ describe('keyframes', () => {
 describe('gradients', () => {
   it('merges opacity stops at their own positions', () => {
     // Colors red -> blue at 0 / 1; opacity 1 at 0, 0 at 0.5, 1 at 1.
-    const merged = mergeGradientStops([0, 1, 0, 0, 1, 0, 0, 1, 0, 1, 0.5, 0, 1, 1], 2);
+    const stops = new GradientStopsT([new ColorStopT(0, 1, 0, 0), new ColorStopT(1, 0, 0, 1)], [new AlphaStopT(0, 1), new AlphaStopT(0.5, 0), new AlphaStopT(1, 1)]);
+    const merged = resolveGradient(stops, [], 0);
     expect(merged.map((s) => s[0])).toEqual([0, 0.5, 1]);
     expect(merged[1]).toEqual([0.5, 0.5, 0, 0.5, 0]);
   });
@@ -87,8 +88,11 @@ describe('gradients', () => {
       layers: [{ ty: 4, ind: 1, ip: 0, op: 30, ks: {}, shapes: [{ ty: 'gr', it: [{ ty: 'gf', t: 1, s: { a: 0, k: [0, 0] }, e: { a: 0, k: [10, 0] }, o: { a: 0, k: 100 }, g: { p: 2, k: { a: 1, k: [{ t: 0, s: [0, 1, 0, 0, 1, 0, 0, 1], ...ease }, { t: 20, s: [0, 0, 1, 0, 1, 1, 0, 0] }] } } }, { ty: 'tr' }] }] } as never],
     });
     const gf = (anim.layers[0].shapes[0].item as GroupShapeT).shapes[0].item as GradientFillShapeT;
-    expect(gf.rawStopsKeyframes).toHaveLength(2);
-    expect(gf.colorStopCount).toBe(2);
+    expect(gf.stopsKeyframes).toHaveLength(2);
+    expect(gf.stops!.colors).toHaveLength(2);
+    // Halfway between the two keyframes the stops are halfway between them.
+    const mid = resolveGradient(gf.stops, gf.stopsKeyframes, 10);
+    expect(mid[0].slice(1, 4).map((x) => +x.toFixed(2))).toEqual([0.5, 0.5, 0]);
   });
 });
 

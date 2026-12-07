@@ -172,10 +172,29 @@ table ColorKeyframe {
   hold: bool = false;
 }
 
-/// Animated gradient: the raw stop array at each keyframe (same layout as raw_stops).
+/// A gradient color stop: `position` 0..1, color channels 0..1.
+struct ColorStop {
+  position: float;
+  r: float;
+  g: float;
+  b: float;
+}
+
+/// A gradient opacity stop. Opacity stops have their own positions, independent of the color stops.
+struct AlphaStop {
+  position: float;
+  alpha: float;
+}
+
+table GradientStops {
+  colors: [ColorStop];
+  alphas: [AlphaStop];
+}
+
+/// Animated gradient: the stops at a time. Stops are interpolated pairwise, up to the shorter list.
 table GradientKeyframe {
   time: float;
-  stops: [float];
+  stops: GradientStops;
   easing: BezierHandle;
   hold: bool = false;
 }
@@ -304,16 +323,11 @@ table GradientFillShape {
   gradient_type: GradientType;
   start_point: VectorValue;
   end_point: VectorValue;
-  /// Merged stops: [stop, r, g, b, a, ...] — 5 floats per stop
-  stops: [float];
+  stops: GradientStops;
+  /// When set, the stops animate and these supersede `stops`.
+  stops_keyframes: [GradientKeyframe];
   opacity: ScalarValue;
   rule: FillRule = NonZero;
-  /// Lottie's own stop layout: color_stop_count x [pos, r, g, b], then optional
-  /// [pos, alpha] opacity stops. Supersedes `stops` when color_stop_count > 0, because the
-  /// opacity stops have their own positions and the stops can be animated.
-  color_stop_count: int;
-  raw_stops: [float];
-  raw_stops_keyframes: [GradientKeyframe];
   /// Radial only: focal point offset as a fraction of the radius, and its angle (degrees).
   highlight_length: ScalarValue;
   highlight_angle: ScalarValue;
@@ -323,16 +337,14 @@ table GradientStrokeShape {
   gradient_type: GradientType;
   start_point: VectorValue;
   end_point: VectorValue;
-  /// Merged stops: [stop, r, g, b, a, ...] — 5 floats per stop
-  stops: [float];
+  stops: GradientStops;
+  /// When set, the stops animate and these supersede `stops`.
+  stops_keyframes: [GradientKeyframe];
   opacity: ScalarValue;
   width: ScalarValue;
   line_cap: LineCap = Butt;
   line_join: LineJoin = Miter;
   miter_limit: float = 4.0;
-  color_stop_count: int;
-  raw_stops: [float];
-  raw_stops_keyframes: [GradientKeyframe];
   highlight_length: ScalarValue;
   highlight_angle: ScalarValue;
   dashes: [Dash];

@@ -17,6 +17,7 @@ import type {
   VectorKeyframeT,
   BezierHandleT,
   GradientKeyframeT,
+  GradientStopsT,
 } from '../schema/ygg-animation.js';
 import { ScalarValue, VectorValue, ColorValue, PathValue } from '../schema/ygg-animation.js';
 import { cubicLength, cubicPoint, cubicTAtLength, type Cubic, type SubPath, fromFlat } from './geometry.js';
@@ -234,66 +235,79 @@ export function resolvePath(type: PathValue, value: StaticPathT | AnimatedPathT 
 
 // ─── Gradients ───────────────────────────────────────────────────────────
 
-export function resolveGradientRaw(raw: number[], keyframes: GradientKeyframeT[], frame: number): number[] {
-  if (!keyframes.length) return raw;
-  const { i, p } = locate(keyframes, frame);
-  const a = keyframes[i];
-  if (p === 0 || i === keyframes.length - 1) return a.stops;
-  const b = keyframes[i + 1];
-  const t = ease(p, a.easing);
-  const n = Math.min(a.stops.length, b.stops.length);
-  const out = new Array<number>(n);
-  for (let k = 0; k < n; k++) out[k] = a.stops[k] + (b.stops[k] - a.stops[k]) * t;
-  return out;
-}
+/** A gradient stop as the player draws it: [position, r, g, b, a], with colors and opacities merged. */
+export type MergedStop = [number, number, number, number, number];
+
+interface ColorLike { position: number; r: number; g: number; b: number }
+interface AlphaLike { position: number; alpha: number }
+
+const mergedStops = new WeakMap<GradientStopsT, MergedStop[]>();
 
 /**
- * Merge Lottie's color stops and (independently positioned) opacity stops into canvas stops
- * [pos, r, g, b, a]: every position from either list, with the other channel interpolated.
+ * The stops a gradient has at `frame`, colors and (independently positioned) opacities merged into
+ * canvas stops. A static gradient is merged once per file; an animated one is interpolated pairwise
+ * between its keyframes and merged each frame.
  */
-export function mergeGradientStops(raw: number[], colorCount: number): [number, number, number, number, number][] {
-  // A static gradient hands in the same array every frame; an animated one a fresh array.
-  const hit = mergedStops.get(raw);
-  if (hit && hit.count === colorCount && hit.len === raw.length) return hit.stops;
-  const stops = mergeStops(raw, colorCount);
-  mergedStops.set(raw, { count: colorCount, len: raw.length, stops });
-  return stops;
+export function resolveGradient(stops: GradientStopsT | null, keyframes: GradientKeyframeT[], frame: number): MergedStop[] {
+  if (!keyframes.length) return stops ? merged(stops) : [];
+  const { i, p } = locate(keyframes, frame);
+  const a = keyframes[i];
+  if (p === 0 || i === keyframes.length - 1) return a.stops ? merged(a.stops) : [];
+  const b = keyframes[i + 1];
+  if (!a.stops || !b.stops) return [];
+  const t = ease(p, a.easing);
+  const mix = (x: number, y: number) => x + (y - x) * t;
+  const colors: ColorLike[] = [];
+  for (let k = 0, n = Math.min(a.stops.colors.length, b.stops.colors.length); k < n; k++) {
+    const u = a.stops.colors[k];
+    const v = b.stops.colors[k];
+    colors.push({ position: mix(u.position, v.position), r: mix(u.r, v.r), g: mix(u.g, v.g), b: mix(u.b, v.b) });
+  }
+  const alphas: AlphaLike[] = [];
+  for (let k = 0, n = Math.min(a.stops.alphas.length, b.stops.alphas.length); k < n; k++) {
+    const u = a.stops.alphas[k];
+    const v = b.stops.alphas[k];
+    alphas.push({ position: mix(u.position, v.position), alpha: mix(u.alpha, v.alpha) });
+  }
+  return mergeStops(colors, alphas);
 }
 
-const mergedStops = new WeakMap<number[], { count: number; len: number; stops: [number, number, number, number, number][] }>();
+function merged(stops: GradientStopsT): MergedStop[] {
+  let hit = mergedStops.get(stops);
+  if (!hit) mergedStops.set(stops, (hit = mergeStops(stops.colors, stops.alphas)));
+  return hit;
+}
 
-function mergeStops(raw: number[], colorCount: number): [number, number, number, number, number][] {
-  const colors: [number, number, number, number][] = [];
-  for (let k = 0; k < colorCount; k++) colors.push([raw[k * 4] ?? 0, raw[k * 4 + 1] ?? 0, raw[k * 4 + 2] ?? 0, raw[k * 4 + 3] ?? 0]);
-  const alphas: [number, number][] = [];
-  for (let k = colorCount * 4; k + 1 < raw.length; k += 2) alphas.push([raw[k], raw[k + 1]]);
+/** Every position from either list, with the other channel interpolated there. */
+function mergeStops(colors: ColorLike[], alphas: AlphaLike[]): MergedStop[] {
   if (!colors.length) return [];
   const colorAt = (pos: number): [number, number, number] => {
-    if (pos <= colors[0][0]) return [colors[0][1], colors[0][2], colors[0][3]];
+    const first = colors[0];
+    if (pos <= first.position) return [first.r, first.g, first.b];
     for (let k = 1; k < colors.length; k++) {
-      if (pos <= colors[k][0]) {
-        const a = colors[k - 1];
-        const b = colors[k];
-        const t = b[0] > a[0] ? (pos - a[0]) / (b[0] - a[0]) : 0;
-        return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+      if (pos <= colors[k].position) {
+        const u = colors[k - 1];
+        const v = colors[k];
+        const t = v.position > u.position ? (pos - u.position) / (v.position - u.position) : 0;
+        return [u.r + (v.r - u.r) * t, u.g + (v.g - u.g) * t, u.b + (v.b - u.b) * t];
       }
     }
     const l = colors[colors.length - 1];
-    return [l[1], l[2], l[3]];
+    return [l.r, l.g, l.b];
   };
   const alphaAt = (pos: number): number => {
     if (!alphas.length) return 1;
-    if (pos <= alphas[0][0]) return alphas[0][1];
+    if (pos <= alphas[0].position) return alphas[0].alpha;
     for (let k = 1; k < alphas.length; k++) {
-      if (pos <= alphas[k][0]) {
-        const a = alphas[k - 1];
-        const b = alphas[k];
-        const t = b[0] > a[0] ? (pos - a[0]) / (b[0] - a[0]) : 0;
-        return a[1] + (b[1] - a[1]) * t;
+      if (pos <= alphas[k].position) {
+        const u = alphas[k - 1];
+        const v = alphas[k];
+        const t = v.position > u.position ? (pos - u.position) / (v.position - u.position) : 0;
+        return u.alpha + (v.alpha - u.alpha) * t;
       }
     }
-    return alphas[alphas.length - 1][1];
+    return alphas[alphas.length - 1].alpha;
   };
-  const positions = [...new Set([...colors.map((c) => c[0]), ...alphas.map((a) => a[0])])].sort((x, y) => x - y);
+  const positions = [...new Set([...colors.map((c) => c.position), ...alphas.map((x) => x.position)])].sort((x, y) => x - y);
   return positions.map((pos) => [pos, ...colorAt(pos), alphaAt(pos)]);
 }
