@@ -1,0 +1,52 @@
+{
+  "name": "bloom",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 120,
+  "layers": [
+    {
+      "type": "shape", "name": "core",
+      "position": [100, 100],
+      "scale": { "keys": [
+        { "t": 0, "v": [100, 100], "ease": "easeInOut" }, { "t": 30, "v": [135, 135], "ease": "easeInOut" },
+        { "t": 60, "v": [100, 100], "ease": "easeInOut" }, { "t": 90, "v": [135, 135], "ease": "easeInOut" },
+        { "t": 119, "v": [100, 100] }
+      ] },
+      "shapes": [
+        { "type": "ellipse", "size": [32, 32] },
+        { "type": "gradientFill", "gradientType": "radial", "startPoint": [0, 0], "endPoint": [16, 0],
+          "colorStops": [[0, "#ffffff"], [1, "#f2b632"]] }
+      ]
+    },
+    {
+      "type": "shape", "name": "inner petals",
+      "position": [100, 100],
+      "rotation": { "keys": [{ "t": 0, "v": 0, "ease": "linear" }, { "t": 119, "v": -45 }] },
+      "scale": { "keys": [
+        { "t": 0, "v": [100, 100], "ease": "easeInOut" }, { "t": 60, "v": [120, 120], "ease": "easeInOut" }, { "t": 119, "v": [100, 100] }
+      ] },
+      "shapes": [
+        { "type": "group", "position": [0, -30], "shapes": [
+          { "type": "ellipse", "size": [20, 40] },
+          { "type": "gradientFill", "gradientType": "linear", "startPoint": [0, -20], "endPoint": [0, 20],
+            "colorStops": [[0, "#ffffff"], [1, "#2748d6"]] }
+        ] },
+        { "type": "repeater", "copies": 8, "rotation": 45 }
+      ]
+    },
+    {
+      "type": "shape", "name": "outer petals",
+      "position": [100, 100],
+      "rotation": { "keys": [{ "t": 0, "v": 0, "ease": "linear" }, { "t": 119, "v": 30 }] },
+      "scale": { "keys": [
+        { "t": 0, "v": [100, 100], "ease": "easeInOut" }, { "t": 60, "v": [88, 88], "ease": "easeInOut" }, { "t": 119, "v": [100, 100] }
+      ] },
+      "shapes": [
+        { "type": "group", "position": [0, -56], "shapes": [
+          { "type": "ellipse", "size": [30, 62] },
+          { "type": "gradientFill", "gradientType": "linear", "startPoint": [0, -31], "endPoint": [0, 31],
+            "colorStops": [[0, "#f2b632"], [1, "#e8452c"]] }
+        ] },
+        { "type": "repeater", "copies": 12, "rotation": 30 }
+      ]
+    }
+  ]
+}

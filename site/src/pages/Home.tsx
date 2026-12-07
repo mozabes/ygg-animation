@@ -15,16 +15,6 @@ import swarm from '../../../samples/showcase/swarm.yggab?url';
 
 const REPO = 'https://github.com/mozabes/ygg-animation';
 
-/** What can play or make these files today, and what is planned. */
-const BINDINGS: [string, string, 'now' | 'next'][] = [
-  ['JavaScript', 'createPlayer on any canvas, in any framework. ygg-animation', 'now'],
-  ['React', 'PlayerProvider, YggCanvas, controls, overrides. ygg-animation/react', 'now'],
-  ['Custom element', '<ygg-animation>: Svelte, Solid, Vue, Astro, React and plain HTML. ygg-animation/element', 'now'],
-  ['Command line', 'ygga: check, build and convert from a terminal or an agent\'s tool loop', 'now'],
-  ['Storybook', 'Every feature as a live story with controls', 'now'],
-  ['Rust', 'A native runtime reading the same files', 'next'],
-];
-
 const SNIPPETS = {
   Browser: {
     lang: 'ts' as const,
@@ -97,8 +87,8 @@ export function Home() {
         </section>
 
         <Ruler label="Edit this. It plays." />
-        <Playground code={example('repeater')} label="A red flower made of twelve rotated petals" rows={16} />
-        <p className="note">That is the whole file: a layer, a petal, a repeater. Try <code>"copies": 6</code> and <code>"rotation": 60</code>.</p>
+        <Playground code={example('bloom')} label="A flower that breathes: two rings of gradient petals turning against each other" rows={26} />
+        <p className="note">That is the whole file: three layers, two repeaters and a few keyframes. Try <code>"copies": 6</code> with <code>"rotation": 60</code>, or change a <code>colorStops</code> color.</p>
 
         <Ruler label="Why" from={12} />
         <div className="grid-3">
@@ -114,15 +104,9 @@ export function Home() {
             <p className="section-lede" style={{ marginBottom: 16 }}>
               Write it, check it, build it, play it. Reach into a running animation from code with property overrides: wire a slider to a layer's rotation in one line.
             </p>
-            <div className="table-wrap" style={{ marginBottom: 16 }}><table><tbody>
-              {BINDINGS.map(([name, what, badge]) => (
-                <tr key={name}>
-                  <td style={{ fontWeight: 600, width: 150 }}>{name}</td>
-                  <td>{what}</td>
-                  <td style={{ width: 90 }}><span className={`badge ${badge === 'now' ? 'live' : 'soon'}`}>{badge === 'now' ? 'available' : 'planned'}</span></td>
-                </tr>
-              ))}
-            </tbody></table></div>
+            <p className="section-lede" style={{ marginBottom: 16 }}>
+              Plays today in plain JavaScript, React, and as a <code>&lt;ygg-animation&gt;</code> tag for Svelte, Solid, Vue, Astro and plain HTML. The <code>ygga</code> command line checks, builds and converts. A Rust runtime is planned.
+            </p>
             <p><Link to="/learn/overrides">Try the sliders live →</Link></p>
           </div>
           <Tabs />
