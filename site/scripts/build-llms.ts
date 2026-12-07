@@ -46,7 +46,7 @@ for (const c of catalog) {
 }
 out.push('## Errors\n');
 out.push('`npx ygga --check` and `parseYgga` report every problem at once as `path: message`, for example:\n');
-out.push('```\nlayers[0].shapes[0].type: unknown shape type "elipse"; did you mean "ellipse"?\nlayers[0].shapes[1].color: expected a color like "#3373f2" or [r, g, b], got "blue-ish"\nlayers[1].parent: no layer named "nobody" (layers: ball, mover)\n```\n');
+out.push('```\nlayers[0].shapes[0].type: unknown shape type "elipse"; did you mean "ellipse"?\nlayers[0].shapes[1].color: expected a color like "#3373f2" or [r, g, b], got "blue-ish"\nlayers[1].parent: layer "ball" has parent "nobody", but no layer has that name. "parent" is optional: a layer with none sits at the composition\'s origin; with one, the layer moves, rotates and scales with it. Other layers here: "mover". Use one of those, or remove "parent".\n```\n');
 
 writeFileSync('public/llms.txt', short);
 writeFileSync('public/llms-full.txt', out.join('\n'));

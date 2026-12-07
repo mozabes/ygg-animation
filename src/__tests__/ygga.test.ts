@@ -80,7 +80,7 @@ describe('.ygga reader', () => {
     expect(byPath['layers[0].shapes[0].type']).toMatch(/did you mean "ellipse"/);
     expect(byPath['layers[0].shapes[1].color']).toMatch(/expected a color/);
     expect(byPath['layers[0].shapes[2].size']).toMatch(/\[x, y\]/);
-    expect(byPath['layers[1].parent']).toMatch(/no layer named "nobody"/);
+    expect(byPath['layers[1].parent']).toMatch(/has parent "nobody", but no layer has that name/);
   });
 
   it('rejects text that is not JSON, without throwing a raw SyntaxError', () => {

@@ -238,8 +238,21 @@ function readLayers(v: unknown[], path: string, c: ReadCtx): S.LayerT[] {
   });
   for (const p of c.pending.splice(0)) {
     const hits = layers.filter((l) => l.name === p.name);
-    if (hits.length === 1) p.layer[p.key] = hits[0].index;
-    else c.err(p.path, hits.length ? `"${p.name}" names ${hits.length} layers; use the index` : `no layer named "${p.name}" (layers: ${layers.map((l) => l.name).join(', ')})`);
+    const owner = (p.layer as { name?: string }).name;
+    const who = owner ? `layer "${owner}"` : 'this layer';
+    const field = p.key === 'matteParent' ? 'matteParent' : 'parent';
+    const others = layers.filter((l) => l.name && l.name !== owner).map((l) => `"${l.name}"`);
+    if (hits.length === 1 && hits[0] === (p.layer as unknown)) {
+      c.err(p.path, `${who} names itself as its ${field}. Remove "${field}", or name a different layer.`);
+    } else if (hits.length === 1) p.layer[p.key] = hits[0].index;
+    else if (hits.length) c.err(p.path, `${who}: ${hits.length} layers are named "${p.name}", so "${field}" is ambiguous. Give them distinct names, or use the layer's "index" number.`);
+    else
+      c.err(
+        p.path,
+        `${who} has ${field} "${p.name}", but no layer has that name. ` +
+          (field === 'parent' ? `"parent" is optional: a layer with none sits at the composition's origin; with one, the layer moves, rotates and scales with it. ` : '') +
+          (others.length ? `Other layers here: ${others.join(', ')}. Use one of those, or remove "${field}".` : `There are no other layers to point at, so remove "${field}".`),
+      );
   }
   c.pending.push(...outer);
   const seen = new Set<number>();
