@@ -122,3 +122,13 @@ describe('semantic validation', () => {
     expect(checkYgga(doc).map((i) => i.severity)).toEqual(['warning']);
   });
 });
+
+describe('hidden shapes', () => {
+  it('survive .ygga and are not drawn', () => {
+    const doc = { width: 10, height: 10, outPoint: 10, layers: [{ type: 'shape', shapes: [{ type: 'rect', size: [4, 4], hidden: true }, { type: 'fill', color: '#fff' }] }] };
+    const a = parseYgga(doc);
+    expect(a.layers[0].shapes[0].hidden).toBe(true);
+    expect(stringifyYgga(a)).toContain('"hidden": true');
+    expect(parseYgga(stringifyYgga(a)).layers[0].shapes[0].hidden).toBe(true);
+  });
+});

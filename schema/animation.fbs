@@ -12,22 +12,6 @@ enum LayerType : byte {
   Text = 5
 }
 
-enum ShapeType : byte {
-  Group = 0,
-  Rect = 1,
-  Ellipse = 2,
-  Path = 3,
-  Fill = 4,
-  Stroke = 5,
-  GradientFill = 6,
-  GradientStroke = 7,
-  Trim = 8,
-  Transform = 9,
-  Polystar = 10,
-  RoundedCorners = 11,
-  Repeater = 12
-}
-
 enum GradientType : byte {
   Linear = 0,
   Radial = 1
@@ -418,12 +402,14 @@ union ShapeItem {
 
 /// Wrapper to allow vectors of union types
 table Shape {
-  type: ShapeType;
   item: ShapeItem;
   /// Stable within the file; survives reordering. Overrides can address a shape by it.
   uid: uint;
   /// The name it had in the source (After Effects shape name). Overrides can address shapes by it.
   name: string;
+  /// Switched off in the source (After Effects' enabled toggle): kept so it can be switched back on,
+  /// skipped when drawing.
+  hidden: bool = false;
 }
 
 // ─── Masks ──────────────────────────────────────────────────────────

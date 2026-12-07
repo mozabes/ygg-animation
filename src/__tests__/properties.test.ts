@@ -6,7 +6,7 @@ import { deserialize } from '../player/player.js';
 import { mergeGradientStops, resolveScalar, resolveVector, resolveColor } from '../player/properties.js';
 import { cubicLength, cubicPoint, cubicTAtLength, type Cubic } from '../player/geometry.js';
 import type { GroupShapeT, GradientFillShapeT, FillShapeT, TransformT } from '../schema/ygg-animation.js';
-import { ShapeType } from '../schema/ygg-animation.js';
+import { ShapeItem } from '../schema/ygg-animation.js';
 
 const ease = { o: { x: [0.333], y: [0] }, i: { x: [0.667], y: [1] } };
 

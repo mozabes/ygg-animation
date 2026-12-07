@@ -8,53 +8,9 @@
  * shape modifiers are dropped; everything the player can draw is carried through.
  */
 import * as flatbuffers from 'flatbuffers';
-import {
-  AnimationT,
-  AnimatedScalarT,
-  AnimatedVectorT,
-  AnimatedColorT,
-  AnimatedPathT,
-  StaticScalarT,
-  StaticVectorT,
-  StaticColorT,
-  StaticPathT,
-  ScalarKeyframeT,
-  VectorKeyframeT,
-  ColorKeyframeT,
-  PathKeyframeT,
-  GradientKeyframeT,
-  BezierHandleT,
-  TransformT,
-  LayerT,
-  ShapeT,
-  GroupShapeT,
-  RectShapeT,
-  EllipseShapeT,
-  PathShapeT,
-  FillShapeT,
-  StrokeShapeT,
-  GradientFillShapeT,
-  GradientStrokeShapeT,
-  TrimShapeT,
-  TransformShapeT,
-  PolystarShapeT,
-  RoundedCornersShapeT,
-  RepeaterShapeT,
-  DashT,
-  MaskT,
-  PrecompT,
-  ImageAssetT,
-  FontT,
-  GlyphT,
-  TextDocumentT,
-  TextAnimatorT,
-  EffectT,
-  EffectControlT,
-  ExpressionT,
-} from '../schema/ygg-animation.js';
+import { AnimationT, AnimatedScalarT, AnimatedVectorT, AnimatedColorT, AnimatedPathT, StaticScalarT, StaticVectorT, StaticColorT, StaticPathT, ScalarKeyframeT, VectorKeyframeT, ColorKeyframeT, PathKeyframeT, GradientKeyframeT, BezierHandleT, TransformT, LayerT, ShapeT, GroupShapeT, RectShapeT, EllipseShapeT, PathShapeT, FillShapeT, StrokeShapeT, GradientFillShapeT, GradientStrokeShapeT, TrimShapeT, TransformShapeT, PolystarShapeT, RoundedCornersShapeT, RepeaterShapeT, DashT, MaskT, PrecompT, ImageAssetT, FontT, GlyphT, TextDocumentT, TextAnimatorT, EffectT, EffectControlT, ExpressionT } from '../schema/ygg-animation.js';
 import {
   LayerType,
-  ShapeType,
   ShapeItem,
   ScalarValue,
   VectorValue,
@@ -355,8 +311,8 @@ const UNSUPPORTED_SHAPES: Record<string, string> = {
   tw: 'twist',
 };
 
-function shape(type: ShapeType, itemType: ShapeItem, item: ShapeT['item']): ShapeT {
-  return new ShapeT(type, itemType, item);
+function shape(itemType: ShapeItem, item: ShapeT['item']): ShapeT {
+  return new ShapeT(itemType, item);
 }
 
 // ─── Expressions ───────────────────────────────────────────────────────
@@ -416,10 +372,10 @@ function convertShapes(list: any[], opts: ConvertOptions): ShapeT[] {
 }
 
 function convertShape(s: any, opts: ConvertOptions): ShapeT | null {
-  if (s.hd === true) return null;
   const out = convertShapeItem(s, opts);
   if (out) {
     if (typeof s.nm === 'string') out.name = s.nm;
+    if (s.hd === true) out.hidden = true;
     noteShape(s);
   }
   return out;
@@ -441,13 +397,13 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
           if (child) children.push(child);
         }
       }
-      return shape(ShapeType.Group, ShapeItem.GroupShape, new GroupShapeT(children, transform));
+      return shape(ShapeItem.GroupShape, new GroupShapeT(children, transform));
     }
     case 'rc': {
       const p = convertVectorProp(s.p);
       const size = convertVectorProp(s.s);
       const r = convertScalarProp(s.r, 0);
-      return shape(ShapeType.Rect, ShapeItem.RectShape, make(RectShapeT, {
+      return shape(ShapeItem.RectShape, make(RectShapeT, {
         positionType: p.type, position: p.value, sizeType: size.type, size: size.value,
         roundnessType: r.type, roundness: r.value, direction: s.d ?? 1,
       }));
@@ -455,13 +411,13 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
     case 'el': {
       const p = convertVectorProp(s.p);
       const size = convertVectorProp(s.s);
-      return shape(ShapeType.Ellipse, ShapeItem.EllipseShape, make(EllipseShapeT, {
+      return shape(ShapeItem.EllipseShape, make(EllipseShapeT, {
         positionType: p.type, position: p.value, sizeType: size.type, size: size.value, direction: s.d ?? 1,
       }));
     }
     case 'sh': {
       const path = convertPathProp(s.ks);
-      return shape(ShapeType.Path, ShapeItem.PathShape, new PathShapeT(path.type, path.value));
+      return shape(ShapeItem.PathShape, new PathShapeT(path.type, path.value));
     }
     case 'sr': {
       const p = convertVectorProp(s.p);
@@ -471,7 +427,7 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
       const os = convertScalarProp(s.os, 0);
       const ir = optionalScalar(s.ir);
       const is = optionalScalar(s.is);
-      return shape(ShapeType.Polystar, ShapeItem.PolystarShape, make(PolystarShapeT, {
+      return shape(ShapeItem.PolystarShape, make(PolystarShapeT, {
         starType: s.sy === 2 ? PolystarType.Polygon : PolystarType.Star,
         positionType: p.type, position: p.value,
         pointsType: pt.type, points: pt.value,
@@ -486,13 +442,13 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
     case 'fl': {
       const c = convertColorProp(s.c);
       const o = convertScalarProp(s.o, 100);
-      return shape(ShapeType.Fill, ShapeItem.FillShape, new FillShapeT(c.type, c.value, o.type, o.value, s.r === 2 ? FillRule.EvenOdd : FillRule.NonZero));
+      return shape(ShapeItem.FillShape, new FillShapeT(c.type, c.value, o.type, o.value, s.r === 2 ? FillRule.EvenOdd : FillRule.NonZero));
     }
     case 'st': {
       const c = convertColorProp(s.c);
       const o = convertScalarProp(s.o, 100);
       const w = convertScalarProp(s.w, 1);
-      return shape(ShapeType.Stroke, ShapeItem.StrokeShape, make(StrokeShapeT, {
+      return shape(ShapeItem.StrokeShape, make(StrokeShapeT, {
         colorType: c.type, color: c.value, opacityType: o.type, opacity: o.value, widthType: w.type, width: w.value,
         ...strokeStyle(s),
       }));
@@ -513,12 +469,12 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
         highlightLengthType: h.type, highlightLength: h.value, highlightAngleType: a.type, highlightAngle: a.value,
       };
       if (s.ty === 'gf') {
-        return shape(ShapeType.GradientFill, ShapeItem.GradientFillShape, make(GradientFillShapeT, {
+        return shape(ShapeItem.GradientFillShape, make(GradientFillShapeT, {
           ...common, rule: s.r === 2 ? FillRule.EvenOdd : FillRule.NonZero,
         }));
       }
       const w = convertScalarProp(s.w, 1);
-      return shape(ShapeType.GradientStroke, ShapeItem.GradientStrokeShape, make(GradientStrokeShapeT, {
+      return shape(ShapeItem.GradientStrokeShape, make(GradientStrokeShapeT, {
         ...common, widthType: w.type, width: w.value, ...strokeStyle(s),
       }));
     }
@@ -526,20 +482,20 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
       const st = convertScalarProp(s.s, 0);
       const e = convertScalarProp(s.e, 100);
       const o = convertScalarProp(s.o, 0);
-      return shape(ShapeType.Trim, ShapeItem.TrimShape, new TrimShapeT(
+      return shape(ShapeItem.TrimShape, new TrimShapeT(
         st.type, st.value, e.type, e.value, o.type, o.value, s.m === 2 ? TrimMode.Individually : TrimMode.Simultaneously,
       ));
     }
     case 'rd': {
       const r = convertScalarProp(s.r, 0);
-      return shape(ShapeType.RoundedCorners, ShapeItem.RoundedCornersShape, new RoundedCornersShapeT(r.type, r.value));
+      return shape(ShapeItem.RoundedCornersShape, new RoundedCornersShapeT(r.type, r.value));
     }
     case 'rp': {
       const c = convertScalarProp(s.c, 1);
       const o = convertScalarProp(s.o, 0);
       const so = convertScalarProp(s.tr?.so, 100);
       const eo = convertScalarProp(s.tr?.eo, 100);
-      return shape(ShapeType.Repeater, ShapeItem.RepeaterShape, make(RepeaterShapeT, {
+      return shape(ShapeItem.RepeaterShape, make(RepeaterShapeT, {
         copiesType: c.type, copies: c.value, offsetType: o.type, offset: o.value,
         composite: s.m === 2 ? RepeaterComposite.Below : RepeaterComposite.Above,
         transform: convertTransform(s.tr),
@@ -547,7 +503,7 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
       }));
     }
     case 'tr':
-      return shape(ShapeType.Transform, ShapeItem.TransformShape, new TransformShapeT(convertTransform(s)));
+      return shape(ShapeItem.TransformShape, new TransformShapeT(convertTransform(s)));
     default:
       opts.onUnsupported?.(UNSUPPORTED_SHAPES[s.ty] ?? `shape type "${s.ty}"`);
       return null;

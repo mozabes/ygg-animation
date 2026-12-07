@@ -25,20 +25,7 @@ import type {
   MaskT,
   StaticPathT,
 } from '../schema/ygg-animation.js';
-import {
-  ShapeType,
-  LayerType,
-  ScalarValue,
-  VectorValue,
-  ColorValue,
-  PathValue,
-  GradientType,
-  MaskMode,
-  FillRule,
-  LineCap,
-  LineJoin,
-  BlendMode,
-} from '../schema/ygg-animation.js';
+import { ShapeItem, LayerType, ScalarValue, VectorValue, ColorValue, PathValue, GradientType, MaskMode, FillRule, LineCap, LineJoin, BlendMode } from '../schema/ygg-animation.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 
@@ -74,7 +61,7 @@ describe('convertLottieToYgganim — sample round-trip', () => {
     expect(anim.layers.length).toBeGreaterThan(0);
     // Find a gradient fill shape
     const shapes = flattenShapes(anim);
-    const gradFill = shapes.find((s) => s.type === ShapeType.GradientFill);
+    const gradFill = shapes.find((s) => s.itemType === ShapeItem.GradientFillShape);
     expect(gradFill).toBeDefined();
     const gf = gradFill!.item as GradientFillShapeT;
     expect(gf.colorStopCount).toBeGreaterThan(0);
@@ -105,7 +92,7 @@ describe('convertLottieToYgganim — sample round-trip', () => {
   it('converts trim-path.json', () => {
     const anim = roundTrip(loadSample('trim-path.json'));
     const shapes = flattenShapes(anim);
-    const trimShape = shapes.find((s) => s.type === ShapeType.Trim);
+    const trimShape = shapes.find((s) => s.itemType === ShapeItem.TrimShape);
     expect(trimShape).toBeDefined();
   });
 });
@@ -361,7 +348,7 @@ describe('shape types', () => {
       r: { a: 0, k: 10 },
     }]));
     const shape = anim.layers[0].shapes[0];
-    expect(shape.type).toBe(ShapeType.Rect);
+    expect(shape.itemType).toBe(ShapeItem.RectShape);
     const rect = shape.item as RectShapeT;
     expect(rect.positionType).toBe(VectorValue.StaticVector);
     expect((rect.position as StaticVectorT).x).toBe(50);
@@ -376,7 +363,7 @@ describe('shape types', () => {
       s: { a: 0, k: [50, 50] },
     }]));
     const shape = anim.layers[0].shapes[0];
-    expect(shape.type).toBe(ShapeType.Ellipse);
+    expect(shape.itemType).toBe(ShapeItem.EllipseShape);
     const ellipse = shape.item as EllipseShapeT;
     expect(ellipse.positionType).toBe(VectorValue.StaticVector);
     expect((ellipse.size as StaticVectorT).x).toBe(50);
@@ -396,7 +383,7 @@ describe('shape types', () => {
       },
     }]));
     const shape = anim.layers[0].shapes[0];
-    expect(shape.type).toBe(ShapeType.Path);
+    expect(shape.itemType).toBe(ShapeItem.PathShape);
     const pathShape = shape.item as PathShapeT;
     expect(pathShape.pathType).toBe(PathValue.StaticPath);
     const staticPath = pathShape.path as StaticPathT;
@@ -419,7 +406,7 @@ describe('shape types', () => {
       r: 2,
     }]));
     const shape = anim.layers[0].shapes[0];
-    expect(shape.type).toBe(ShapeType.Fill);
+    expect(shape.itemType).toBe(ShapeItem.FillShape);
     const fill = shape.item as FillShapeT;
     expect(fill.rule).toBe(FillRule.EvenOdd);
     expect(fill.opacityType).toBe(ScalarValue.StaticScalar);
@@ -437,7 +424,7 @@ describe('shape types', () => {
       ml: 10,
     }]));
     const shape = anim.layers[0].shapes[0];
-    expect(shape.type).toBe(ShapeType.Stroke);
+    expect(shape.itemType).toBe(ShapeItem.StrokeShape);
     const stroke = shape.item as StrokeShapeT;
     expect(stroke.lineCap).toBe(LineCap.Round);
     expect(stroke.lineJoin).toBe(LineJoin.Round);
@@ -455,7 +442,7 @@ describe('shape types', () => {
       m: 2,
     }]));
     const shape = anim.layers[0].shapes[0];
-    expect(shape.type).toBe(ShapeType.Trim);
+    expect(shape.itemType).toBe(ShapeItem.TrimShape);
     const trim = shape.item as TrimShapeT;
     expect((trim.start as StaticScalarT).value).toBe(10);
     expect((trim.end as StaticScalarT).value).toBe(90);
@@ -481,11 +468,11 @@ describe('group shapes', () => {
       }],
     });
     const shape = anim.layers[0].shapes[0];
-    expect(shape.type).toBe(ShapeType.Group);
+    expect(shape.itemType).toBe(ShapeItem.GroupShape);
     const group = shape.item as GroupShapeT;
     expect(group.shapes.length).toBe(2); // rect + fill (tr becomes group transform)
-    expect(group.shapes[0].type).toBe(ShapeType.Rect);
-    expect(group.shapes[1].type).toBe(ShapeType.Fill);
+    expect(group.shapes[0].itemType).toBe(ShapeItem.RectShape);
+    expect(group.shapes[1].itemType).toBe(ShapeItem.FillShape);
     expect(group.transform).not.toBeNull();
     const t = group.transform!;
     expect(t.rotationType).toBe(ScalarValue.StaticScalar);
@@ -513,7 +500,7 @@ describe('gradient stops', () => {
       }],
     });
     const shape = anim.layers[0].shapes[0];
-    expect(shape.type).toBe(ShapeType.GradientFill);
+    expect(shape.itemType).toBe(ShapeItem.GradientFillShape);
     const gf = shape.item as GradientFillShapeT;
     expect(gf.gradientType).toBe(GradientType.Linear);
     // Kept in Lottie's raw layout ([pos, r, g, b] per color stop); the player merges in
@@ -658,10 +645,10 @@ describe('edge cases', () => {
         ],
       }],
     });
-    expect(anim.layers[0].shapes.map((s) => s.type)).toEqual([ShapeType.Repeater, ShapeType.Polystar, ShapeType.Rect]);
+    expect(anim.layers[0].shapes.map((s) => s.itemType)).toEqual([ShapeItem.RepeaterShape, ShapeItem.PolystarShape, ShapeItem.RectShape]);
   });
 
-  it('drops shapes it cannot draw, and reports them', () => {
+  it('drops shapes it cannot draw and keeps hidden ones, marked', () => {
     const dropped: string[] = [];
     const binary = convertLottieToYgganim(
       {
@@ -678,7 +665,7 @@ describe('edge cases', () => {
       { onUnsupported: (f) => dropped.push(f) },
     );
     const anim = Animation.getRootAsAnimation(new flatbuffers.ByteBuffer(binary)).unpack();
-    expect(anim.layers[0].shapes.map((s) => s.type)).toEqual([ShapeType.Rect]);
+    expect(anim.layers[0].shapes.map((s) => [s.itemType, s.hidden])).toEqual([[ShapeItem.RectShape, true], [ShapeItem.RectShape, false]]);
     expect(dropped).toEqual(['merge paths']);
   });
 
@@ -703,7 +690,7 @@ function flattenShapes(anim: AnimationT): ShapeT[] {
   function collectFromShapes(shapes: ShapeT[]) {
     for (const shape of shapes) {
       result.push(shape);
-      if (shape.type === ShapeType.Group) {
+      if (shape.itemType === ShapeItem.GroupShape) {
         collectFromShapes((shape.item as GroupShapeT).shapes);
       }
     }

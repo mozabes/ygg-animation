@@ -140,21 +140,21 @@ const REPEATER: Spec = {
 };
 const GROUP: Spec = { name: 'group', make: () => new S.GroupShapeT(), fields: { shapes: list(() => SHAPE) }, inline: inlineTransform };
 
-/** The shape types, by friendly name: schema ShapeType, ShapeItem union member, class and spec. */
-export const SHAPE_KINDS: { name: string; type: S.ShapeType; item: S.ShapeItem; spec: Spec }[] = [
-  { name: 'group', type: S.ShapeType.Group, item: S.ShapeItem.GroupShape, spec: GROUP },
-  { name: 'rect', type: S.ShapeType.Rect, item: S.ShapeItem.RectShape, spec: RECT },
-  { name: 'ellipse', type: S.ShapeType.Ellipse, item: S.ShapeItem.EllipseShape, spec: ELLIPSE },
-  { name: 'path', type: S.ShapeType.Path, item: S.ShapeItem.PathShape, spec: PATH },
-  { name: 'fill', type: S.ShapeType.Fill, item: S.ShapeItem.FillShape, spec: FILL },
-  { name: 'stroke', type: S.ShapeType.Stroke, item: S.ShapeItem.StrokeShape, spec: STROKE },
-  { name: 'gradientFill', type: S.ShapeType.GradientFill, item: S.ShapeItem.GradientFillShape, spec: GRADIENT_FILL },
-  { name: 'gradientStroke', type: S.ShapeType.GradientStroke, item: S.ShapeItem.GradientStrokeShape, spec: GRADIENT_STROKE },
-  { name: 'trim', type: S.ShapeType.Trim, item: S.ShapeItem.TrimShape, spec: TRIM },
-  { name: 'transform', type: S.ShapeType.Transform, item: S.ShapeItem.TransformShape, spec: TRANSFORM_SHAPE },
-  { name: 'polystar', type: S.ShapeType.Polystar, item: S.ShapeItem.PolystarShape, spec: POLYSTAR },
-  { name: 'roundedCorners', type: S.ShapeType.RoundedCorners, item: S.ShapeItem.RoundedCornersShape, spec: ROUNDED },
-  { name: 'repeater', type: S.ShapeType.Repeater, item: S.ShapeItem.RepeaterShape, spec: REPEATER },
+/** The shape types, by friendly name: schema ShapeItem, ShapeItem union member, class and spec. */
+export const SHAPE_KINDS: { name: string; type: S.ShapeItem; spec: Spec }[] = [
+  { name: 'group', type: S.ShapeItem.GroupShape, spec: GROUP },
+  { name: 'rect', type: S.ShapeItem.RectShape, spec: RECT },
+  { name: 'ellipse', type: S.ShapeItem.EllipseShape, spec: ELLIPSE },
+  { name: 'path', type: S.ShapeItem.PathShape, spec: PATH },
+  { name: 'fill', type: S.ShapeItem.FillShape, spec: FILL },
+  { name: 'stroke', type: S.ShapeItem.StrokeShape, spec: STROKE },
+  { name: 'gradientFill', type: S.ShapeItem.GradientFillShape, spec: GRADIENT_FILL },
+  { name: 'gradientStroke', type: S.ShapeItem.GradientStrokeShape, spec: GRADIENT_STROKE },
+  { name: 'trim', type: S.ShapeItem.TrimShape, spec: TRIM },
+  { name: 'transform', type: S.ShapeItem.TransformShape, spec: TRANSFORM_SHAPE },
+  { name: 'polystar', type: S.ShapeItem.PolystarShape, spec: POLYSTAR },
+  { name: 'roundedCorners', type: S.ShapeItem.RoundedCornersShape, spec: ROUNDED },
+  { name: 'repeater', type: S.ShapeItem.RepeaterShape, spec: REPEATER },
 ];
 
 /** A Shape is a union wrapper; it is read and written by hand (see ygga.ts). */

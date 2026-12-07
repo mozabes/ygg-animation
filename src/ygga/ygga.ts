@@ -254,19 +254,24 @@ function readShape(v: unknown, path: string, c: ReadCtx): S.ShapeT | null {
     c.err(join(path, 'type'), t === undefined ? `missing "type": one of ${names.join(', ')}` : `unknown shape type ${describe(t)}${near ? `; did you mean "${near}"?` : `. Types: ${names.join(', ')}`}`);
     return null;
   }
-  const shape = new S.ShapeT(kind.type, kind.item);
+  const shape = new S.ShapeT(kind.type);
   if ('name' in v) {
     if (typeof v.name === 'string') shape.name = v.name;
     else c.err(join(path, 'name'), 'expected a string');
   }
-  shape.item = readTable(kind.spec, v, path, c, ['type', 'name']);
+  if ('hidden' in v) {
+    if (typeof v.hidden === 'boolean') shape.hidden = v.hidden;
+    else c.err(join(path, 'hidden'), 'expected true or false');
+  }
+  shape.item = readTable(kind.spec, v, path, c, ['type', 'name', 'hidden']);
   return shape;
 }
 
 function writeShape(s: S.ShapeT): any {
-  const kind = SHAPE_KINDS.find((k) => k.type === s.type)!;
+  const kind = SHAPE_KINDS.find((k) => k.type === s.itemType)!;
   const out: any = { type: kind.name };
   if (s.name !== null && s.name !== undefined) out.name = String(s.name);
+  if (s.hidden) out.hidden = true;
   Object.assign(out, writeTable(kind.spec, s.item));
   return out;
 }

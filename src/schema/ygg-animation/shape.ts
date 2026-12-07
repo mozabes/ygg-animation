@@ -15,7 +15,6 @@ import { RectShape, RectShapeT } from '../ygg-animation/rect-shape.js';
 import { RepeaterShape, RepeaterShapeT } from '../ygg-animation/repeater-shape.js';
 import { RoundedCornersShape, RoundedCornersShapeT } from '../ygg-animation/rounded-corners-shape.js';
 import { ShapeItem, unionToShapeItem, unionListToShapeItem } from '../ygg-animation/shape-item.js';
-import { ShapeType } from '../ygg-animation/shape-type.js';
 import { StrokeShape, StrokeShapeT } from '../ygg-animation/stroke-shape.js';
 import { TransformShape, TransformShapeT } from '../ygg-animation/transform-shape.js';
 import { TrimShape, TrimShapeT } from '../ygg-animation/trim-shape.js';
@@ -42,18 +41,13 @@ static getSizePrefixedRootAsShape(bb:flatbuffers.ByteBuffer, obj?:Shape):Shape {
   return (obj || new Shape()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
 }
 
-type():ShapeType {
-  const offset = this.bb!.__offset(this.bb_pos, 4);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : ShapeType.Group;
-}
-
 itemType():ShapeItem {
-  const offset = this.bb!.__offset(this.bb_pos, 6);
+  const offset = this.bb!.__offset(this.bb_pos, 4);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ShapeItem.NONE;
 }
 
 item<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 8);
+  const offset = this.bb!.__offset(this.bb_pos, 6);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
@@ -61,7 +55,7 @@ item<T extends flatbuffers.Table>(obj:any):any|null {
  * Stable within the file; survives reordering. Overrides can address a shape by it.
  */
 uid():number {
-  const offset = this.bb!.__offset(this.bb_pos, 10);
+  const offset = this.bb!.__offset(this.bb_pos, 8);
   return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
 }
 
@@ -71,32 +65,41 @@ uid():number {
 name():string|null
 name(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
 name(optionalEncoding?:any):string|Uint8Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 12);
+  const offset = this.bb!.__offset(this.bb_pos, 10);
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+}
+
+/**
+ * Switched off in the source (After Effects' enabled toggle): kept so it can be switched back on,
+ * skipped when drawing.
+ */
+hidden():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 12);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
 static startShape(builder:flatbuffers.Builder) {
   builder.startObject(5);
 }
 
-static addType(builder:flatbuffers.Builder, type:ShapeType) {
-  builder.addFieldInt8(0, type, ShapeType.Group);
-}
-
 static addItemType(builder:flatbuffers.Builder, itemType:ShapeItem) {
-  builder.addFieldInt8(1, itemType, ShapeItem.NONE);
+  builder.addFieldInt8(0, itemType, ShapeItem.NONE);
 }
 
 static addItem(builder:flatbuffers.Builder, itemOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(2, itemOffset, 0);
+  builder.addFieldOffset(1, itemOffset, 0);
 }
 
 static addUid(builder:flatbuffers.Builder, uid:number) {
-  builder.addFieldInt32(3, uid, 0);
+  builder.addFieldInt32(2, uid, 0);
 }
 
 static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(4, nameOffset, 0);
+  builder.addFieldOffset(3, nameOffset, 0);
+}
+
+static addHidden(builder:flatbuffers.Builder, hidden:boolean) {
+  builder.addFieldInt8(4, +hidden, +false);
 }
 
 static endShape(builder:flatbuffers.Builder):flatbuffers.Offset {
@@ -104,19 +107,18 @@ static endShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createShape(builder:flatbuffers.Builder, type:ShapeType, itemType:ShapeItem, itemOffset:flatbuffers.Offset, uid:number, nameOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createShape(builder:flatbuffers.Builder, itemType:ShapeItem, itemOffset:flatbuffers.Offset, uid:number, nameOffset:flatbuffers.Offset, hidden:boolean):flatbuffers.Offset {
   Shape.startShape(builder);
-  Shape.addType(builder, type);
   Shape.addItemType(builder, itemType);
   Shape.addItem(builder, itemOffset);
   Shape.addUid(builder, uid);
   Shape.addName(builder, nameOffset);
+  Shape.addHidden(builder, hidden);
   return Shape.endShape(builder);
 }
 
 unpack(): ShapeT {
   return new ShapeT(
-    this.type(),
     this.itemType(),
     (() => {
       const temp = unionToShapeItem(this.itemType(), this.item.bind(this));
@@ -124,13 +126,13 @@ unpack(): ShapeT {
       return temp.unpack()
   })(),
     this.uid(),
-    this.name()
+    this.name(),
+    this.hidden()
   );
 }
 
 
 unpackTo(_o: ShapeT): void {
-  _o.type = this.type();
   _o.itemType = this.itemType();
   _o.item = (() => {
       const temp = unionToShapeItem(this.itemType(), this.item.bind(this));
@@ -139,16 +141,17 @@ unpackTo(_o: ShapeT): void {
   })();
   _o.uid = this.uid();
   _o.name = this.name();
+  _o.hidden = this.hidden();
 }
 }
 
 export class ShapeT implements flatbuffers.IGeneratedObject {
 constructor(
-  public type: ShapeType = ShapeType.Group,
   public itemType: ShapeItem = ShapeItem.NONE,
   public item: EllipseShapeT|FillShapeT|GradientFillShapeT|GradientStrokeShapeT|GroupShapeT|PathShapeT|PolystarShapeT|RectShapeT|RepeaterShapeT|RoundedCornersShapeT|StrokeShapeT|TransformShapeT|TrimShapeT|null = null,
   public uid: number = 0,
-  public name: string|Uint8Array|null = null
+  public name: string|Uint8Array|null = null,
+  public hidden: boolean = false
 ){}
 
 
@@ -157,11 +160,11 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const name = (this.name !== null ? builder.createString(this.name!) : 0);
 
   return Shape.createShape(builder,
-    this.type,
     this.itemType,
     item,
     this.uid,
-    name
+    name,
+    this.hidden
   );
 }
 }

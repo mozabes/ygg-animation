@@ -56,7 +56,6 @@ export { ScalarKeyframe, ScalarKeyframeT } from './ygg-animation/scalar-keyframe
 export { ScalarValue } from './ygg-animation/scalar-value.js';
 export { Shape, ShapeT } from './ygg-animation/shape.js';
 export { ShapeItem } from './ygg-animation/shape-item.js';
-export { ShapeType } from './ygg-animation/shape-type.js';
 export { StaticColor, StaticColorT } from './ygg-animation/static-color.js';
 export { StaticPath, StaticPathT } from './ygg-animation/static-path.js';
 export { StaticScalar, StaticScalarT } from './ygg-animation/static-scalar.js';

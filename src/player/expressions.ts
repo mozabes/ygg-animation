@@ -10,7 +10,7 @@
  * the expressions into keyframes first (`bakeExpressions`) and load the result with
  * `expressions: false`.
  */
-import type { AnimationT, EffectT, LayerT, ShapeT, GroupShapeT } from '../schema/ygg-animation.js';
+import { ShapeItem, type AnimationT, type EffectT, type LayerT, type ShapeT, type GroupShapeT } from '../schema/ygg-animation.js';
 import { Bindings, toNumber, type Slot, type Stage } from './bindings.js';
 import {
   cubicPoint, cubicTAtLength, pathMetrics, type Cubic, type Pt, type SubPath,
@@ -487,7 +487,10 @@ function effectIf(ctx: Ctx, layer: LayerT, fx: EffectT, fxIndex: number): any {
   return E;
 }
 
-const MATCH: Record<number, string> = { 3: 'ADBE Vector Shape', 4: 'ADBE Vector Graphic - Fill', 5: 'ADBE Vector Graphic - Stroke', 0: 'ADBE Vector Group' };
+const MATCH: Record<number, string> = {
+  [ShapeItem.PathShape]: 'ADBE Vector Shape', [ShapeItem.FillShape]: 'ADBE Vector Graphic - Fill',
+  [ShapeItem.StrokeShape]: 'ADBE Vector Graphic - Stroke', [ShapeItem.GroupShape]: 'ADBE Vector Group',
+};
 
 function shapeGroupIf(ctx: Ctx, layer: LayerT, chain: string[], list: ShapeT[]): any {
   const kids = new Map<string | number, any>();
@@ -496,12 +499,12 @@ function shapeGroupIf(ctx: Ctx, layer: LayerT, chain: string[], list: ShapeT[]):
     if (q === 'ADBE Root Vectors Group' || q === 'ADBE Vectors Group' || q === 'Contents') return out;
     const hit = kids.get(q);
     if (hit) return hit;
-    const at = typeof q === 'number' ? q - 1 : list.findIndex((s) => s.name === q || MATCH[s.type] === q);
+    const at = typeof q === 'number' ? q - 1 : list.findIndex((s) => s.name === q || MATCH[s.itemType] === q);
     const shape = list[at];
     if (!shape) throw new Error(`No shape "${q}"`);
     const next = [...chain, `#${at}`];
     let child: any;
-    if (shape.type === 0) child = shapeGroupIf(ctx, layer, next, (shape.item as GroupShapeT).shapes);
+    if (shape.itemType === ShapeItem.GroupShape) child = shapeGroupIf(ctx, layer, next, (shape.item as GroupShapeT).shapes);
     else {
       // A leaf: callable with the match name of its property, and carrying the properties directly.
       const prop = (field: string) => handleOf(ctx, layer, `shapes/${next.join('/')}.${field}`, false).value(ctx.frame);
@@ -518,7 +521,7 @@ function shapeGroupIf(ctx: Ctx, layer: LayerT, chain: string[], list: ShapeT[]):
     return child;
   };
   getter(out, 'path', () => {
-    const at = list.findIndex((s) => s.type === 3);
+    const at = list.findIndex((s) => s.itemType === ShapeItem.PathShape);
     return at < 0 ? undefined : handleOf(ctx, layer, `shapes/${[...chain, `#${at}`].join('/')}.path`, false).value(ctx.frame);
   });
   return out;

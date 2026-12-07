@@ -3,28 +3,13 @@
  * outlines into ordinary shape groups, which then draw like a shape layer: masks, mattes and
  * blends all work on text for free. Layout is cached per layer and document.
  */
-import {
-  AnimationT,
-  FillShapeT,
-  GlyphT,
-  GroupShapeT,
-  LayerT,
-  ShapeT,
-  StaticColorT,
-  StaticScalarT,
-  StaticVectorT,
-  StrokeShapeT,
-  TextAnimatorT,
-  TextDocumentT,
-  TransformT,
-} from '../schema/ygg-animation.js';
+import { AnimationT, FillShapeT, GlyphT, GroupShapeT, LayerT, ShapeT, StaticColorT, StaticScalarT, StaticVectorT, StrokeShapeT, TextAnimatorT, TextDocumentT, TransformT } from '../schema/ygg-animation.js';
 import { resolveColor, resolveScalar, resolveVector, solveCubicBezier } from './properties.js';
 import {
   ColorValue,
   FillRule,
   ScalarValue,
   ShapeItem,
-  ShapeType,
   VectorValue,
 } from '../schema/ygg-animation.js';
 
@@ -96,7 +81,7 @@ function paint(doc: TextDocumentT, fillOverride?: number[], strokeOverride?: num
   const out: ShapeT[] = [];
   const f = fillOverride ?? doc.fill;
   if (f.length >= 3) {
-    out.push(new ShapeT(ShapeType.Fill, ShapeItem.FillShape,
+    out.push(new ShapeT(ShapeItem.FillShape,
       new FillShapeT(ColorValue.StaticColor, new StaticColorT(f[0], f[1], f[2], 1), ScalarValue.StaticScalar, num(100), FillRule.NonZero)));
   }
   const s = strokeOverride ?? doc.stroke;
@@ -109,7 +94,7 @@ function paint(doc: TextDocumentT, fillOverride?: number[], strokeOverride?: num
     stroke.opacity = num(100);
     stroke.widthType = ScalarValue.StaticScalar;
     stroke.width = num(sw);
-    const item = new ShapeT(ShapeType.Stroke, ShapeItem.StrokeShape, stroke);
+    const item = new ShapeT(ShapeItem.StrokeShape, stroke);
     if (doc.strokeOverFill) out.push(item);
     else out.unshift(item);
   }
@@ -120,7 +105,7 @@ function paint(doc: TextDocumentT, fillOverride?: number[], strokeOverride?: num
 function flatten(shapes: ShapeT[]): ShapeT[] {
   const out: ShapeT[] = [];
   for (const s of shapes) {
-    if (s.type === ShapeType.Group) out.push(...flatten((s.item as GroupShapeT).shapes));
+    if (s.itemType === ShapeItem.GroupShape) out.push(...flatten((s.item as GroupShapeT).shapes));
     else out.push(s);
   }
   return out;
@@ -339,7 +324,7 @@ function compose(anim: AnimationT, layer: LayerT, doc: TextDocumentT, frame: num
       });
       if (c.body.length && pose.opacity > 0) {
         const items = [...c.body, ...(basePaint ?? paint(doc, fill, stroke, sw))];
-        groups.push(new ShapeT(ShapeType.Group, ShapeItem.GroupShape, new GroupShapeT(items, transformOf(pose))));
+        groups.push(new ShapeT(ShapeItem.GroupShape, new GroupShapeT(items, transformOf(pose))));
       }
       x += adv + track;
     });

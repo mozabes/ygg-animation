@@ -9,7 +9,7 @@ export type { RenderEnv, Ctx2D } from './player/render.js';
 export { Mat2D } from './player/matrix.js';
 export { convertLottie, convertLottieToYgganim, packAnimation } from './convert/lottie-converter.js';
 export type { ConvertOptions, LottieAnimation } from './convert/lottie-converter.js';
-/** Generated schema types and enums (AnimationT, LayerT, ShapeType, ...). */
+/** Generated schema types and enums (AnimationT, LayerT, ShapeItem, ...). */
 export * from './schema/ygg-animation.js';
 export { deflate, inflate, isGzip } from './codec.js';
 export { Bindings } from './player/bindings.js';

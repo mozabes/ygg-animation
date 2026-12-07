@@ -34,22 +34,7 @@ import type {
   PrecompT,
   DashT,
 } from '../schema/ygg-animation.js';
-import {
-  ShapeType,
-  GradientType,
-  LineCap,
-  LineJoin,
-  LayerType,
-  FillRule,
-  BlendMode,
-  MatteType,
-  MaskMode,
-  TrimMode,
-  PolystarType,
-  RepeaterComposite,
-  DashKind,
-  ScalarValue,
-} from '../schema/ygg-animation.js';
+import { ShapeItem, GradientType, LineCap, LineJoin, LayerType, FillRule, BlendMode, MatteType, MaskMode, TrimMode, PolystarType, RepeaterComposite, DashKind, ScalarValue } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
 import { analyzeLayer, worthCaching } from './analysis.js';
 import type { LoadedImage } from './images.js';
@@ -514,9 +499,9 @@ function paintCount(layer: LayerT, shapes?: ShapeState): number {
       let n = 0;
       for (const style of shapes.styles) {
         if (!style.elements.length) continue;
-        const t = style.shape.type;
+        const t = style.shape.itemType;
         // A fill is one operation however many contours it has; each contour is stroked on its own.
-        n += t === ShapeType.Stroke || t === ShapeType.GradientStroke ? style.elements.length : 1;
+        n += t === ShapeItem.StrokeShape || t === ShapeItem.GradientStrokeShape ? style.elements.length : 1;
       }
       return n;
     }
@@ -594,7 +579,7 @@ function layerBox(env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, sh
       for (const style of shapes.styles) {
         let pad = 0;
         const s = style.shape;
-        if (s.type === ShapeType.Stroke || s.type === ShapeType.GradientStroke) {
+        if (s.itemType === ShapeItem.StrokeShape || s.itemType === ShapeItem.GradientStrokeShape) {
           const st = s.item as StrokeShapeT | GradientStrokeShapeT;
           const width = resolveScalar(st.widthType, st.width, frame, 1);
           if (width <= 0) continue;
@@ -976,7 +961,7 @@ function drawShapes(ctx: Ctx2D, st: ShapeState, world: Mat2D, frame: number, alp
 }
 
 function walk(source: Item[], matrix: Mat2D, opacity: number, st: ShapeState) {
-  const items = expandRepeaters(source, st.frame);
+  const items = expandRepeaters(source.some((x) => (x as ShapeT).hidden) ? source.filter((x) => !(x as ShapeT).hidden) : source, st.frame);
   const ownStyles: Style[] = [];
   const ownModifiers: Modifier[] = [];
   for (let i = items.length - 1; i >= 0; i--) {
@@ -985,33 +970,33 @@ function walk(source: Item[], matrix: Mat2D, opacity: number, st: ShapeState) {
       walk(it.items, Mat2D.mul(matrix, it.matrix), opacity * it.opacity, st);
       continue;
     }
-    switch (it.type) {
-      case ShapeType.Group: {
+    switch (it.itemType) {
+      case ShapeItem.GroupShape: {
         const g = it.item as GroupShapeT;
         const gm = g.transform ? Mat2D.mul(matrix, transformMatrix(g.transform, st.frame)) : matrix;
         walk(g.shapes, gm, opacity * opacityOf(g.transform, st.frame), st);
         break;
       }
-      case ShapeType.Fill:
-      case ShapeType.Stroke:
-      case ShapeType.GradientFill:
-      case ShapeType.GradientStroke: {
+      case ShapeItem.FillShape:
+      case ShapeItem.StrokeShape:
+      case ShapeItem.GradientFillShape:
+      case ShapeItem.GradientStrokeShape: {
         const style: Style = { shape: it, matrix, opacity, elements: [], closed: false };
         st.styles.push(style);
         ownStyles.push(style);
         break;
       }
-      case ShapeType.Rect:
-      case ShapeType.Ellipse:
-      case ShapeType.Path:
-      case ShapeType.Polystar: {
+      case ShapeItem.RectShape:
+      case ShapeItem.EllipseShape:
+      case ShapeItem.PathShape:
+      case ShapeItem.PolystarShape: {
         const elem: Elem = { paths: geometry(it, st.frame), matrix };
         for (const s of st.styles) if (!s.closed) s.elements.push(elem);
         for (const m of st.modifiers) if (!m.closed) m.shapes.push(elem);
         break;
       }
-      case ShapeType.Trim:
-      case ShapeType.RoundedCorners: {
+      case ShapeItem.TrimShape:
+      case ShapeItem.RoundedCornersShape: {
         const mod: Modifier = { shape: it, shapes: [], closed: false };
         st.modifiers.push(mod);
         ownModifiers.push(mod);
@@ -1024,25 +1009,25 @@ function walk(source: Item[], matrix: Mat2D, opacity: number, st: ShapeState) {
 }
 
 function geometry(s: ShapeT, frame: number): ShapePaths {
-  switch (s.type) {
-    case ShapeType.Rect: {
+  switch (s.itemType) {
+    case ShapeItem.RectShape: {
       const r = s.item as RectShapeT;
       const [px, py] = resolveVector(r.positionType, r.position, frame);
       const [w, h] = resolveVector(r.sizeType, r.size, frame);
       return [rectPath(px, py, w, h, resolveScalar(r.roundnessType, r.roundness, frame, 0), r.direction)];
     }
-    case ShapeType.Ellipse: {
+    case ShapeItem.EllipseShape: {
       const e = s.item as EllipseShapeT;
       const [px, py] = resolveVector(e.positionType, e.position, frame);
       const [w, h] = resolveVector(e.sizeType, e.size, frame);
       return [ellipsePath(px, py, w, h, e.direction)];
     }
-    case ShapeType.Path: {
+    case ShapeItem.PathShape: {
       const p = s.item as PathShapeT;
       const sub = resolvePath(p.pathType, p.path, frame);
       return sub ? [sub] : [];
     }
-    case ShapeType.Polystar: {
+    case ShapeItem.PolystarShape: {
       const p = s.item as PolystarShapeT;
       const [px, py] = resolveVector(p.positionType, p.position, frame);
       return [
@@ -1066,7 +1051,7 @@ function geometry(s: ShapeT, frame: number): ShapePaths {
 }
 
 function applyModifier(mod: Modifier, frame: number) {
-  if (mod.shape.type === ShapeType.Trim) {
+  if (mod.shape.itemType === ShapeItem.TrimShape) {
     const t = mod.shape.item as TrimShapeT;
     const trimmed = trimShapes(
       mod.shapes.map((e) => e.paths),
@@ -1076,7 +1061,7 @@ function applyModifier(mod: Modifier, frame: number) {
       t.mode === TrimMode.Individually,
     );
     mod.shapes.forEach((e, i) => (e.paths = trimmed[i]));
-  } else if (mod.shape.type === ShapeType.RoundedCorners) {
+  } else if (mod.shape.itemType === ShapeItem.RoundedCornersShape) {
     const r = resolveScalar((mod.shape.item as RoundedCornersShapeT).radiusType, (mod.shape.item as RoundedCornersShapeT).radius, frame, 0);
     if (r !== 0) for (const e of mod.shapes) e.paths = e.paths.map((p) => roundCorners(p, r));
   }
@@ -1092,7 +1077,7 @@ function expandRepeaters(items: Item[], frame: number): Item[] {
   let r = -1;
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i];
-    if (!isCopy(it) && it.type === ShapeType.Repeater) {
+    if (!isCopy(it) && it.itemType === ShapeItem.RepeaterShape) {
       r = i;
       break;
     }
@@ -1199,8 +1184,8 @@ function drawStyle(ctx: Ctx2D, style: Style, world: Mat2D, frame: number, alpha:
       tracePaths(ctx, e.paths, rel.isIdentity() ? undefined : rel);
     }
   };
-  switch (s.type) {
-    case ShapeType.Fill: {
+  switch (s.itemType) {
+    case ShapeItem.FillShape: {
       const f = s.item as FillShapeT;
       const [r, g, b] = resolveColor(f.colorType, f.color, frame);
       ctx.globalAlpha = alpha * style.opacity * (resolveScalar(f.opacityType, f.opacity, frame, 100) / 100);
@@ -1210,7 +1195,7 @@ function drawStyle(ctx: Ctx2D, style: Style, world: Mat2D, frame: number, alpha:
       ctx.fill(f.rule === FillRule.EvenOdd ? 'evenodd' : 'nonzero');
       break;
     }
-    case ShapeType.GradientFill: {
+    case ShapeItem.GradientFillShape: {
       const f = s.item as GradientFillShapeT;
       ctx.globalAlpha = alpha * style.opacity * (resolveScalar(f.opacityType, f.opacity, frame, 100) / 100);
       ctx.fillStyle = gradient(ctx, f, frame);
@@ -1219,13 +1204,13 @@ function drawStyle(ctx: Ctx2D, style: Style, world: Mat2D, frame: number, alpha:
       ctx.fill(f.rule === FillRule.EvenOdd ? 'evenodd' : 'nonzero');
       break;
     }
-    case ShapeType.Stroke:
-    case ShapeType.GradientStroke: {
+    case ShapeItem.StrokeShape:
+    case ShapeItem.GradientStrokeShape: {
       const st = s.item as StrokeShapeT | GradientStrokeShapeT;
       const width = resolveScalar(st.widthType, st.width, frame, 1);
       if (width <= 0) break;
       ctx.globalAlpha = alpha * style.opacity * (resolveScalar(st.opacityType, st.opacity, frame, 100) / 100);
-      if (s.type === ShapeType.Stroke) {
+      if (s.itemType === ShapeItem.StrokeShape) {
         const [r, g, b] = resolveColor((st as StrokeShapeT).colorType, (st as StrokeShapeT).color, frame);
         ctx.strokeStyle = rgb(r, g, b);
       } else {

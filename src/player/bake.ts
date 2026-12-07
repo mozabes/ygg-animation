@@ -6,7 +6,14 @@
  */
 import type { AnimationT, LayerT } from '../schema/ygg-animation.js';
 import {
-  AnimatedColorT, AnimatedPathT, AnimatedScalarT, AnimatedVectorT, ColorKeyframeT, PathKeyframeT, ScalarKeyframeT, VectorKeyframeT,
+  AnimatedColorT,
+  AnimatedPathT,
+  AnimatedScalarT,
+  AnimatedVectorT,
+  ColorKeyframeT,
+  PathKeyframeT,
+  ScalarKeyframeT,
+  VectorKeyframeT,
 } from '../schema/ygg-animation.js';
 import { ColorValue, PathValue, ScalarValue, VectorValue } from '../schema/ygg-animation.js';
 import { Bindings, kindOf, locate, toNumber } from './bindings.js';

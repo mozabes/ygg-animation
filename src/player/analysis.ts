@@ -14,11 +14,8 @@
  * pays when the layer costs clearly more than the blit that replaces it.
  */
 import type { AnimationT, GroupShapeT, LayerT, PrecompT, ShapeT } from '../schema/ygg-animation.js';
-import {
-  AnimatedColorT, AnimatedPathT, AnimatedScalarT, AnimatedVectorT, GradientFillShapeT, GradientStrokeShapeT, PathShapeT, RepeaterShapeT, StaticPathT,
-  StaticScalarT,
-} from '../schema/ygg-animation.js';
-import { LayerType, ShapeType } from '../schema/ygg-animation.js';
+import { AnimatedColorT, AnimatedPathT, AnimatedScalarT, AnimatedVectorT, GradientFillShapeT, GradientStrokeShapeT, PathShapeT, RepeaterShapeT, StaticPathT, StaticScalarT } from '../schema/ygg-animation.js';
+import { LayerType, ShapeItem } from '../schema/ygg-animation.js';
 import type { Bindings } from './bindings.js';
 
 /** Milliseconds, measured (see the file comment). */
@@ -102,27 +99,27 @@ function pathPoints(s: PathShapeT): number {
 
 function tally(shapes: ShapeT[], t: Tally, mult: number) {
   for (const s of shapes) {
-    switch (s.type) {
-      case ShapeType.Group:
+    switch (s.itemType) {
+      case ShapeItem.GroupShape:
         tally((s.item as GroupShapeT).shapes, t, mult);
         break;
-      case ShapeType.Path:
+      case ShapeItem.PathShape:
         t.points += pathPoints(s.item as PathShapeT) * mult;
         break;
-      case ShapeType.Rect:
-      case ShapeType.Ellipse:
+      case ShapeItem.RectShape:
+      case ShapeItem.EllipseShape:
         t.points += 4 * mult;
         break;
-      case ShapeType.Polystar:
+      case ShapeItem.PolystarShape:
         t.points += 10 * mult;
         break;
-      case ShapeType.Fill:
-      case ShapeType.Stroke:
-      case ShapeType.GradientFill:
-      case ShapeType.GradientStroke:
+      case ShapeItem.FillShape:
+      case ShapeItem.StrokeShape:
+      case ShapeItem.GradientFillShape:
+      case ShapeItem.GradientStrokeShape:
         t.paints += mult;
         break;
-      case ShapeType.Repeater: {
+      case ShapeItem.RepeaterShape: {
         const c = (s.item as RepeaterShapeT).copies;
         t.copies *= c instanceof StaticScalarT ? Math.max(1, c.value) : 4;
         break;
