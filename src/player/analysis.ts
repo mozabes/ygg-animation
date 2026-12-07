@@ -14,8 +14,9 @@
  * pays when the layer costs clearly more than the blit that replaces it.
  */
 import type { AnimationT, GroupShapeT, LayerT, PrecompT, ShapeT } from '../schema/ygg-animation.js';
+import { precompOf, shapesOf, textOf } from '../layers.js';
 import { AnimatedColorT, AnimatedPathT, AnimatedScalarT, AnimatedVectorT, GradientFillShapeT, GradientStrokeShapeT, PathShapeT, RepeaterShapeT, StaticPathT, StaticScalarT } from '../schema/ygg-animation.js';
-import { LayerType, ShapeItem } from '../schema/ygg-animation.js';
+import { LayerContent, ShapeItem } from '../schema/ygg-animation.js';
 import type { Bindings } from './bindings.js';
 
 /** Milliseconds, measured (see the file comment). */
@@ -152,30 +153,32 @@ function compute(env: AnalysisEnv, layer: LayerT, depth: number): LayerAnalysis 
   if (env.bindings?.isDynamic(layer)) return NEVER;
   if (containsAnimation(layer.masks)) return NEVER;
   const masks = layer.masks.length;
-  switch (layer.type) {
-    case LayerType.Shape: {
-      if (containsAnimation(layer.shapes)) return NEVER;
+  switch (layer.contentType) {
+    case LayerContent.ShapeLayer: {
+      if (containsAnimation(shapesOf(layer))) return NEVER;
       const t: Tally = { paints: 0, points: 0, masks, copies: 1 };
-      tally(layer.shapes, t, 1);
+      tally(shapesOf(layer), t, 1);
       const work = t.points * Math.max(1, t.paints) * COST.point + t.paints * COST.paint;
       return { isStatic: true, cost: COST.layer + work * t.copies + masks * COST.mask };
     }
-    case LayerType.Text: {
-      if (layer.text.length > 1 || layer.textAnimators.length > 0) return NEVER;
+    case LayerContent.TextLayer: {
+      const tl = textOf(layer)!;
+      if (tl.documents.length > 1 || tl.animators.length > 0) return NEVER;
       // Glyph shapes are laid out at render time; a rough size from the characters.
-      const chars = String(layer.text[0]?.text ?? '').length;
+      const chars = String(tl.documents[0]?.text ?? '').length;
       return { isStatic: true, cost: COST.layer + chars * (COST.paint + 12 * COST.point) + masks * COST.mask };
     }
-    case LayerType.Precomp: {
+    case LayerContent.PrecompLayer: {
       // A time remap makes the inside depend on time even if nothing inside is animated.
-      if (layer.timeRemap) return NEVER;
-      const comp = env.precomps.get(String(layer.refId));
+      const pl = precompOf(layer)!;
+      if (pl.timeRemap) return NEVER;
+      const comp = env.anim.precomps[pl.precomp];
       if (!comp) return NEVER;
       let cost = COST.layer + masks * COST.mask;
       for (const child of comp.layers) {
         // A transform that moves (a null parent's too) changes the inside.
         if (containsAnimation(child.transform) || env.bindings?.isDynamic(child)) return NEVER;
-        if (child.type === LayerType.Null) continue;
+        if (child.contentType === LayerContent.NullLayer) continue;
         const a = analyzeLayer(env, child, depth + 1);
         // A child that isn't static, or that appears or disappears, makes the inside change.
         if (!a.isStatic) return NEVER;

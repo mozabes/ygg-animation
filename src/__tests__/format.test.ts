@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { shapesOf } from '../layers.js';
 import { convertLottie } from '../convert/lottie-converter.js';
 import { Feature } from '../schema/ygg-animation.js';
 import { checkSupported, FORMAT_VERSION } from '../format.js';
@@ -16,7 +17,7 @@ const doc = {
 describe('file facts', () => {
   it('gives every layer, mask and shape a unique id, in document order', () => {
     const a = parseYgga(doc);
-    const g = a.layers[0].shapes[0];
+    const g = shapesOf(a.layers[0])[0];
     const inner = (g.item as unknown as { shapes: { uid: number }[] }).shapes;
     const ids = [a.layers[0].uid, a.layers[0].masks[0].uid, g.uid, inner[0].uid, inner[1].uid, a.layers[1].uid];
     expect(ids.every((n) => n > 0)).toBe(true);

@@ -34,8 +34,9 @@ import type {
   PrecompT,
   DashT,
 } from '../schema/ygg-animation.js';
-import { ShapeItem, GradientType, LineCap, LineJoin, LayerType, FillRule, BlendMode, MatteType, MaskMode, TrimMode, PolystarType, RepeaterComposite, DashKind, ScalarValue } from '../schema/ygg-animation.js';
+import { ShapeItem, GradientType, LineCap, LineJoin, LayerContent, FillRule, BlendMode, MatteType, MaskMode, TrimMode, PolystarType, RepeaterComposite, DashKind, ScalarValue } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
+import { drawnMasks, imageOf, precompOf, shapesOf, solidOf } from '../layers.js';
 import { analyzeLayer, worthCaching } from './analysis.js';
 import type { LoadedImage } from './images.js';
 import type { Bindings } from './bindings.js';
@@ -401,26 +402,33 @@ const COMPOSITE_OPS: Record<number, GlobalCompositeOperation> = {
 
 const compositeOp = (bm: BlendMode): GlobalCompositeOperation => COMPOSITE_OPS[bm] ?? 'source-over';
 
-const isShapeLike = (layer: LayerT) => layer.type === LayerType.Shape || layer.type === LayerType.Text;
+/** The picture an image layer shows, if its asset exists and has loaded. */
+const imageAsset = (env: RenderEnv, layer: LayerT) => {
+  const il = imageOf(layer);
+  const asset = il && env.anim.images[il.image];
+  return asset ? env.images.get(String(asset.id)) : undefined;
+};
+
+const isShapeLike = (layer: LayerT) => layer.contentType === LayerContent.ShapeLayer || layer.contentType === LayerContent.TextLayer;
 /** Text in a font the file has no outlines for is drawn by the browser, not as shapes. */
 const isSystemText = (env: RenderEnv, layer: LayerT, frame: number) =>
-  layer.type === LayerType.Text && usesSystemFont(env.anim, layer, frame);
+  layer.contentType === LayerContent.TextLayer && usesSystemFont(env.anim, layer, frame);
 const shapeList = (env: RenderEnv, layer: LayerT, frame: number) =>
-  layer.type === LayerType.Text ? textShapes(env.anim, layer, frame) : layer.shapes;
+  layer.contentType === LayerContent.TextLayer ? textShapes(env.anim, layer, frame) : shapesOf(layer);
 
 function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alpha: number, forced: boolean) {
   const frame = comp.frame;
   if (layer.hidden) return;
   if (frame < layer.inPoint || frame >= layer.outPoint) return;
   if (layer.isMatteSource && !forced) return;
-  if (layer.type === LayerType.Null) return;
+  if (layer.contentType === LayerContent.NullLayer) return;
   comp.bindings?.prepare(layer, frame);
 
   const world = layerWorld(comp, layer);
   const opacity = alpha * opacityOf(layer.transform, frame);
   if (opacity <= 0) return;
 
-  const hasMasks = layer.masks.length > 0;
+  const hasMasks = drawnMasks(layer).length > 0;
   const hasMatte = layer.matteType !== MatteType.None;
   const op = compositeOp(layer.blendMode);
   if (env.cache && !hasMatte && !forced && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
@@ -438,8 +446,8 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   // One plain mask on a layer that makes a single paint: clip to the outline and draw. This gives
   // the same pixels as masking a flattened copy (one paint has nothing for edge coverage to
   // compound against) without any surface.
-  if (hasMasks && !hasMatte && layer.masks.length === 1 && paintCount(layer, shapes) <= 1) {
-    const clip = maskOutline(layer.masks[0], frame);
+  if (hasMasks && !hasMatte && drawnMasks(layer).length === 1 && paintCount(layer, shapes) <= 1) {
+    const clip = maskOutline(drawnMasks(layer)[0], frame);
     if (clip === null) return; // an open or empty outline covers nothing
     if (clip) {
       ctx.save();
@@ -469,7 +477,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
 
 /** The layer on its own: content at full opacity with its masks and matte applied, in a box-sized surface. */
 function flatten(env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, frame: number, given: ShapeState | undefined): Surface | null {
-  const hasMasks = layer.masks.length > 0;
+  const hasMasks = drawnMasks(layer).length > 0;
   const hasMatte = layer.matteType !== MatteType.None;
   const shapes = given ?? (isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined);
   let box = layerBox(env, layer, world, frame, shapes);
@@ -488,12 +496,12 @@ function flatten(env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, frame:
 
 /** How many separate paint operations a layer makes: more than one means they can overlap. */
 function paintCount(layer: LayerT, shapes?: ShapeState): number {
-  switch (layer.type) {
-    case LayerType.Solid:
-    case LayerType.Image:
+  switch (layer.contentType) {
+    case LayerContent.SolidLayer:
+    case LayerContent.ImageLayer:
       return 1;
-    case LayerType.Text:
-    case LayerType.Shape: {
+    case LayerContent.TextLayer:
+    case LayerContent.ShapeLayer: {
       if (!shapes) return 2;
       let n = 0;
       for (const style of shapes.styles) {
@@ -571,9 +579,9 @@ function addPaths(e: Extent, m: Mat2D, paths: ShapePaths, pad: number) {
  */
 function layerBox(env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, shapes?: ShapeState): Box | null {
   const e = emptyExtent();
-  switch (layer.type) {
-    case LayerType.Text:
-    case LayerType.Shape:
+  switch (layer.contentType) {
+    case LayerContent.TextLayer:
+    case LayerContent.ShapeLayer:
       if (!shapes) return fullBox(env);
       for (const style of shapes.styles) {
         let pad = 0;
@@ -592,19 +600,21 @@ function layerBox(env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, sh
         }
       }
       break;
-    case LayerType.Solid:
-      addRect(e, world, layer.solidWidth, layer.solidHeight);
+    case LayerContent.SolidLayer:
+      addRect(e, world, solidOf(layer)!.width, solidOf(layer)!.height);
       break;
-    case LayerType.Image: {
-      const img = layer.refId ? env.images.get(String(layer.refId)) : undefined;
+    case LayerContent.ImageLayer: {
+      const img = imageAsset(env, layer);
       if (!img) return null;
       addRect(e, world, img.width, img.height);
       break;
     }
-    case LayerType.Precomp:
-      if (!(layer.precompWidth > 0 && layer.precompHeight > 0)) return fullBox(env);
-      addRect(e, world, layer.precompWidth, layer.precompHeight);
+    case LayerContent.PrecompLayer: {
+      const pl = precompOf(layer)!;
+      if (!(pl.clipWidth > 0 && pl.clipHeight > 0)) return fullBox(env);
+      addRect(e, world, pl.clipWidth, pl.clipHeight);
       break;
+    }
     default:
       return fullBox(env);
   }
@@ -616,10 +626,10 @@ function layerBox(env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, sh
  * (not inverted) outline: then nothing outside those outlines survives. Anything else keeps `box`.
  */
 function maskBox(env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, box: Box): Box | null {
-  const first = layer.masks[0].mode;
+  const first = drawnMasks(layer)[0].mode;
   if (first !== MaskMode.Add && first !== MaskMode.Difference) return box;
   const e = emptyExtent();
-  for (const mask of layer.masks) {
+  for (const mask of drawnMasks(layer)) {
     if (mask.mode !== MaskMode.Add && mask.mode !== MaskMode.Difference) continue;
     if (mask.inverted) return box;
     const p = resolvePath(mask.pathType, mask.path, frame);
@@ -641,9 +651,9 @@ function intersect(a: Box, b: Box): Box | null {
 
 function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, alpha: number, shapes?: ShapeState) {
   const frame = comp.frame;
-  switch (layer.type) {
-    case LayerType.Text:
-    case LayerType.Shape:
+  switch (layer.contentType) {
+    case LayerContent.TextLayer:
+    case LayerContent.ShapeLayer:
       if (!shapes && isSystemText(env, layer, frame)) {
         ctx.save();
         setWorld(ctx, world);
@@ -653,19 +663,20 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
       }
       drawShapes(ctx, shapes ?? buildShapes(shapeList(env, layer, frame), frame), world, frame, alpha);
       break;
-    case LayerType.Solid: {
-      const sc = layer.solidColor;
+    case LayerContent.SolidLayer: {
+      const solid = solidOf(layer)!;
+      const sc = solid.color;
       const color = sc ? `rgb(${Math.round(sc.r * 255)},${Math.round(sc.g * 255)},${Math.round(sc.b * 255)})` : '#000000';
       ctx.save();
       setWorld(ctx, world);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = color;
-      ctx.fillRect(0, 0, layer.solidWidth, layer.solidHeight);
+      ctx.fillRect(0, 0, solid.width, solid.height);
       ctx.restore();
       break;
     }
-    case LayerType.Image: {
-      const img = layer.refId ? env.images.get(String(layer.refId)) : undefined;
+    case LayerContent.ImageLayer: {
+      const img = imageAsset(env, layer);
       if (!img) break;
       ctx.save();
       setWorld(ctx, world);
@@ -689,21 +700,22 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
       ctx.restore();
       break;
     }
-    case LayerType.Precomp: {
-      const pc = layer.refId ? env.precomps.get(String(layer.refId)) : undefined;
+    case LayerContent.PrecompLayer: {
+      const pl = precompOf(layer)!;
+      const pc = env.anim.precomps[pl.precomp];
       if (!pc) break;
       let inner: number;
-      if (layer.timeRemapType !== ScalarValue.NONE && layer.timeRemap) {
-        inner = resolveScalar(layer.timeRemapType, layer.timeRemap, frame, 0) * env.anim.frameRate;
+      if (pl.timeRemapType !== ScalarValue.NONE && pl.timeRemap) {
+        inner = resolveScalar(pl.timeRemapType, pl.timeRemap, frame, 0) * env.anim.frameRate;
         if (inner === layer.outPoint) inner = layer.outPoint - 1;
       } else {
         inner = (frame - layer.startTime) / (layer.timeStretch || 1);
       }
       ctx.save();
-      if (layer.precompWidth > 0 && layer.precompHeight > 0) {
+      if (pl.clipWidth > 0 && pl.clipHeight > 0) {
         setWorld(ctx, world);
         ctx.beginPath();
-        ctx.rect(0, 0, layer.precompWidth, layer.precompHeight);
+        ctx.rect(0, 0, pl.clipWidth, pl.clipHeight);
         ctx.clip();
       }
       renderComp(ctx, env, world, pc.layers, inner, alpha);
@@ -768,16 +780,16 @@ function maskDirect(buf: Surface, mask: MaskT, world: Mat2D, frame: number, box:
 }
 
 function applyMasks(buf: Surface, env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, box: Box) {
-  if (layer.masks.length === 1 && maskDirect(buf, layer.masks[0], world, frame, box)) return;
+  if (drawnMasks(layer).length === 1 && maskDirect(buf, drawnMasks(layer)[0], world, frame, box)) return;
   const { pool } = env;
   const acc = pool.acquire(box);
-  const first = layer.masks[0].mode;
+  const first = drawnMasks(layer)[0].mode;
   if (first === MaskMode.Subtract || first === MaskMode.Intersect) {
     toDevice(acc.ctx);
     acc.ctx.fillStyle = '#fff';
     acc.ctx.fillRect(box.x, box.y, box.w, box.h);
   }
-  for (const mask of layer.masks) {
+  for (const mask of drawnMasks(layer)) {
     const opacity = resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100;
     const op: GlobalCompositeOperation =
       mask.mode === MaskMode.Subtract ? 'destination-out'
@@ -868,7 +880,7 @@ function matteBox(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, box:
   if (layer.matteType === MatteType.InvertedAlpha || layer.matteType === MatteType.InvertedLuma) return box;
   const source = matteSource(comp, layer);
   if (!source || source.hidden || frame < source.inPoint || frame >= source.outPoint) return null;
-  if (source.type === LayerType.Null) return null;
+  if (source.contentType === LayerContent.NullLayer) return null;
   const world = layerWorld(comp, source);
   const shapes = isShapeLike(source) && !isSystemText(env, source, frame) ? buildShapes(shapeList(env, source, frame), frame) : undefined;
   const sb = layerBox(env, source, world, frame, shapes);

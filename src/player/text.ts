@@ -3,6 +3,7 @@
  * outlines into ordinary shape groups, which then draw like a shape layer: masks, mattes and
  * blends all work on text for free. Layout is cached per layer and document.
  */
+import { textOf } from '../layers.js';
 import { AnimationT, FillShapeT, GlyphT, GroupShapeT, LayerT, ShapeT, StaticColorT, type RgbaT, StaticScalarT, StaticVectorT, StrokeShapeT, TextAnimatorT, TextDocumentT, TransformT } from '../schema/ygg-animation.js';
 import { resolveColor, resolveScalar, resolveVector, solveCubicBezier } from './properties.js';
 import {
@@ -34,10 +35,13 @@ function library(anim: AnimationT): Library {
   return lib;
 }
 
+const docsOf = (l: LayerT): TextDocumentT[] => textOf(l)?.documents ?? [];
+const animatorsOf = (l: LayerT): TextAnimatorT[] => textOf(l)?.animators ?? [];
+
 /** The document in effect at `frame`: documents are hold keyframes. */
 export function documentAt(layer: LayerT, frame: number): number {
   let at = 0;
-  for (let i = 0; i < layer.text.length; i++) if (layer.text[i].time <= frame) at = i;
+  for (let i = 0; i < docsOf(layer).length; i++) if (docsOf(layer)[i].time <= frame) at = i;
   return at;
 }
 
@@ -249,7 +253,7 @@ function place(anim: AnimationT, doc: TextDocumentT): Laid {
 
 function compose(anim: AnimationT, layer: LayerT, doc: TextDocumentT, frame: number): ShapeT[] {
   const laid = place(anim, doc);
-  const animators = layer.textAnimators;
+  const animators = animatorsOf(layer);
   const k = doc.size / 100;
   const track = (doc.tracking / 1000) * doc.size;
   const lineHeight = doc.lineHeight || doc.size * 1.2;
@@ -337,9 +341,9 @@ function compose(anim: AnimationT, layer: LayerT, doc: TextDocumentT, frame: num
 
 /** The shapes a text layer draws at `frame` (empty when its glyphs aren't in the file). */
 export function textShapes(anim: AnimationT, layer: LayerT, frame: number): ShapeT[] {
-  if (!layer.text.length) return [];
-  const doc = layer.text[documentAt(layer, frame)];
-  if (!layer.textAnimators.length) {
+  if (!docsOf(layer).length) return [];
+  const doc = docsOf(layer)[documentAt(layer, frame)];
+  if (!animatorsOf(layer).length) {
     let shapes = staticLayouts.get(doc);
     if (!shapes) staticLayouts.set(doc, (shapes = compose(anim, layer, doc, frame)));
     return shapes;
@@ -353,8 +357,8 @@ export function textShapes(anim: AnimationT, layer: LayerT, frame: number): Shap
 
 /** True when the document's font has no glyph outlines in the file, so the browser's font draws it. */
 export function usesSystemFont(anim: AnimationT, layer: LayerT, frame: number): boolean {
-  if (!layer.text.length) return false;
-  const doc = layer.text[documentAt(layer, frame)];
+  if (!docsOf(layer).length) return false;
+  const doc = docsOf(layer)[documentAt(layer, frame)];
   if (!doc.text) return false;
   const lib = library(anim);
   const font = lib.fonts.get(String(doc.font));
@@ -366,7 +370,7 @@ export function usesSystemFont(anim: AnimationT, layer: LayerT, frame: number): 
 
 /** Draws the document with `fillText`; `ctx` already has the layer's transform. No animators. */
 export function drawSystemText(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, anim: AnimationT, layer: LayerT, frame: number, alpha: number) {
-  const doc = layer.text[documentAt(layer, frame)];
+  const doc = docsOf(layer)[documentAt(layer, frame)];
   const font = library(anim).fonts.get(String(doc.font));
   if (!font) return;
   const weight = /bold/i.test(font.style) ? 'bold ' : '';

@@ -3,7 +3,7 @@
  * it is always the real format. Plain TypeScript (no DOM): the site page and the llms.txt builder
  * both use it.
  */
-import { ALL_SPECS, SHAPE_KINDS, type Field, type Kind, type Spec } from '../../../src/ygga/spec';
+import { ALL_SPECS, LAYER_KINDS, SHAPE_KINDS, type Field, type Kind, type Spec } from '../../../src/ygga/spec';
 
 export interface FieldDoc {
   name: string;
@@ -27,7 +27,13 @@ const TRANSFORM_NAMES = 'position anchor scale rotation opacity skew skewAxis sp
 
 const SUMMARY: Record<string, string> = {
   animation: 'The whole file: a canvas size, a length, and layers (top first).',
-  layer: 'One thing on the canvas: a shape, solid, image, null, precomp or text layer. Its transform fields are written directly on it.',
+  layer: 'One thing on the canvas. `type` says what it is; the fields of that type (the layer tables below) are written beside these. Its transform fields are written directly on it.',
+  shapeLayer: 'A layer of shapes (type "shape"). Everything it draws comes from its shapes list.',
+  solidLayer: 'A rectangle of one color from (0, 0) to (width, height) in layer space (type "solid").',
+  imageLayer: 'A bitmap from the images list (type "image"), drawn at (0, 0) at the image\'s own size.',
+  precompLayer: 'Another animation from the precomps list, drawn inside this layer (type "precomp").',
+  textLayer: 'Text drawn from glyph outlines (type "text").',
+  nullLayer: 'Draws nothing; exists to be a parent (type "null").',
   transform: 'The five controls every layer or group has, written inline on the layer, group, repeater or text animator that owns them.',
   mask: 'A path that cuts the layer it is on.',
   group: 'Shapes bundled with their paint, with their own transform.',
@@ -75,6 +81,7 @@ function typeOf(k: Kind): string {
 }
 
 function defaultOf(spec: Spec, name: string, f: Field): string | undefined {
+  if (spec.name === 'animation' && name === 'frameRate') return '30'; // the reader's default, not the schema's
   const base = spec.make();
   const v = base[f.key ?? name];
   if (f.required || v === undefined || v === null) return undefined;
@@ -99,20 +106,30 @@ function stops(): FieldDoc[] {
 export function tables(): TableDoc[] {
   return ALL_SPECS.map((spec) => {
     const shape = SHAPE_KINDS.find((k) => k.spec === spec);
+    const layerKind = LAYER_KINDS.find((k) => k.spec === spec);
     const fields: FieldDoc[] = Object.entries(spec.fields).map(([name, f]) => ({
       name,
       type: typeOf(f.kind),
       required: !!f.required,
       default: defaultOf(spec, name, f),
     }));
+    if (spec.name === 'layer') {
+      fields.unshift({ name: 'type', type: LAYER_KINDS.map((k) => `"${k.name}"`).join(' | '), required: true });
+    }
+    const extra = [...(EXTRA[spec.name] ?? [])];
+    if (layerKind?.asset) {
+      extra.push({ name: 'refId', type: `string: the id of the ${layerKind.asset} to show`, required: true });
+    }
+    const kind = shape?.name ?? layerKind?.name;
+    const group = shape ? 'shape' : layerKind ? 'layer' : '';
     return {
-      id: shape ? `shape-${shape.name}` : spec.name,
-      title: shape ? `shape ${shape.name}` : spec.name,
-      typeValue: shape?.name,
+      id: group ? `${group}-${kind}` : spec.name,
+      title: group ? `${group} ${kind}` : spec.name,
+      typeValue: kind,
       summary: SUMMARY[spec.name] ?? '',
       inlineTransform: !!spec.inline,
       fields,
-      extra: EXTRA[spec.name] ?? [],
+      extra,
     };
   });
 }

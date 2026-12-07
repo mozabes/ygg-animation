@@ -10,6 +10,7 @@
  * the expressions into keyframes first (`bakeExpressions`) and load the result with
  * `expressions: false`.
  */
+import { precompOf, shapesOf } from '../layers.js';
 import { ShapeItem, type AnimationT, type EffectT, type LayerT, type ShapeT, type GroupShapeT } from '../schema/ygg-animation.js';
 import { Bindings, toNumber, type Slot, type Stage } from './bindings.js';
 import {
@@ -532,7 +533,7 @@ function makeLayerIf(ctx: Ctx, layer: LayerT): any {
   const comp = ctx.comps.get(layer);
   const h = (path: string) => handleOf(ctx, layer, path, false);
   let rootGroup: any;
-  const root = (q: string | number) => (rootGroup ??= shapeGroupIf(ctx, layer, [], layer.shapes))(q);
+  const root = (q: string | number) => (rootGroup ??= shapeGroupIf(ctx, layer, [], shapesOf(layer)))(q);
 
   const transform: any = () => null;
   getter(transform, 'position', () => h('transform.position').value(ctx.frame));
@@ -592,7 +593,7 @@ function makeLayerIf(ctx: Ctx, layer: LayerT): any {
   const mask = (q: string | number) => {
     let m = masks.get(q);
     if (!m) {
-      const all = [...layer.masks, ...layer.referenceMasks];
+      const all = layer.masks;
       const i = typeof q === 'number' ? q - 1 : all.findIndex((k) => matches(k.name, q));
       if (i < 0 || !all[i]) throw new Error(`No mask "${q}"`);
       const key = i < layer.masks.length ? `masks/#${i}` : `masks/${all[i].name}`;
@@ -618,7 +619,7 @@ function makeLayerIf(ctx: Ctx, layer: LayerT): any {
   data(L, 'startTime', layer.startTime / fr);
   data(L, 'transform', transform);
   for (const k of ['position', 'anchorPoint', 'scale', 'rotation', 'opacity']) getter(L, k, () => transform[k]);
-  if (layer.timeRemap) getter(L, 'timeRemap', () => h('timeRemap').value(ctx.frame));
+  if (precompOf(layer)?.timeRemap) getter(L, 'timeRemap', () => h('timeRemap').value(ctx.frame));
   data(L, 'content', root);
   data(L, 'effect', effect);
   data(L, 'mask', mask);

@@ -124,7 +124,7 @@ export function Reference() {
         <h2>Tables</h2>
         {all.map((t) => (
           <section key={t.id} id={`t-${t.id}`} style={{ marginBottom: 36 }}>
-            <h3 className="mono" style={{ fontSize: '1.15rem' }}>{t.typeValue ? <>shape <span style={{ color: 'var(--hot)' }}>"{t.typeValue}"</span></> : t.title}</h3>
+            <h3 className="mono" style={{ fontSize: '1.15rem' }}>{t.typeValue ? <>{t.title.split(' ')[0]} <span style={{ color: 'var(--hot)' }}>"{t.typeValue}"</span></> : t.title}</h3>
             {t.summary && <p style={{ margin: '6px 0 10px' }}>{t.summary}</p>}
             {t.inlineTransform && <p className="note" style={{ marginTop: 0 }}>Transform fields (position, anchor, scale, rotation, opacity, skew) are written directly on it.</p>}
             <div className="table-wrap"><table>

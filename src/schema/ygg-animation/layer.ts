@@ -4,19 +4,18 @@
 
 import * as flatbuffers from 'flatbuffers';
 
-import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scalar.js';
 import { BlendMode } from '../ygg-animation/blend-mode.js';
 import { Effect, EffectT } from '../ygg-animation/effect.js';
 import { Expression, ExpressionT } from '../ygg-animation/expression.js';
-import { LayerType } from '../ygg-animation/layer-type.js';
+import { ImageLayer, ImageLayerT } from '../ygg-animation/image-layer.js';
+import { LayerContent, unionToLayerContent, unionListToLayerContent } from '../ygg-animation/layer-content.js';
 import { Mask, MaskT } from '../ygg-animation/mask.js';
 import { MatteType } from '../ygg-animation/matte-type.js';
-import { Rgba, RgbaT } from '../ygg-animation/rgba.js';
-import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
-import { Shape, ShapeT } from '../ygg-animation/shape.js';
-import { StaticScalar, StaticScalarT } from '../ygg-animation/static-scalar.js';
-import { TextAnimator, TextAnimatorT } from '../ygg-animation/text-animator.js';
-import { TextDocument, TextDocumentT } from '../ygg-animation/text-document.js';
+import { NullLayer, NullLayerT } from '../ygg-animation/null-layer.js';
+import { PrecompLayer, PrecompLayerT } from '../ygg-animation/precomp-layer.js';
+import { ShapeLayer, ShapeLayerT } from '../ygg-animation/shape-layer.js';
+import { SolidLayer, SolidLayerT } from '../ygg-animation/solid-layer.js';
+import { TextLayer, TextLayerT } from '../ygg-animation/text-layer.js';
 import { Transform, TransformT } from '../ygg-animation/transform.js';
 
 
@@ -38,13 +37,21 @@ static getSizePrefixedRootAsLayer(bb:flatbuffers.ByteBuffer, obj?:Layer):Layer {
   return (obj || new Layer()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
 }
 
-type():LayerType {
+contentType():LayerContent {
   const offset = this.bb!.__offset(this.bb_pos, 4);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : LayerType.Precomp;
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : LayerContent.NONE;
+}
+
+/**
+ * What the layer is. A layer without content draws nothing, like a null layer.
+ */
+content<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 6);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 index():number {
-  const offset = this.bb!.__offset(this.bb_pos, 6);
+  const offset = this.bb!.__offset(this.bb_pos, 8);
   return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
 }
 
@@ -52,118 +59,70 @@ index():number {
  * Stable within the file; survives reordering and renaming.
  */
 uid():number {
-  const offset = this.bb!.__offset(this.bb_pos, 8);
+  const offset = this.bb!.__offset(this.bb_pos, 10);
   return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
 }
 
 name():string|null
 name(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
 name(optionalEncoding?:any):string|Uint8Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 10);
+  const offset = this.bb!.__offset(this.bb_pos, 12);
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
 parentIndex():number {
-  const offset = this.bb!.__offset(this.bb_pos, 12);
+  const offset = this.bb!.__offset(this.bb_pos, 14);
   return offset ? this.bb!.readInt32(this.bb_pos + offset) : -1;
 }
 
 inPoint():number {
-  const offset = this.bb!.__offset(this.bb_pos, 14);
-  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
-}
-
-outPoint():number {
   const offset = this.bb!.__offset(this.bb_pos, 16);
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
-startTime():number {
+outPoint():number {
   const offset = this.bb!.__offset(this.bb_pos, 18);
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
-transform(obj?:Transform):Transform|null {
+startTime():number {
   const offset = this.bb!.__offset(this.bb_pos, 20);
+  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
+}
+
+transform(obj?:Transform):Transform|null {
+  const offset = this.bb!.__offset(this.bb_pos, 22);
   return offset ? (obj || new Transform()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
 }
 
 blendMode():BlendMode {
-  const offset = this.bb!.__offset(this.bb_pos, 22);
+  const offset = this.bb!.__offset(this.bb_pos, 24);
   return offset ? this.bb!.readInt8(this.bb_pos + offset) : BlendMode.Normal;
 }
 
 matteType():MatteType {
-  const offset = this.bb!.__offset(this.bb_pos, 24);
+  const offset = this.bb!.__offset(this.bb_pos, 26);
   return offset ? this.bb!.readInt8(this.bb_pos + offset) : MatteType.None;
 }
 
+/**
+ * Drawn in this order. Masks whose mode is `None` are kept but never drawn.
+ */
 masks(index: number, obj?:Mask):Mask|null {
-  const offset = this.bb!.__offset(this.bb_pos, 26);
+  const offset = this.bb!.__offset(this.bb_pos, 28);
   return offset ? (obj || new Mask()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
 }
 
 masksLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 26);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
-/**
- * Shape layers only
- */
-shapes(index: number, obj?:Shape):Shape|null {
-  const offset = this.bb!.__offset(this.bb_pos, 28);
-  return offset ? (obj || new Shape()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
-}
-
-shapesLength():number {
   const offset = this.bb!.__offset(this.bb_pos, 28);
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
 /**
- * Precomp layers only
- */
-refId():string|null
-refId(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
-refId(optionalEncoding?:any):string|Uint8Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 30);
-  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
-}
-
-timeRemapType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 32);
-  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
-}
-
-timeRemap<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 34);
-  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
-}
-
-/**
- * Solid layers only
- */
-solidWidth():number {
-  const offset = this.bb!.__offset(this.bb_pos, 36);
-  return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
-}
-
-solidHeight():number {
-  const offset = this.bb!.__offset(this.bb_pos, 38);
-  return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
-}
-
-solidColor(obj?:Rgba):Rgba|null {
-  const offset = this.bb!.__offset(this.bb_pos, 40);
-  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
-}
-
-/**
- * Precomp time runs at 1 / time_stretch.
+ * A precomp layer's time runs at 1 / time_stretch.
  */
 timeStretch():number {
-  const offset = this.bb!.__offset(this.bb_pos, 42);
+  const offset = this.bb!.__offset(this.bb_pos, 30);
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 1.0;
 }
 
@@ -171,7 +130,7 @@ timeStretch():number {
  * Not drawn, but still usable as a parent.
  */
 hidden():boolean {
-  const offset = this.bb!.__offset(this.bb_pos, 44);
+  const offset = this.bb!.__offset(this.bb_pos, 32);
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
@@ -179,7 +138,7 @@ hidden():boolean {
  * Track matte source (Lottie `td`): drawn only as another layer's matte.
  */
 isMatteSource():boolean {
-  const offset = this.bb!.__offset(this.bb_pos, 46);
+  const offset = this.bb!.__offset(this.bb_pos, 34);
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
@@ -187,7 +146,7 @@ isMatteSource():boolean {
  * Index of this layer's matte source (Lottie `tp`); -1 means the layer above it.
  */
 matteParent():number {
-  const offset = this.bb!.__offset(this.bb_pos, 48);
+  const offset = this.bb!.__offset(this.bb_pos, 36);
   return offset ? this.bb!.readInt32(this.bb_pos + offset) : -1;
 }
 
@@ -195,47 +154,8 @@ matteParent():number {
  * Rotate along the position's motion path.
  */
 autoOrient():boolean {
-  const offset = this.bb!.__offset(this.bb_pos, 50);
+  const offset = this.bb!.__offset(this.bb_pos, 38);
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
-}
-
-/**
- * Precomp layers clip to this box.
- */
-precompWidth():number {
-  const offset = this.bb!.__offset(this.bb_pos, 52);
-  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
-}
-
-precompHeight():number {
-  const offset = this.bb!.__offset(this.bb_pos, 54);
-  return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
-}
-
-/**
- * Text layers only: the text document, as hold keyframes over time.
- */
-text(index: number, obj?:TextDocument):TextDocument|null {
-  const offset = this.bb!.__offset(this.bb_pos, 56);
-  return offset ? (obj || new TextDocument()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
-}
-
-textLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 56);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
-/**
- * Text layers only: per-character animators, applied in order.
- */
-textAnimators(index: number, obj?:TextAnimator):TextAnimator|null {
-  const offset = this.bb!.__offset(this.bb_pos, 58);
-  return offset ? (obj || new TextAnimator()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
-}
-
-textAnimatorsLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 58);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
 /**
@@ -244,7 +164,7 @@ textAnimatorsLength():number {
 id():string|null
 id(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
 id(optionalEncoding?:any):string|Uint8Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 60);
+  const offset = this.bb!.__offset(this.bb_pos, 40);
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
@@ -252,12 +172,12 @@ id(optionalEncoding?:any):string|Uint8Array|null {
  * Effect controls (sliders, colors, checkboxes...) that expressions read.
  */
 effects(index: number, obj?:Effect):Effect|null {
-  const offset = this.bb!.__offset(this.bb_pos, 62);
+  const offset = this.bb!.__offset(this.bb_pos, 42);
   return offset ? (obj || new Effect()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
 }
 
 effectsLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 62);
+  const offset = this.bb!.__offset(this.bb_pos, 42);
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
@@ -265,78 +185,69 @@ effectsLength():number {
  * Expressions that drive properties of this layer.
  */
 expressions(index: number, obj?:Expression):Expression|null {
-  const offset = this.bb!.__offset(this.bb_pos, 64);
+  const offset = this.bb!.__offset(this.bb_pos, 44);
   return offset ? (obj || new Expression()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
 }
 
 expressionsLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 64);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
-/**
- * Masks set to "None": never drawn, but expressions can read their paths.
- */
-referenceMasks(index: number, obj?:Mask):Mask|null {
-  const offset = this.bb!.__offset(this.bb_pos, 66);
-  return offset ? (obj || new Mask()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
-}
-
-referenceMasksLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 66);
+  const offset = this.bb!.__offset(this.bb_pos, 44);
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
 static startLayer(builder:flatbuffers.Builder) {
-  builder.startObject(32);
+  builder.startObject(21);
 }
 
-static addType(builder:flatbuffers.Builder, type:LayerType) {
-  builder.addFieldInt8(0, type, LayerType.Precomp);
+static addContentType(builder:flatbuffers.Builder, contentType:LayerContent) {
+  builder.addFieldInt8(0, contentType, LayerContent.NONE);
+}
+
+static addContent(builder:flatbuffers.Builder, contentOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(1, contentOffset, 0);
 }
 
 static addIndex(builder:flatbuffers.Builder, index:number) {
-  builder.addFieldInt32(1, index, 0);
+  builder.addFieldInt32(2, index, 0);
 }
 
 static addUid(builder:flatbuffers.Builder, uid:number) {
-  builder.addFieldInt32(2, uid, 0);
+  builder.addFieldInt32(3, uid, 0);
 }
 
 static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(3, nameOffset, 0);
+  builder.addFieldOffset(4, nameOffset, 0);
 }
 
 static addParentIndex(builder:flatbuffers.Builder, parentIndex:number) {
-  builder.addFieldInt32(4, parentIndex, -1);
+  builder.addFieldInt32(5, parentIndex, -1);
 }
 
 static addInPoint(builder:flatbuffers.Builder, inPoint:number) {
-  builder.addFieldFloat32(5, inPoint, 0.0);
+  builder.addFieldFloat32(6, inPoint, 0.0);
 }
 
 static addOutPoint(builder:flatbuffers.Builder, outPoint:number) {
-  builder.addFieldFloat32(6, outPoint, 0.0);
+  builder.addFieldFloat32(7, outPoint, 0.0);
 }
 
 static addStartTime(builder:flatbuffers.Builder, startTime:number) {
-  builder.addFieldFloat32(7, startTime, 0.0);
+  builder.addFieldFloat32(8, startTime, 0.0);
 }
 
 static addTransform(builder:flatbuffers.Builder, transformOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(8, transformOffset, 0);
+  builder.addFieldOffset(9, transformOffset, 0);
 }
 
 static addBlendMode(builder:flatbuffers.Builder, blendMode:BlendMode) {
-  builder.addFieldInt8(9, blendMode, BlendMode.Normal);
+  builder.addFieldInt8(10, blendMode, BlendMode.Normal);
 }
 
 static addMatteType(builder:flatbuffers.Builder, matteType:MatteType) {
-  builder.addFieldInt8(10, matteType, MatteType.None);
+  builder.addFieldInt8(11, matteType, MatteType.None);
 }
 
 static addMasks(builder:flatbuffers.Builder, masksOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(11, masksOffset, 0);
+  builder.addFieldOffset(12, masksOffset, 0);
 }
 
 static createMasksVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
@@ -351,112 +262,32 @@ static startMasksVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
-static addShapes(builder:flatbuffers.Builder, shapesOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(12, shapesOffset, 0);
-}
-
-static createShapesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addOffset(data[i]!);
-  }
-  return builder.endVector();
-}
-
-static startShapesVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
-}
-
-static addRefId(builder:flatbuffers.Builder, refIdOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(13, refIdOffset, 0);
-}
-
-static addTimeRemapType(builder:flatbuffers.Builder, timeRemapType:ScalarValue) {
-  builder.addFieldInt8(14, timeRemapType, ScalarValue.NONE);
-}
-
-static addTimeRemap(builder:flatbuffers.Builder, timeRemapOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(15, timeRemapOffset, 0);
-}
-
-static addSolidWidth(builder:flatbuffers.Builder, solidWidth:number) {
-  builder.addFieldInt32(16, solidWidth, 0);
-}
-
-static addSolidHeight(builder:flatbuffers.Builder, solidHeight:number) {
-  builder.addFieldInt32(17, solidHeight, 0);
-}
-
-static addSolidColor(builder:flatbuffers.Builder, solidColorOffset:flatbuffers.Offset) {
-  builder.addFieldStruct(18, solidColorOffset, 0);
-}
-
 static addTimeStretch(builder:flatbuffers.Builder, timeStretch:number) {
-  builder.addFieldFloat32(19, timeStretch, 1.0);
+  builder.addFieldFloat32(13, timeStretch, 1.0);
 }
 
 static addHidden(builder:flatbuffers.Builder, hidden:boolean) {
-  builder.addFieldInt8(20, +hidden, +false);
+  builder.addFieldInt8(14, +hidden, +false);
 }
 
 static addIsMatteSource(builder:flatbuffers.Builder, isMatteSource:boolean) {
-  builder.addFieldInt8(21, +isMatteSource, +false);
+  builder.addFieldInt8(15, +isMatteSource, +false);
 }
 
 static addMatteParent(builder:flatbuffers.Builder, matteParent:number) {
-  builder.addFieldInt32(22, matteParent, -1);
+  builder.addFieldInt32(16, matteParent, -1);
 }
 
 static addAutoOrient(builder:flatbuffers.Builder, autoOrient:boolean) {
-  builder.addFieldInt8(23, +autoOrient, +false);
-}
-
-static addPrecompWidth(builder:flatbuffers.Builder, precompWidth:number) {
-  builder.addFieldFloat32(24, precompWidth, 0.0);
-}
-
-static addPrecompHeight(builder:flatbuffers.Builder, precompHeight:number) {
-  builder.addFieldFloat32(25, precompHeight, 0.0);
-}
-
-static addText(builder:flatbuffers.Builder, textOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(26, textOffset, 0);
-}
-
-static createTextVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addOffset(data[i]!);
-  }
-  return builder.endVector();
-}
-
-static startTextVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
-}
-
-static addTextAnimators(builder:flatbuffers.Builder, textAnimatorsOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(27, textAnimatorsOffset, 0);
-}
-
-static createTextAnimatorsVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addOffset(data[i]!);
-  }
-  return builder.endVector();
-}
-
-static startTextAnimatorsVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
+  builder.addFieldInt8(17, +autoOrient, +false);
 }
 
 static addId(builder:flatbuffers.Builder, idOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(28, idOffset, 0);
+  builder.addFieldOffset(18, idOffset, 0);
 }
 
 static addEffects(builder:flatbuffers.Builder, effectsOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(29, effectsOffset, 0);
+  builder.addFieldOffset(19, effectsOffset, 0);
 }
 
 static createEffectsVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
@@ -472,7 +303,7 @@ static startEffectsVector(builder:flatbuffers.Builder, numElems:number) {
 }
 
 static addExpressions(builder:flatbuffers.Builder, expressionsOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(30, expressionsOffset, 0);
+  builder.addFieldOffset(20, expressionsOffset, 0);
 }
 
 static createExpressionsVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
@@ -487,22 +318,6 @@ static startExpressionsVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
-static addReferenceMasks(builder:flatbuffers.Builder, referenceMasksOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(31, referenceMasksOffset, 0);
-}
-
-static createReferenceMasksVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addOffset(data[i]!);
-  }
-  return builder.endVector();
-}
-
-static startReferenceMasksVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
-}
-
 static endLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -511,7 +326,12 @@ static endLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
 
 unpack(): LayerT {
   return new LayerT(
-    this.type(),
+    this.contentType(),
+    (() => {
+      const temp = unionToLayerContent(this.contentType(), this.content.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
     this.index(),
     this.uid(),
     this.name(),
@@ -523,36 +343,25 @@ unpack(): LayerT {
     this.blendMode(),
     this.matteType(),
     this.bb!.createObjList<Mask, MaskT>(this.masks.bind(this), this.masksLength()),
-    this.bb!.createObjList<Shape, ShapeT>(this.shapes.bind(this), this.shapesLength()),
-    this.refId(),
-    this.timeRemapType(),
-    (() => {
-      const temp = unionToScalarValue(this.timeRemapType(), this.timeRemap.bind(this));
-      if(temp === null) { return null; }
-      return temp.unpack()
-  })(),
-    this.solidWidth(),
-    this.solidHeight(),
-    (this.solidColor() !== null ? this.solidColor()!.unpack() : null),
     this.timeStretch(),
     this.hidden(),
     this.isMatteSource(),
     this.matteParent(),
     this.autoOrient(),
-    this.precompWidth(),
-    this.precompHeight(),
-    this.bb!.createObjList<TextDocument, TextDocumentT>(this.text.bind(this), this.textLength()),
-    this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.textAnimators.bind(this), this.textAnimatorsLength()),
     this.id(),
     this.bb!.createObjList<Effect, EffectT>(this.effects.bind(this), this.effectsLength()),
-    this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength()),
-    this.bb!.createObjList<Mask, MaskT>(this.referenceMasks.bind(this), this.referenceMasksLength())
+    this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength())
   );
 }
 
 
 unpackTo(_o: LayerT): void {
-  _o.type = this.type();
+  _o.contentType = this.contentType();
+  _o.content = (() => {
+      const temp = unionToLayerContent(this.contentType(), this.content.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
   _o.index = this.index();
   _o.uid = this.uid();
   _o.name = this.name();
@@ -564,36 +373,21 @@ unpackTo(_o: LayerT): void {
   _o.blendMode = this.blendMode();
   _o.matteType = this.matteType();
   _o.masks = this.bb!.createObjList<Mask, MaskT>(this.masks.bind(this), this.masksLength());
-  _o.shapes = this.bb!.createObjList<Shape, ShapeT>(this.shapes.bind(this), this.shapesLength());
-  _o.refId = this.refId();
-  _o.timeRemapType = this.timeRemapType();
-  _o.timeRemap = (() => {
-      const temp = unionToScalarValue(this.timeRemapType(), this.timeRemap.bind(this));
-      if(temp === null) { return null; }
-      return temp.unpack()
-  })();
-  _o.solidWidth = this.solidWidth();
-  _o.solidHeight = this.solidHeight();
-  _o.solidColor = (this.solidColor() !== null ? this.solidColor()!.unpack() : null);
   _o.timeStretch = this.timeStretch();
   _o.hidden = this.hidden();
   _o.isMatteSource = this.isMatteSource();
   _o.matteParent = this.matteParent();
   _o.autoOrient = this.autoOrient();
-  _o.precompWidth = this.precompWidth();
-  _o.precompHeight = this.precompHeight();
-  _o.text = this.bb!.createObjList<TextDocument, TextDocumentT>(this.text.bind(this), this.textLength());
-  _o.textAnimators = this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.textAnimators.bind(this), this.textAnimatorsLength());
   _o.id = this.id();
   _o.effects = this.bb!.createObjList<Effect, EffectT>(this.effects.bind(this), this.effectsLength());
   _o.expressions = this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength());
-  _o.referenceMasks = this.bb!.createObjList<Mask, MaskT>(this.referenceMasks.bind(this), this.referenceMasksLength());
 }
 }
 
 export class LayerT implements flatbuffers.IGeneratedObject {
 constructor(
-  public type: LayerType = LayerType.Precomp,
+  public contentType: LayerContent = LayerContent.NONE,
+  public content: ImageLayerT|NullLayerT|PrecompLayerT|ShapeLayerT|SolidLayerT|TextLayerT|null = null,
   public index: number = 0,
   public uid: number = 0,
   public name: string|Uint8Array|null = null,
@@ -605,45 +399,29 @@ constructor(
   public blendMode: BlendMode = BlendMode.Normal,
   public matteType: MatteType = MatteType.None,
   public masks: (MaskT)[] = [],
-  public shapes: (ShapeT)[] = [],
-  public refId: string|Uint8Array|null = null,
-  public timeRemapType: ScalarValue = ScalarValue.NONE,
-  public timeRemap: AnimatedScalarT|StaticScalarT|null = null,
-  public solidWidth: number = 0,
-  public solidHeight: number = 0,
-  public solidColor: RgbaT|null = null,
   public timeStretch: number = 1.0,
   public hidden: boolean = false,
   public isMatteSource: boolean = false,
   public matteParent: number = -1,
   public autoOrient: boolean = false,
-  public precompWidth: number = 0.0,
-  public precompHeight: number = 0.0,
-  public text: (TextDocumentT)[] = [],
-  public textAnimators: (TextAnimatorT)[] = [],
   public id: string|Uint8Array|null = null,
   public effects: (EffectT)[] = [],
-  public expressions: (ExpressionT)[] = [],
-  public referenceMasks: (MaskT)[] = []
+  public expressions: (ExpressionT)[] = []
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
+  const content = builder.createObjectOffset(this.content);
   const name = (this.name !== null ? builder.createString(this.name!) : 0);
   const transform = (this.transform !== null ? this.transform!.pack(builder) : 0);
   const masks = Layer.createMasksVector(builder, builder.createObjectOffsetList(this.masks));
-  const shapes = Layer.createShapesVector(builder, builder.createObjectOffsetList(this.shapes));
-  const refId = (this.refId !== null ? builder.createString(this.refId!) : 0);
-  const timeRemap = builder.createObjectOffset(this.timeRemap);
-  const text = Layer.createTextVector(builder, builder.createObjectOffsetList(this.text));
-  const textAnimators = Layer.createTextAnimatorsVector(builder, builder.createObjectOffsetList(this.textAnimators));
   const id = (this.id !== null ? builder.createString(this.id!) : 0);
   const effects = Layer.createEffectsVector(builder, builder.createObjectOffsetList(this.effects));
   const expressions = Layer.createExpressionsVector(builder, builder.createObjectOffsetList(this.expressions));
-  const referenceMasks = Layer.createReferenceMasksVector(builder, builder.createObjectOffsetList(this.referenceMasks));
 
   Layer.startLayer(builder);
-  Layer.addType(builder, this.type);
+  Layer.addContentType(builder, this.contentType);
+  Layer.addContent(builder, content);
   Layer.addIndex(builder, this.index);
   Layer.addUid(builder, this.uid);
   Layer.addName(builder, name);
@@ -655,26 +433,14 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   Layer.addBlendMode(builder, this.blendMode);
   Layer.addMatteType(builder, this.matteType);
   Layer.addMasks(builder, masks);
-  Layer.addShapes(builder, shapes);
-  Layer.addRefId(builder, refId);
-  Layer.addTimeRemapType(builder, this.timeRemapType);
-  Layer.addTimeRemap(builder, timeRemap);
-  Layer.addSolidWidth(builder, this.solidWidth);
-  Layer.addSolidHeight(builder, this.solidHeight);
-  Layer.addSolidColor(builder, (this.solidColor !== null ? this.solidColor!.pack(builder) : 0));
   Layer.addTimeStretch(builder, this.timeStretch);
   Layer.addHidden(builder, this.hidden);
   Layer.addIsMatteSource(builder, this.isMatteSource);
   Layer.addMatteParent(builder, this.matteParent);
   Layer.addAutoOrient(builder, this.autoOrient);
-  Layer.addPrecompWidth(builder, this.precompWidth);
-  Layer.addPrecompHeight(builder, this.precompHeight);
-  Layer.addText(builder, text);
-  Layer.addTextAnimators(builder, textAnimators);
   Layer.addId(builder, id);
   Layer.addEffects(builder, effects);
   Layer.addExpressions(builder, expressions);
-  Layer.addReferenceMasks(builder, referenceMasks);
 
   return Layer.endLayer(builder);
 }

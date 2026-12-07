@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import { drawnMasks, shapesOf } from '../layers.js';
+import * as S from '../schema/ygg-animation.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { packAnimation } from '../convert/lottie-converter.js';
 import { deserialize } from '../player/player.js';
@@ -57,7 +59,7 @@ describe('.ygga reader', () => {
     const a = parseYgga(small);
     expect(a.layers.map((l) => l.index)).toEqual([1, 2]);
     expect(a.layers[1].parentIndex).toBe(1);
-    const fill: any = a.layers[1].shapes[1].item;
+    const fill: any = shapesOf(a.layers[1])[1].item;
     expect(fill.color.r).toBeCloseTo(0x33 / 255);
     expect(() => packAnimation(a)).not.toThrow();
   });
@@ -127,8 +129,38 @@ describe('hidden shapes', () => {
   it('survive .ygga and are not drawn', () => {
     const doc = { width: 10, height: 10, outPoint: 10, layers: [{ type: 'shape', shapes: [{ type: 'rect', size: [4, 4], hidden: true }, { type: 'fill', color: '#fff' }] }] };
     const a = parseYgga(doc);
-    expect(a.layers[0].shapes[0].hidden).toBe(true);
+    expect(shapesOf(a.layers[0])[0].hidden).toBe(true);
     expect(stringifyYgga(a)).toContain('"hidden": true');
-    expect(parseYgga(stringifyYgga(a)).layers[0].shapes[0].hidden).toBe(true);
+    expect(shapesOf(parseYgga(stringifyYgga(a)).layers[0])[0].hidden).toBe(true);
+  });
+});
+
+describe('layer types and asset indices', () => {
+  const base = { width: 20, height: 20, outPoint: 10 };
+  const issues = (doc: object) => { try { parseYgga({ ...base, ...doc }); return []; } catch (e) { return (e as YggaError).issues; } };
+
+  it('reads a precomp layer\'s refId as an index and writes the id back', () => {
+    const doc = { precomps: [{ id: 'a', layers: [{ type: 'null' }] }, { id: 'b', layers: [{ type: 'null' }] }], layers: [{ type: 'precomp', refId: 'b', clipWidth: 5, clipHeight: 5 }] };
+    const a = parseYgga({ ...base, ...doc });
+    expect((a.layers[0].content as S.PrecompLayerT).precomp).toBe(1);
+    expect(stringifyYgga(a)).toContain('"refId": "b"');
+  });
+
+  it('suggests an id for an unknown refId, and wants one', () => {
+    const doc = { precomps: [{ id: 'comp1', layers: [{ type: 'null' }] }], layers: [{ type: 'precomp', refId: 'comp2' }, { type: 'image' }] };
+    const msgs = issues(doc).map((i) => `${i.path}: ${i.message}`);
+    expect(msgs.join('\n')).toMatch(/layers\[0\]\.refId: no precomp with id "comp2"; did you mean "comp1"/);
+    expect(msgs.join('\n')).toMatch(/layers\[1\]\.refId: missing/);
+  });
+
+  it('reports a field from another layer type once', () => {
+    const found = issues({ layers: [{ type: 'null', shapes: [] }] }).filter((i) => i.path === 'layers[0].shapes');
+    expect(found).toHaveLength(1);
+  });
+
+  it('keeps masks set to none, marked, and still reads them', () => {
+    const a = parseYgga({ ...base, layers: [{ type: 'null', masks: [{ path: { closed: true, points: [[0, 0], [4, 0], [4, 4]] }, mode: 'none' }] }] });
+    expect(a.layers[0].masks[0].mode).toBe(S.MaskMode.None);
+    expect(drawnMasks(a.layers[0])).toEqual([]);
   });
 });

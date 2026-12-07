@@ -7,7 +7,7 @@ import * as flatbuffers from 'flatbuffers';
 
 
 /**
- * A bitmap for image layers (which reference it by `ref_id`). Either the bytes are embedded
+ * A bitmap for image layers (which reference it by index). Either the bytes are embedded
  * (`data`), or `uri` names an external file ("folder/file", as Lottie's `u` + `p`) that the
  * player loads at run time. `data` wins when both are present.
  */

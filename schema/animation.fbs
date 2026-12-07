@@ -2,16 +2,6 @@ namespace YggAnimation;
 
 // ─── Enums ──────────────────────────────────────────────────────────
 
-enum LayerType : byte {
-  Precomp = 0,
-  Solid = 1,
-  Image = 2,
-  Null = 3,
-  Shape = 4,
-  /// Drawn from glyph outlines (`Animation.glyphs`), laid out at render time.
-  Text = 5
-}
-
 enum GradientType : byte {
   Linear = 0,
   Radial = 1
@@ -65,7 +55,9 @@ enum MaskMode : byte {
   Add = 0,
   Subtract = 1,
   Intersect = 2,
-  Difference = 3
+  Difference = 3,
+  /// Never drawn, but expressions can still read its path.
+  None = 4
 }
 
 enum FillRule : byte {
@@ -448,8 +440,58 @@ table Mask {
 
 // ─── Layers ─────────────────────────────────────────────────────────
 
+/// Shapes drawn bottom up (see docs/spec-rendering.md).
+table ShapeLayer {
+  shapes: [Shape];
+}
+
+/// A rectangle of one color, from (0, 0) to (width, height) in layer space.
+table SolidLayer {
+  width: int;
+  height: int;
+  color: Rgba;
+}
+
+/// A bitmap, drawn at (0, 0) with its own width and height.
+table ImageLayer {
+  /// Index into `Animation.images`; -1 for none.
+  image: int = -1;
+}
+
+/// Another composition, drawn inside this layer.
+table PrecompLayer {
+  /// Index into `Animation.precomps`; -1 for none.
+  precomp: int = -1;
+  /// Time inside the precomp, in seconds, replacing `(frame - start_time) / time_stretch`.
+  time_remap: ScalarValue;
+  /// When both are positive the precomp is clipped to this box in layer space.
+  clip_width: float;
+  clip_height: float;
+}
+
+/// Drawn from glyph outlines (`Animation.glyphs`), laid out at render time.
+table TextLayer {
+  /// The text document, as hold keyframes over time.
+  documents: [TextDocument];
+  /// Per-character animators, applied in order.
+  animators: [TextAnimator];
+}
+
+/// Draws nothing; exists to be a parent.
+table NullLayer {}
+
+union LayerContent {
+  ShapeLayer,
+  SolidLayer,
+  ImageLayer,
+  PrecompLayer,
+  TextLayer,
+  NullLayer
+}
+
 table Layer {
-  type: LayerType;
+  /// What the layer is. A layer without content draws nothing, like a null layer.
+  content: LayerContent;
   index: int;
   /// Stable within the file; survives reordering and renaming.
   uid: uint;
@@ -461,21 +503,9 @@ table Layer {
   transform: Transform;
   blend_mode: BlendMode = Normal;
   matte_type: MatteType = None;
+  /// Drawn in this order. Masks whose mode is `None` are kept but never drawn.
   masks: [Mask];
-
-  /// Shape layers only
-  shapes: [Shape];
-
-  /// Precomp layers only
-  ref_id: string;
-  time_remap: ScalarValue;
-
-  /// Solid layers only
-  solid_width: int;
-  solid_height: int;
-  solid_color: Rgba;
-
-  /// Precomp time runs at 1 / time_stretch.
+  /// A precomp layer's time runs at 1 / time_stretch.
   time_stretch: float = 1.0;
   /// Not drawn, but still usable as a parent.
   hidden: bool = false;
@@ -485,23 +515,12 @@ table Layer {
   matte_parent: int = -1;
   /// Rotate along the position's motion path.
   auto_orient: bool = false;
-  /// Precomp layers clip to this box.
-  precomp_width: float;
-  precomp_height: float;
-
-  /// Text layers only: the text document, as hold keyframes over time.
-  text: [TextDocument];
-  /// Text layers only: per-character animators, applied in order.
-  text_animators: [TextAnimator];
-
   /// Stable handle for overrides and expressions; `name` is used when empty.
   id: string;
   /// Effect controls (sliders, colors, checkboxes...) that expressions read.
   effects: [Effect];
   /// Expressions that drive properties of this layer.
   expressions: [Expression];
-  /// Masks set to "None": never drawn, but expressions can read their paths.
-  reference_masks: [Mask];
 }
 
 // ─── Text ───────────────────────────────────────────────────────────
@@ -611,7 +630,7 @@ table Precomp {
   layers: [Layer];
 }
 
-/// A bitmap for image layers (which reference it by `ref_id`). Either the bytes are embedded
+/// A bitmap for image layers (which reference it by index). Either the bytes are embedded
 /// (`data`), or `uri` names an external file ("folder/file", as Lottie's `u` + `p`) that the
 /// player loads at run time. `data` wins when both are present.
 table ImageAsset {

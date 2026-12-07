@@ -21,6 +21,7 @@
  * A `<seg>` is `#n` (the n-th) or a name.
  */
 import type { EffectControlT, GroupShapeT, LayerT, MaskT, ShapeT, TextDocumentT } from '../schema/ygg-animation.js';
+import { precompOf, shapesOf, textOf } from '../layers.js';
 import { StaticColorT, StaticPathT, StaticScalarT, StaticVectorT } from '../schema/ygg-animation.js';
 import { ColorValue, PathValue, ScalarValue, VectorValue } from '../schema/ygg-animation.js';
 import type { SubPath } from './geometry.js';
@@ -88,14 +89,17 @@ interface Target {
 
 /** The owner and field a path names on `layer`, or null if it names nothing there. */
 export function locate(layer: LayerT, path: string): Target | null {
-  if (path === 'timeRemap') return { owner: layer, key: 'timeRemap' };
+  if (path === 'timeRemap') {
+    const pl = precompOf(layer);
+    return pl ? { owner: pl, key: 'timeRemap' } : null;
+  }
   if (path.startsWith('transform.')) return layer.transform ? { owner: layer.transform, key: path.slice(10) } : null;
   const dot = path.indexOf('.');
   const head = dot < 0 ? path : path.slice(0, dot);
   const rest = dot < 0 ? '' : path.slice(dot + 1);
   const [kind, ...segs] = head.split('/');
   if (kind === 'shapes') {
-    let list: ShapeT[] = layer.shapes;
+    let list: ShapeT[] = shapesOf(layer);
     let shape: ShapeT | undefined;
     for (const seg of segs) {
       shape = pick(list, seg);
@@ -110,7 +114,7 @@ export function locate(layer: LayerT, path: string): Target | null {
     return { owner: shape.item, key: rest };
   }
   if (kind === 'masks') {
-    const mask: MaskT | undefined = pick([...layer.masks, ...layer.referenceMasks], segs[0]);
+    const mask: MaskT | undefined = pick(layer.masks, segs[0]);
     return mask ? { owner: mask, key: rest } : null;
   }
   if (kind === 'effects') {
@@ -328,7 +332,7 @@ export class Bindings {
         }
       }
     }
-    for (const p of this.textPatches) p.layer.text = p.original;
+    for (const p of this.textPatches) textOf(p.layer)!.documents = p.original;
     this.textPatches = [];
     this.version++;
     if (!overrides) return;
@@ -342,12 +346,13 @@ export class Bindings {
   private overrideProperty(layer: LayerT, path: string, value: OverrideValue) {
     if (path.startsWith('text.')) {
       const field = path.slice(5);
-      if (!TEXT_FIELDS.has(field) || !layer.text.length) return;
+      const tl = textOf(layer);
+      if (!TEXT_FIELDS.has(field) || !tl || !tl.documents.length) return;
       let patch = this.textPatches.find((p) => p.layer === layer);
-      if (!patch) this.textPatches.push((patch = { layer, original: layer.text }));
+      if (!patch) this.textPatches.push((patch = { layer, original: tl.documents }));
       const v = (field === 'fill' || field === 'stroke') && typeof value === 'string' ? parseColor(value) : value;
       // New document objects, so the text layout cache (keyed by document) rebuilds.
-      layer.text = layer.text.map((d) => Object.assign(Object.create(Object.getPrototypeOf(d)), d, { [field]: v }));
+      tl.documents = tl.documents.map((d) => Object.assign(Object.create(Object.getPrototypeOf(d)), d, { [field]: v }));
       return;
     }
     const slot = this.slotFor(layer, path);
@@ -418,7 +423,7 @@ export class Bindings {
   /** Put every property back to its keyframes. */
   dispose() {
     for (const slots of this.byLayer.values()) for (const slot of slots.values()) restore(slot);
-    for (const p of this.textPatches) p.layer.text = p.original;
+    for (const p of this.textPatches) textOf(p.layer)!.documents = p.original;
     this.byLayer.clear();
     this.undriven.clear();
     this.textPatches = [];

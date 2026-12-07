@@ -5,7 +5,7 @@
  *   stringifyYgga(anim)       ->  text
  */
 import * as S from '../schema/ygg-animation.js';
-import { ANIMATION, LAYER, MASK, SHAPE, SHAPE_KINDS, TRANSFORM, type Field, type Kind, type ReadCtx, type Spec } from './spec.js';
+import { ANIMATION, LAYER, LAYER_KINDS, MASK, SHAPE, SHAPE_KINDS, TRANSFORM, type Field, type Kind, type ReadCtx, type Spec } from './spec.js';
 import {
   closest, formatColor, formatEase, fromBase64, norm, parseColorValue, parseEase, shortFloat as sf, shorts, toBase64,
 } from './values.js';
@@ -50,9 +50,10 @@ export function parseYgga(input: string | object): S.AnimationT {
     }
   }
   const issues: YggaIssue[] = [];
-  const c: ReadCtx = { err: (path, message) => issues.push({ path, message }), pending: [] };
+  const c: ReadCtx = { err: (path, message) => issues.push({ path, message }), pending: [], assets: [] };
   if (isObj(value) && isNum(value.outPoint)) c.defaultOut = value.outPoint;
   const anim = readTable(ANIMATION, value, '', c) as S.AnimationT | null;
+  if (anim) resolveAssets(anim, c);
   if (anim && isObj(value)) {
     for (const k of ['width', 'height', 'outPoint'] as const) {
       if (!(k in value)) c.err(k, k === 'outPoint' ? 'missing: the last frame (a number of frames, at frameRate per second)' : `missing: the composition ${k} in pixels`);
@@ -219,7 +220,7 @@ function readLayers(v: unknown[], path: string, c: ReadCtx): S.LayerT[] {
   const outer = c.pending.splice(0);
   const layers: S.LayerT[] = [];
   v.forEach((x, i) => {
-    const l = readTable(LAYER, x, join(path, i), c) as S.LayerT | null;
+    const l = readLayer(x, join(path, i), c);
     if (!l) return;
     if (!(isObj(x) && 'index' in x)) l.index = i + 1;
     if (!(isObj(x) && 'outPoint' in x) && c.defaultOut !== undefined) l.outPoint = c.defaultOut;
@@ -237,6 +238,50 @@ function readLayers(v: unknown[], path: string, c: ReadCtx): S.LayerT[] {
     seen.add(l.index);
   }
   return layers;
+}
+
+/** A layer is flat in text: its own fields and its type's fields side by side. */
+function readLayer(v: unknown, path: string, c: ReadCtx): S.LayerT | null {
+  if (!isObj(v)) {
+    c.err(path, 'expected an object for a layer');
+    return null;
+  }
+  const names = LAYER_KINDS.map((k) => k.name);
+  const t = v.type;
+  const kind = typeof t === 'string' ? LAYER_KINDS.find((k) => norm(k.name) === norm(t)) : undefined;
+  if (!kind) {
+    const near = typeof t === 'string' ? closest(t, names) : null;
+    c.err(join(path, 'type'), t === undefined ? `missing "type": one of ${names.join(', ')}` : `unknown layer type ${describe(t)}${near ? `; did you mean "${near}"?` : `. Types: ${names.join(', ')}`}`);
+    return null;
+  }
+  // Each table reads its own fields; the unknown-field check happens once, in the content read,
+  // against this type's fields and the layer's.
+  const everyKey = ['type', ...LAYER_KINDS.flatMap((k) => allowedKeys(k.spec))];
+  const layer = readTable(LAYER, v, path, c, everyKey) as S.LayerT | null;
+  const content = readTable(kind.spec, v, path, c, ['type', ...allowedKeys(LAYER)]);
+  if (!layer || !content) return null;
+  layer.contentType = kind.content;
+  layer.content = content;
+  if (kind.asset) {
+    if (typeof v.refId === 'string') c.assets.push({ content, key: kind.asset, id: v.refId, path: join(path, 'refId') });
+    else if ('refId' in v) c.err(join(path, 'refId'), `expected a string, got ${describe(v.refId)}`);
+    else c.err(join(path, 'refId'), `missing: the id of the ${kind.asset === 'precomp' ? 'precomp' : 'image'} this layer shows`);
+  }
+  return layer;
+}
+
+/** Turn the `refId`s read from text into indices, now that the precomps and images are known. */
+function resolveAssets(anim: S.AnimationT, c: ReadCtx) {
+  for (const a of c.assets) {
+    const list = (a.key === 'precomp' ? anim.precomps : anim.images) as { id: string | null }[];
+    const at = list.findIndex((x) => String(x.id) === a.id);
+    if (at >= 0) {
+      a.content[a.key] = at;
+      continue;
+    }
+    const near = closest(a.id, list.map((x) => String(x.id)));
+    c.err(a.path, `no ${a.key === 'precomp' ? 'precomp' : 'image'} with id "${a.id}"${near ? `; did you mean "${near}"?` : list.length ? `. Ids: ${list.map((x) => x.id).join(', ')}` : ' (the file has none)'}`);
+  }
 }
 
 // ─── Shapes ──────────────────────────────────────────────────────────────
@@ -555,10 +600,13 @@ export function stringifyYgga(anim: S.AnimationT): string {
 /** An animation as a plain object in the .ygga shape. */
 export function writeYgga(anim: S.AnimationT): any {
   animOut = anim.outPoint;
+  curAnim = anim;
   return writeTable(ANIMATION, anim);
 }
 /** The animation being written: a layer that ends with it doesn't say so. */
 let animOut = NaN;
+/** The animation being written, for turning asset indices back into ids. */
+let curAnim: S.AnimationT | null = null;
 
 function writeTable(spec: Spec, o: any): any {
   const out: any = {};
@@ -633,7 +681,20 @@ function writeField(o: any, key: string, f: Field, base: any): any {
 }
 
 function writeLayer(l: any, i: number): any {
-  const out = writeTable(LAYER, l);
+  const kind = LAYER_KINDS.find((k) => k.content === l.contentType) ?? LAYER_KINDS.find((k) => k.name === 'null')!;
+  const own = writeTable(LAYER, l);
+  const content = l.content ? writeTable(kind.spec, l.content) : {};
+  if (kind.asset && l.content) {
+    const target = (kind.asset === 'precomp' ? curAnim?.precomps : curAnim?.images)?.[l.content[kind.asset]];
+    if (target) content.refId = String(target.id);
+  }
+  // Values first, then the lists (masks, shapes, effects...), as in every other table.
+  const isList = (k: string) => LAYER.fields[k]?.kind.k === 'list' || kind.spec.fields[k]?.kind.k === 'list';
+  const merged: any = { type: kind.name };
+  const both = { ...own, ...content };
+  for (const k of Object.keys(both)) if (!isList(k)) merged[k] = both[k];
+  for (const k of Object.keys(both)) if (isList(k)) merged[k] = both[k];
+  const out = merged;
   // An index equal to the layer's position (1-based) is the default; leave it out.
   if (l.index === i + 1) delete out.index;
   else out.index = l.index;

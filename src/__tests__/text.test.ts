@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { textOf } from '../layers.js';
 import { convertLottie, packAnimation, type LottieAnimation } from '../convert/lottie-converter.js';
 import { deserialize } from '../player/player.js';
 import { textShapes } from '../player/text.js';
@@ -54,7 +55,7 @@ describe('text layers', () => {
       a: { o: { a: 0, k: 0 } },
     };
     const a = convertLottie(lottie('AB', {}, [animator]));
-    expect(a.layers[0].textAnimators).toHaveLength(1);
+    expect(textOf(a.layers[0])!.animators).toHaveLength(1);
     // the first half (the 'A') goes fully transparent, so it isn't emitted; 'B' stays
     const shapes = textShapes(a, a.layers[0], 0);
     expect(shapes).toHaveLength(1);
@@ -66,7 +67,7 @@ describe('text layers', () => {
     const back = deserialize(packAnimation(a));
     expect(back.glyphs).toHaveLength(2);
     expect(back.fonts[0].family).toBe('Test');
-    expect(back.layers[0].text[0].text).toBe('AB');
+    expect(textOf(back.layers[0])!.documents[0].text).toBe('AB');
     const group = textShapes(back, back.layers[0], 0)[0].item as GroupShapeT;
     expect((group.transform!.scale as StaticVectorT).x).toBe(50);
     expect(((group.transform!.opacity) as StaticScalarT).value).toBe(100);

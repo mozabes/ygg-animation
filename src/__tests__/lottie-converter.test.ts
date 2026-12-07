@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { precompOf, shapesOf } from '../layers.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as flatbuffers from 'flatbuffers';
@@ -25,7 +26,7 @@ import type {
   MaskT,
   StaticPathT,
 } from '../schema/ygg-animation.js';
-import { ShapeItem, LayerType, ScalarValue, VectorValue, ColorValue, PathValue, GradientType, MaskMode, FillRule, LineCap, LineJoin, BlendMode } from '../schema/ygg-animation.js';
+import { ShapeItem, LayerContent, ScalarValue, VectorValue, ColorValue, PathValue, GradientType, MaskMode, FillRule, LineCap, LineJoin, BlendMode } from '../schema/ygg-animation.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────────
 
@@ -83,9 +84,9 @@ describe('convertLottieToYgganim — sample round-trip', () => {
     expect(anim.precomps[0].id).toBeTruthy();
     expect(anim.precomps[0].layers.length).toBeGreaterThan(0);
     // Should have a precomp layer referencing one
-    const precompLayer = anim.layers.find((l) => l.type === LayerType.Precomp);
+    const precompLayer = anim.layers.find((l) => l.contentType === LayerContent.PrecompLayer);
     expect(precompLayer).toBeDefined();
-    expect(precompLayer!.refId).toBeTruthy();
+    expect(precompOf(precompLayer!)!.precomp).toBeGreaterThanOrEqual(0);
   });
 
   it('converts trim-path.json', () => {
@@ -139,7 +140,7 @@ describe('layer types', () => {
         shapes: [],
       }],
     });
-    expect(anim.layers[0].type).toBe(LayerType.Shape);
+    expect(anim.layers[0].contentType).toBe(LayerContent.ShapeLayer);
     expect(anim.layers[0].name).toBe('Shape Layer');
     expect(anim.layers[0].index).toBe(1);
   });
@@ -153,8 +154,8 @@ describe('layer types', () => {
       }],
       assets: [{ id: 'comp_1', layers: [] }],
     });
-    expect(anim.layers[0].type).toBe(LayerType.Precomp);
-    expect(anim.layers[0].refId).toBe('comp_1');
+    expect(anim.layers[0].contentType).toBe(LayerContent.PrecompLayer);
+    expect(anim.precomps[precompOf(anim.layers[0])!.precomp].id).toBe('comp_1');
   });
 
   it('converts null layer (ty=3)', () => {
@@ -165,7 +166,7 @@ describe('layer types', () => {
         ks: { o: { a: 0, k: 100 }, p: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, a: { a: 0, k: [0, 0] } },
       }],
     });
-    expect(anim.layers[0].type).toBe(LayerType.Null);
+    expect(anim.layers[0].contentType).toBe(LayerContent.NullLayer);
   });
 
   it('preserves layer parent index', () => {
@@ -239,7 +240,7 @@ describe('static properties', () => {
         }],
       }],
     });
-    const fill = anim.layers[0].shapes[0].item as FillShapeT;
+    const fill = shapesOf(anim.layers[0])[0].item as FillShapeT;
     expect(fill.colorType).toBe(ColorValue.StaticColor);
     const c = fill.color as StaticColorT;
     expect(c.r).toBeCloseTo(1);
@@ -346,7 +347,7 @@ describe('shape types', () => {
       s: { a: 0, k: [100, 80] },
       r: { a: 0, k: 10 },
     }]));
-    const shape = anim.layers[0].shapes[0];
+    const shape = shapesOf(anim.layers[0])[0];
     expect(shape.itemType).toBe(ShapeItem.RectShape);
     const rect = shape.item as RectShapeT;
     expect(rect.positionType).toBe(VectorValue.StaticVector);
@@ -361,7 +362,7 @@ describe('shape types', () => {
       p: { a: 0, k: [25, 25] },
       s: { a: 0, k: [50, 50] },
     }]));
-    const shape = anim.layers[0].shapes[0];
+    const shape = shapesOf(anim.layers[0])[0];
     expect(shape.itemType).toBe(ShapeItem.EllipseShape);
     const ellipse = shape.item as EllipseShapeT;
     expect(ellipse.positionType).toBe(VectorValue.StaticVector);
@@ -381,7 +382,7 @@ describe('shape types', () => {
         },
       },
     }]));
-    const shape = anim.layers[0].shapes[0];
+    const shape = shapesOf(anim.layers[0])[0];
     expect(shape.itemType).toBe(ShapeItem.PathShape);
     const pathShape = shape.item as PathShapeT;
     expect(pathShape.pathType).toBe(PathValue.StaticPath);
@@ -404,7 +405,7 @@ describe('shape types', () => {
       o: { a: 0, k: 80 },
       r: 2,
     }]));
-    const shape = anim.layers[0].shapes[0];
+    const shape = shapesOf(anim.layers[0])[0];
     expect(shape.itemType).toBe(ShapeItem.FillShape);
     const fill = shape.item as FillShapeT;
     expect(fill.rule).toBe(FillRule.EvenOdd);
@@ -422,7 +423,7 @@ describe('shape types', () => {
       lj: 2, // round
       ml: 10,
     }]));
-    const shape = anim.layers[0].shapes[0];
+    const shape = shapesOf(anim.layers[0])[0];
     expect(shape.itemType).toBe(ShapeItem.StrokeShape);
     const stroke = shape.item as StrokeShapeT;
     expect(stroke.lineCap).toBe(LineCap.Round);
@@ -440,7 +441,7 @@ describe('shape types', () => {
       o: { a: 0, k: 0 },
       m: 2,
     }]));
-    const shape = anim.layers[0].shapes[0];
+    const shape = shapesOf(anim.layers[0])[0];
     expect(shape.itemType).toBe(ShapeItem.TrimShape);
     const trim = shape.item as TrimShapeT;
     expect((trim.start as StaticScalarT).value).toBe(10);
@@ -466,7 +467,7 @@ describe('group shapes', () => {
         }],
       }],
     });
-    const shape = anim.layers[0].shapes[0];
+    const shape = shapesOf(anim.layers[0])[0];
     expect(shape.itemType).toBe(ShapeItem.GroupShape);
     const group = shape.item as GroupShapeT;
     expect(group.shapes.length).toBe(2); // rect + fill (tr becomes group transform)
@@ -498,7 +499,7 @@ describe('gradient stops', () => {
         }],
       }],
     });
-    const shape = anim.layers[0].shapes[0];
+    const shape = shapesOf(anim.layers[0])[0];
     expect(shape.itemType).toBe(ShapeItem.GradientFillShape);
     const gf = shape.item as GradientFillShapeT;
     expect(gf.gradientType).toBe(GradientType.Linear);
@@ -521,7 +522,7 @@ describe('gradient stops', () => {
         }],
       }],
     });
-    const gf = anim.layers[0].shapes[0].item as GradientFillShapeT;
+    const gf = shapesOf(anim.layers[0])[0].item as GradientFillShapeT;
     expect(gf.gradientType).toBe(GradientType.Radial);
   });
 });
@@ -588,7 +589,7 @@ describe('precomp assets', () => {
     expect(anim.precomps[0].id).toBe('comp_1');
     expect(anim.precomps[0].layers.length).toBe(1);
     expect(anim.precomps[0].layers[0].name).toBe('Inner Shape');
-    expect(anim.precomps[0].layers[0].shapes.length).toBe(1);
+    expect(anim.precomps[0].layers[0] && shapesOf(anim.precomps[0].layers[0]).length).toBe(1);
   });
 
   it('skips assets without layers', () => {
@@ -618,7 +619,7 @@ describe('edge cases', () => {
       w: 100, h: 100, fr: 30, ip: 0, op: 30,
       layers: [{ ty: 4, ind: 1, ip: 0, op: 30, ks: {}, shapes: [] }],
     });
-    expect(anim.layers[0].shapes).toEqual([]);
+    expect(shapesOf(anim.layers[0])).toEqual([]);
   });
 
   it('handles null transform (empty ks)', () => {
@@ -643,7 +644,7 @@ describe('edge cases', () => {
         ],
       }],
     });
-    expect(anim.layers[0].shapes.map((s) => s.itemType)).toEqual([ShapeItem.RepeaterShape, ShapeItem.PolystarShape, ShapeItem.RectShape]);
+    expect(shapesOf(anim.layers[0]).map((s) => s.itemType)).toEqual([ShapeItem.RepeaterShape, ShapeItem.PolystarShape, ShapeItem.RectShape]);
   });
 
   it('drops shapes it cannot draw and keeps hidden ones, marked', () => {
@@ -663,7 +664,7 @@ describe('edge cases', () => {
       { onUnsupported: (f) => dropped.push(f) },
     );
     const anim = Animation.getRootAsAnimation(new flatbuffers.ByteBuffer(binary)).unpack();
-    expect(anim.layers[0].shapes.map((s) => [s.itemType, s.hidden])).toEqual([[ShapeItem.RectShape, true], [ShapeItem.RectShape, false]]);
+    expect(shapesOf(anim.layers[0]).map((s) => [s.itemType, s.hidden])).toEqual([[ShapeItem.RectShape, true], [ShapeItem.RectShape, false]]);
     expect(dropped).toEqual(['merge paths']);
   });
 
@@ -682,7 +683,7 @@ function flattenShapes(anim: AnimationT): ShapeT[] {
   const result: ShapeT[] = [];
   function collectFromLayers(layers: LayerT[]) {
     for (const layer of layers) {
-      collectFromShapes(layer.shapes);
+      collectFromShapes(shapesOf(layer));
     }
   }
   function collectFromShapes(shapes: ShapeT[]) {

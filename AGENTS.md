@@ -43,6 +43,12 @@ string, never a hash, and sets it before loading).
   (`packAnimation`). Resolves keyframe values (including the legacy `s` / `e` format), holds,
   per-axis easing, motion-path tangents, raw gradient stops, embedded images. Stores
   default-valued static transform props as absent.
+- `src/layers.ts`: a layer's content is a union (`shapeLayer`, `solidLayer`, `imageLayer`, `precompLayer`,
+  `textLayer`, `nullLayer`); `shapesOf`, `precompOf`... read it, `drawnMasks` skips masks set to none. Precomp
+  and image layers refer to `Animation.precomps` / `images` by index; `.ygga` writes the id (`refId`).
+- `src/format.ts`: `finalizeAnimation` (uids, format version, required features) and `checkSupported`.
+- `src/ygga/`: the `.ygga` text format. `spec.ts` is a table of the schema's tables (also the source of the
+  site's reference), `ygga.ts` reads and writes it, `validate.ts` checks references and keyframes.
 - `src/player/properties.ts`: keyframe evaluation (lottie-web's interpolateValue semantics).
 - `src/player/geometry.ts`: Lottie's rect / ellipse / star outlines, exact bezier arc length
   and splitting (Gauss-Legendre), trim paths, round corners.

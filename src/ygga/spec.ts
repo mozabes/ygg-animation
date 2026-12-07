@@ -53,6 +53,8 @@ export interface ReadCtx {
   err(path: string, message: string): void;
   /** The animation's outPoint: a layer that doesn't say when it ends lasts as long as the animation. */
   defaultOut?: number;
+  /** `refId`s waiting for the animation's precomps and images to be read, to become indices. */
+  readonly assets: { content: any; key: 'precomp' | 'image'; id: string; path: string }[];
   readonly pending: { layer: any; key: 'parentIndex' | 'matteParent'; name: string; path: string }[];
 }
 
@@ -204,20 +206,38 @@ export const LAYER: Spec = {
   name: 'layer',
   make: () => new S.LayerT(),
   fields: {
-    type: { ...en(S.LayerType), required: true },
     index: num, name: str, id: str,
     parent: { key: 'parentIndex', kind: { k: 'ref' } },
     inPoint: num, outPoint: num, startTime: num, timeStretch: num, hidden: bool, autoOrient: bool,
     blendMode: en(S.BlendMode), matteType: en(S.MatteType), isMatteSource: bool, matteParent: { kind: { k: 'ref' } },
-    masks: list(() => MASK), referenceMasks: list(() => MASK),
-    shapes: list(() => SHAPE),
-    refId: str, timeRemap: scalar, precompWidth: num, precompHeight: num,
-    solidWidth: num, solidHeight: num, solidColor: { kind: { k: 'rgb' } },
-    text: list(() => TEXT_DOCUMENT), textAnimators: list(() => TEXT_ANIMATOR),
+    masks: list(() => MASK),
     effects: list(() => EFFECT), expressions: list(() => EXPRESSION),
   },
   inline: inlineTransform,
 };
+
+/**
+ * What a layer is: the friendly `type`, the schema's `LayerContent` and the table that holds the
+ * type-specific fields. In text these sit beside the layer's own fields (the layer is flat); `refId`
+ * (a precomp's or image's id) is read and written by name and stored as an index into the asset list.
+ */
+export const LAYER_KINDS: { name: string; content: S.LayerContent; spec: Spec; asset?: 'precomp' | 'image' }[] = [
+  { name: 'shape', content: S.LayerContent.ShapeLayer, spec: { name: 'shapeLayer', make: () => new S.ShapeLayerT(), fields: { shapes: list(() => SHAPE) } } },
+  {
+    name: 'solid', content: S.LayerContent.SolidLayer,
+    spec: { name: 'solidLayer', make: () => new S.SolidLayerT(), fields: { width: num, height: num, color: { kind: { k: 'rgb' } } } },
+  },
+  { name: 'image', content: S.LayerContent.ImageLayer, asset: 'image', spec: { name: 'imageLayer', make: () => new S.ImageLayerT(), fields: {}, extraKeys: ['refId'] } },
+  {
+    name: 'precomp', content: S.LayerContent.PrecompLayer, asset: 'precomp',
+    spec: { name: 'precompLayer', make: () => new S.PrecompLayerT(), fields: { timeRemap: scalar, clipWidth: num, clipHeight: num }, extraKeys: ['refId'] },
+  },
+  {
+    name: 'text', content: S.LayerContent.TextLayer,
+    spec: { name: 'textLayer', make: () => new S.TextLayerT(), fields: { documents: list(() => TEXT_DOCUMENT), animators: list(() => TEXT_ANIMATOR) } },
+  },
+  { name: 'null', content: S.LayerContent.NullLayer, spec: { name: 'nullLayer', make: () => new S.NullLayerT(), fields: {} } },
+];
 
 const PRECOMP: Spec = { name: 'precomp', make: () => new S.PrecompT(), fields: { id: { ...str, required: true }, layers: { kind: { k: 'list', spec: () => LAYER } } } };
 const IMAGE: Spec = {
@@ -251,7 +271,7 @@ export const ANIMATION: Spec = {
 
 /** Every table spec, for generating the reference docs from the same data the reader uses. */
 export const ALL_SPECS: Spec[] = [
-  ANIMATION, MARKER, LAYER, TRANSFORM, MASK, ...SHAPE_KINDS.map((k) => k.spec), DASH, PRECOMP, IMAGE, FONT, GLYPH,
+  ANIMATION, MARKER, LAYER, ...LAYER_KINDS.map((k) => k.spec), TRANSFORM, MASK, ...SHAPE_KINDS.map((k) => k.spec), DASH, PRECOMP, IMAGE, FONT, GLYPH,
   TEXT_DOCUMENT, TEXT_ANIMATOR, EFFECT, EFFECT_CONTROL, EXPRESSION,
 ];
 

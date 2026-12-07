@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { shapesOf } from '../layers.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { convertLottie } from '../convert/lottie-converter.js';
@@ -67,7 +68,7 @@ describe('keyframes', () => {
       w: 10, h: 10, fr: 30, ip: 0, op: 30,
       layers: [{ ty: 4, ind: 1, ip: 0, op: 30, ks: {}, shapes: [{ ty: 'fl', c: { a: 1, k: [{ t: 0, s: [1, 0, 0, 1], h: 1 }, { t: 10, s: [0, 0, 1, 1], ...ease }, { t: 20, s: [0, 1, 0, 1] }] }, o: { a: 0, k: 100 } }] } as never],
     });
-    const f = anim.layers[0].shapes[0].item as FillShapeT;
+    const f = shapesOf(anim.layers[0])[0].item as FillShapeT;
     expect(resolveColor(f.colorType, f.color, 5)).toEqual([1, 0, 0, 1]);
     expect(resolveColor(f.colorType, f.color, 20)).toEqual([0, 1, 0, 1]);
   });
@@ -87,7 +88,7 @@ describe('gradients', () => {
       w: 10, h: 10, fr: 30, ip: 0, op: 30,
       layers: [{ ty: 4, ind: 1, ip: 0, op: 30, ks: {}, shapes: [{ ty: 'gr', it: [{ ty: 'gf', t: 1, s: { a: 0, k: [0, 0] }, e: { a: 0, k: [10, 0] }, o: { a: 0, k: 100 }, g: { p: 2, k: { a: 1, k: [{ t: 0, s: [0, 1, 0, 0, 1, 0, 0, 1], ...ease }, { t: 20, s: [0, 0, 1, 0, 1, 1, 0, 0] }] } } }, { ty: 'tr' }] }] } as never],
     });
-    const gf = (anim.layers[0].shapes[0].item as GroupShapeT).shapes[0].item as GradientFillShapeT;
+    const gf = (shapesOf(anim.layers[0])[0].item as GroupShapeT).shapes[0].item as GradientFillShapeT;
     expect(gf.stopsKeyframes).toHaveLength(2);
     expect(gf.stops!.colors).toHaveLength(2);
     // Halfway between the two keyframes the stops are halfway between them.
@@ -101,7 +102,7 @@ describe('old Lottie exports (lottie-web upgrades them before rendering)', () =>
   const rect = { ty: 'sh', closed: true, ks: { k: { i: [[0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0]], v: [[0, 0], [10, 0], [10, 10]] } } };
 
   it('scales 0-255 colors before 4.1.9, and only then', () => {
-    const fill = (v: string) => (convertLottie({ v, w: 10, h: 10, fr: 30, ip: 0, op: 30, layers: [layer([{ ty: 'fl', c: { k: [255, 0, 51, 255] }, o: { k: 100 } }])] }).layers[0].shapes[0].item as FillShapeT);
+    const fill = (v: string) => (shapesOf(convertLottie({ v, w: 10, h: 10, fr: 30, ip: 0, op: 30, layers: [layer([{ ty: 'fl', c: { k: [255, 0, 51, 255] }, o: { k: 100 } }])] }).layers[0])[0].item as FillShapeT);
     const old = fill('4.0.0');
     expect(resolveColor(old.colorType, old.color, 0)).toEqual([1, 0, 0.2, 1]);
     const cur = fill('5.1.6');
@@ -110,7 +111,7 @@ describe('old Lottie exports (lottie-web upgrades them before rendering)', () =>
 
   it('scales animated 0-255 colors too', () => {
     const anim = convertLottie({ v: '3.1.6', w: 10, h: 10, fr: 30, ip: 0, op: 30, layers: [layer([{ ty: 'fl', c: { a: 1, k: [{ t: 0, s: [255, 0, 0, 255], h: 1 }, { t: 10, s: [0, 255, 0, 255] }] }, o: { k: 100 } }])] });
-    const f = anim.layers[0].shapes[0].item as FillShapeT;
+    const f = shapesOf(anim.layers[0])[0].item as FillShapeT;
     expect(resolveColor(f.colorType, f.color, 5)).toEqual([1, 0, 0, 1]);
   });
 
@@ -118,7 +119,7 @@ describe('old Lottie exports (lottie-web upgrades them before rendering)', () =>
     const closed = (v: string) => {
       const src = { v, w: 10, h: 10, fr: 30, ip: 0, op: 30, layers: [layer([rect])] };
       const before = JSON.stringify(src);
-      const p = convertLottie(src).layers[0].shapes[0].item as { path?: { closed?: boolean } };
+      const p = shapesOf(convertLottie(src).layers[0])[0].item as { path?: { closed?: boolean } };
       expect(JSON.stringify(src)).toBe(before); // the caller's object is not modified
       return p;
     };

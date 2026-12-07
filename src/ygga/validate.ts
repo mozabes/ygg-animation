@@ -4,6 +4,7 @@
  * and keyframes that cannot be evaluated. Paths follow the object shape, like `layers[2].parentIndex`.
  */
 import * as S from '../schema/ygg-animation.js';
+import { imageOf, precompOf } from '../layers.js';
 import type { YggaIssue } from './ygga.js';
 
 export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
@@ -19,7 +20,6 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
     if (precompIds.has(id)) err(`precomps[${i}].id`, `duplicate precomp id "${id}"`);
     precompIds.set(id, p);
   });
-  const imageIds = new Set(anim.images.map((i) => String(i.id ?? '')));
 
   const comps: { path: string; layers: S.LayerT[] }[] = [{ path: 'layers', layers: anim.layers }];
   anim.precomps.forEach((p, i) => comps.push({ path: `precomps[${i}].layers`, layers: p.layers }));
@@ -60,13 +60,14 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
         }
       }
 
-      const ref = String(l.refId ?? '');
-      if (l.type === S.LayerType.Precomp) {
-        if (!precompIds.has(ref)) err(`${at}.refId`, `${who}: no precomp with id "${ref}"${precompIds.size ? `; precomps are: ${[...precompIds.keys()].join(', ')}` : ' (the file has no precomps)'}`);
-        else refs.set(owner, [...(refs.get(owner) ?? []), ref]);
-      } else if (l.type === S.LayerType.Image && !imageIds.has(ref)) {
-        err(`${at}.refId`, `${who}: no image with id "${ref}"`);
+      const pl = precompOf(l);
+      if (pl) {
+        const target = anim.precomps[pl.precomp];
+        if (!target) err(`${at}.refId`, `${who}: no precomp at index ${pl.precomp}${precompIds.size ? `; precomps are: ${[...precompIds.keys()].join(', ')}` : ' (the file has no precomps)'}`);
+        else refs.set(owner, [...(refs.get(owner) ?? []), String(target.id ?? '')]);
       }
+      const il = imageOf(l);
+      if (il && !anim.images[il.image]) err(`${at}.refId`, `${who}: no image at index ${il.image}`);
     });
   }
 

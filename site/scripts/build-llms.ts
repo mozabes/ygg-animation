@@ -33,7 +33,7 @@ for (const [name, form] of valueForms) out.push(`- ${name}: ${form}`);
 out.push('\n## Fields\n');
 out.push('Every field is optional unless marked required. Names are camelCase.\n');
 for (const t of tables()) {
-  out.push(`### ${t.title}${t.typeValue ? ` (shape, "type": "${t.typeValue}")` : ''}`);
+  out.push(`### ${t.title}${t.typeValue ? ` ("type": "${t.typeValue}")` : ''}`);
   if (t.summary) out.push(t.summary);
   if (t.inlineTransform) out.push('Transform fields (position, anchor, scale, rotation, opacity, skew) are written directly on it.');
   for (const f of [...t.fields, ...t.extra]) out.push(`- ${f.name}${f.required ? ' (required)' : ''}: ${f.type}${f.default ? ` = ${f.default}` : ''}`);

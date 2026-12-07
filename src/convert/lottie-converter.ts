@@ -10,7 +10,13 @@
 import * as flatbuffers from 'flatbuffers';
 import { AnimationT, AnimatedScalarT, AnimatedVectorT, AnimatedColorT, AnimatedPathT, StaticScalarT, StaticVectorT, StaticColorT, StaticPathT, ScalarKeyframeT, VectorKeyframeT, ColorKeyframeT, PathKeyframeT, GradientKeyframeT, BezierHandleT, TransformT, LayerT, ShapeT, GroupShapeT, RectShapeT, EllipseShapeT, PathShapeT, FillShapeT, StrokeShapeT, GradientFillShapeT, GradientStrokeShapeT, TrimShapeT, TransformShapeT, PolystarShapeT, RoundedCornersShapeT, RepeaterShapeT, DashT, MaskT, PrecompT, ImageAssetT, FontT, GlyphT, TextDocumentT, TextAnimatorT, EffectT, EffectControlT, ExpressionT } from '../schema/ygg-animation.js';
 import {
-  LayerType,
+  LayerContent,
+  ShapeLayerT,
+  SolidLayerT,
+  ImageLayerT,
+  PrecompLayerT,
+  TextLayerT,
+  NullLayerT,
   ShapeItem,
   ScalarValue,
   VectorValue,
@@ -569,6 +575,7 @@ const MASK_MODES: Record<string, MaskMode> = {
   i: MaskMode.Intersect,
   f: MaskMode.Difference,
   d: MaskMode.Difference,
+  n: MaskMode.None,
 };
 
 function convertMask(m: any): MaskT | null {
@@ -583,14 +590,8 @@ function convertMask(m: any): MaskT | null {
 
 // ─── Layers ────────────────────────────────────────────────────────────
 
-const LAYER_TYPES: Record<number, LayerType> = {
-  0: LayerType.Precomp,
-  1: LayerType.Solid,
-  2: LayerType.Image,
-  3: LayerType.Null,
-  4: LayerType.Shape,
-  5: LayerType.Text,
-};
+/** Where each asset id sits in the animation's `precomps` and `images`: layers refer to them by index. */
+let assetIndex = { precomp: new Map<string, number>(), image: new Map<string, number>() };
 
 const EFFECT_KINDS = new Set([0, 1, 2, 3, 4, 7, 10]); // 10: layer control (the value is a layer index)
 
@@ -641,23 +642,23 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
   noteTransform('transform.', l.ks);
   note('', 'timeRemap', l.tm);
   const masks: MaskT[] = [];
-  const referenceMasks: MaskT[] = [];
   (l.masksProperties ?? []).forEach((m: any) => {
-    const target = m.mode === 'n' ? referenceMasks : masks;
     const c = convertMask(m);
     if (!c) return;
     const at = `masks/#${masks.length}.`;
-    if (m.mode === 'n') return void referenceMasks.push(c);
+    // A mask set to "None" is kept (expressions can read its path) with mode None: never drawn.
+    if (m.mode !== 'n') {
+      note(at, 'opacity', m.o);
+      note(at, 'expansion', m.x);
+    }
     note(at, 'path', m.pt);
-    note(at, 'opacity', m.o);
-    note(at, 'expansion', m.x);
-    target.push(c);
+    masks.push(c);
   });
   const effects = convertEffects(l.ef, expressions);
   sink = null;
   const tm = l.tm ? convertScalarProp(l.tm, 0) : null;
   return make(LayerT, {
-    type: LAYER_TYPES[l.ty] ?? LayerType.Null,
+    ...layerContent(l, tm, shapes),
     index: l.ind ?? 0,
     name: l.nm ?? null,
     parentIndex: l.parent ?? -1,
@@ -668,26 +669,38 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
     blendMode: (l.bm ?? 0) as BlendMode,
     matteType: (l.tt ?? 0) as MatteType,
     masks,
-    shapes,
-    refId: l.refId ?? null,
-    timeRemapType: tm?.type ?? ScalarValue.NONE,
-    timeRemap: tm?.value ?? null,
-    solidWidth: l.sw ?? 0,
-    solidHeight: l.sh ?? 0,
-    solidColor: hexToRgba(l.sc),
     timeStretch: l.sr ?? 1,
     hidden: l.hd === true,
     isMatteSource: l.td === 1,
     matteParent: l.tp ?? -1,
     autoOrient: l.ao === 1,
-    precompWidth: l.w ?? 0,
-    precompHeight: l.h ?? 0,
-    text: l.ty === 5 ? convertTextDocuments(l.t) : [],
     effects,
     expressions,
-    referenceMasks,
-    textAnimators: l.ty === 5 ? (l.t?.a ?? []).filter(isLiveAnimator).map(convertTextAnimator) : [],
   });
+}
+
+/** The layer's type and the fields only that type has. */
+function layerContent(l: LottieLayer, tm: { type: ScalarValue; value: any } | null, shapes?: ShapeT[]): { contentType: LayerContent; content: LayerT['content'] } {
+  switch (l.ty) {
+    case 4:
+      return { contentType: LayerContent.ShapeLayer, content: new ShapeLayerT(shapes ?? []) };
+    case 1:
+      return { contentType: LayerContent.SolidLayer, content: new SolidLayerT(l.sw ?? 0, l.sh ?? 0, hexToRgba(l.sc)) };
+    case 2:
+      return { contentType: LayerContent.ImageLayer, content: new ImageLayerT(assetIndex.image.get(String(l.refId)) ?? -1) };
+    case 0:
+      return {
+        contentType: LayerContent.PrecompLayer,
+        content: new PrecompLayerT(assetIndex.precomp.get(String(l.refId)) ?? -1, tm?.type ?? ScalarValue.NONE, tm?.value ?? null, l.w ?? 0, l.h ?? 0),
+      };
+    case 5:
+      return {
+        contentType: LayerContent.TextLayer,
+        content: new TextLayerT(convertTextDocuments(l.t), (l.t?.a ?? []).filter(isLiveAnimator).map(convertTextAnimator)),
+      };
+    default:
+      return { contentType: LayerContent.NullLayer, content: new NullLayerT() };
+  }
 }
 
 // ─── Text ──────────────────────────────────────────────────────────────
@@ -881,6 +894,12 @@ function upgradeLegacy(json: LottieAnimation): LottieAnimation {
 export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}): AnimationT {
   const json = upgradeLegacy(source);
   const assets = json.assets ?? [];
+  const images = assets.filter((a) => !Array.isArray(a.layers)).map((a) => convertImage(a, opts)).filter((i): i is ImageAssetT => i !== null);
+  const precompAssets = assets.filter((a) => Array.isArray(a.layers));
+  assetIndex = {
+    precomp: new Map(precompAssets.map((a, i) => [String(a.id), i])),
+    image: new Map(images.map((im, i) => [String(im.id), i])),
+  };
   return finalizeAnimation(make(AnimationT, {
     version: json.v ?? '0.0.0',
     name: json.nm ?? null,
@@ -890,8 +909,8 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
     inPoint: json.ip,
     outPoint: json.op,
     layers: json.layers.map((l) => convertLayer(l, opts)),
-    precomps: assets.filter((a) => Array.isArray(a.layers)).map((a) => new PrecompT(a.id, a.layers!.map((l) => convertLayer(l, opts)))),
-    images: assets.filter((a) => !Array.isArray(a.layers)).map((a) => convertImage(a, opts)).filter((i): i is ImageAssetT => i !== null),
+    precomps: precompAssets.map((a) => new PrecompT(a.id, a.layers!.map((l) => convertLayer(l, opts)))),
+    images,
     fonts: convertFonts(json),
     glyphs: convertGlyphs(json, opts),
     markers: (json.markers ?? []).map((m) => make(MarkerT, { name: m.cm ?? '', time: m.tm ?? 0, duration: m.dr ?? 0 })),

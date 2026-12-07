@@ -2,7 +2,8 @@
  * File-level facts every producer fills in the same way: ids, the format revision and the features
  * a file needs. The Lottie converter, the `.ygga` reader and the baker all end by calling this.
  */
-import { Feature, LayerType, ShapeItem, type AnimationT, type LayerT, type ShapeT } from './schema/ygg-animation.js';
+import { shapesOf } from './layers.js';
+import { Feature, LayerContent, ShapeItem, type AnimationT, type LayerT, type ShapeT } from './schema/ygg-animation.js';
 
 /** The schema revision this build reads and writes. */
 export const FORMAT_VERSION = 1;
@@ -37,7 +38,7 @@ export function finalizeAnimation(anim: AnimationT): AnimationT {
   const all: { uid: number }[] = [];
   for (const l of layers) {
     all.push(l, ...l.masks);
-    eachShape(l.shapes, (s) => all.push(s));
+    eachShape(shapesOf(l), (s) => all.push(s));
   }
   for (const g of anim.glyphs) eachShape(g.shapes, (s) => all.push(s));
   all.forEach(give);
@@ -50,7 +51,7 @@ export function finalizeAnimation(anim: AnimationT): AnimationT {
 
   const features = new Set<Feature>();
   if (layers.some((l) => l.expressions.length > 0)) features.add(Feature.Expressions);
-  if (layers.some((l) => l.type === LayerType.Text)) features.add(Feature.Text);
+  if (layers.some((l) => l.contentType === LayerContent.TextLayer)) features.add(Feature.Text);
   if (layers.some((l) => l.effects.length > 0)) features.add(Feature.Effects);
   anim.formatVersion = FORMAT_VERSION;
   anim.requiredFeatures = [...features].sort((a, b) => a - b);

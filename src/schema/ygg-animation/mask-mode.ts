@@ -6,5 +6,10 @@ export enum MaskMode {
   Add = 0,
   Subtract = 1,
   Intersect = 2,
-  Difference = 3
+  Difference = 3,
+
+  /**
+   * Never drawn, but expressions can still read its path.
+   */
+  None = 4
 }

@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { shapesOf } from '../layers.js';
 import { convertLottie, type LottieAnimation } from '../convert/lottie-converter.js';
 import { Bindings } from '../player/bindings.js';
 import { resolveColor, resolveScalar, resolveVector } from '../player/properties.js';
@@ -24,7 +25,7 @@ function setup() {
   return { anim, layer, b: new Bindings(() => anim.layers, 30) };
 }
 
-const fill = (l: LayerT) => ((l.shapes[0].item as GroupShapeT).shapes[1].item as FillShapeT);
+const fill = (l: LayerT) => ((shapesOf(l)[0].item as GroupShapeT).shapes[1].item as FillShapeT);
 
 describe('overrides', () => {
   it('a constant replaces the property and clearing puts the keyframes back', () => {
