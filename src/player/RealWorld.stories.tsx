@@ -9,7 +9,7 @@ import { ComparisonStory, type ComparisonProps } from './story-helpers.js';
  * `node scripts/compare-file.mjs samples/real/<name>.json`.
  */
 const meta: Meta = {
-  title: 'Player/Real-world (lottie-web test suite)',
+  title: 'Player/Real-world',
   parameters: { layout: 'centered' },
 };
 export default meta;

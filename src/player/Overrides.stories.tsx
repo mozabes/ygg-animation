@@ -4,7 +4,7 @@ import { PlayerControls, PlayerProvider, YggCanvas } from './PlayerContext.js';
 import { useSampleData } from './story-helpers.js';
 import type { Overrides } from './bindings.js';
 
-const meta: Meta = { title: 'Player/Property overrides', parameters: { layout: 'centered' } };
+const meta: Meta = { title: 'Player/Property Overrides', parameters: { layout: 'centered' } };
 export default meta;
 
 const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, fontFamily: 'monospace', fontSize: 12, color: '#aaa' };

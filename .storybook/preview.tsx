@@ -2,6 +2,11 @@ import type { Preview } from '@storybook/react';
 
 const preview: Preview = {
   parameters: {
+    options: {
+      storySort: {
+        order: ['Player', ['Feature Set', 'Images', 'Property Overrides', 'Lottie Comparisons', 'Real-world']],
+      },
+    },
     layout: 'centered',
     backgrounds: {
       default: 'dark',
