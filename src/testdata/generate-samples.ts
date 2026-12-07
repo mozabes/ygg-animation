@@ -2,6 +2,7 @@
  * Generates 10 test Lottie JSON files and converts each to .yggab
  * Run: npx tsx src/testdata/generate-samples.ts
  */
+import { snapPaths } from './grid.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -711,7 +712,7 @@ console.log('Generating test animations...\n');
 const rows: Array<{ name: string; jsonSize: number; yggaSize: number }> = [];
 
 for (const { name, generate } of animations) {
-  const json = generate();
+  const json = snapPaths(generate());
   const jsonStr = JSON.stringify(json, null, 2);
   const jsonPath = path.join(samplesDir, `${name}.json`);
   fs.writeFileSync(jsonPath, jsonStr);

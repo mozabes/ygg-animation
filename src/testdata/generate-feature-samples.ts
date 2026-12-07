@@ -3,6 +3,7 @@
  * mistake when compared against lottie-web (scripts/compare.mjs). Writes JSON + .yggab.
  * Run: npx tsx src/testdata/generate-feature-samples.ts
  */
+import { snapPaths } from './grid.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as zlib from 'node:zlib';
@@ -371,7 +372,7 @@ const samples: [string, () => Json][] = [
 ];
 
 for (const [name, make] of samples) {
-  const json = make();
+  const json = snapPaths(make());
   const text = JSON.stringify(json, null, 2);
   fs.writeFileSync(path.join(samplesDir, `${name}.json`), text);
   const bin = convertLottieToYgganim(json as never, { onUnsupported: (f) => console.warn(`${name}: dropped ${f}`) });

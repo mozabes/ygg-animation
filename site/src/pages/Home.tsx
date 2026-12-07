@@ -83,7 +83,7 @@ export function Home() {
     <>
       <div className="container">
         <section className="hero">
-          <h1>Animations you, and your agent, can <em>write</em>, <em>read</em> and ship.</h1>
+          <h1>Animations for you and <em>your agent</em>.</h1>
           <p className="lede">
             ygg-animation is a vector animation format with two forms: readable text that people and agents write, and a compact binary you ship. Every error names its path and the fix, so an agent can get it right. Small files in, beautiful animation out.
           </p>

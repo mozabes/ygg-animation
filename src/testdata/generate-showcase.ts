@@ -4,6 +4,7 @@
  * (the form the comparison tools read) and the .yggab each converts to.
  * Run: npx tsx src/testdata/generate-showcase.ts
  */
+import { snapPaths } from './grid.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -243,7 +244,7 @@ function skyline(): Json {
 const scenes: [string, () => Json][] = [['loader', loader], ['orbits', orbits], ['aurora', aurora], ['swarm', swarm], ['skyline', skyline]];
 fs.mkdirSync(out, { recursive: true });
 for (const [name, make] of scenes) {
-  const json = make();
+  const json = snapPaths(make());
   const text = JSON.stringify(json);
   fs.writeFileSync(path.join(out, `${name}.json`), text);
   const bin = convertLottieToYgganim(json as never, { onUnsupported: (f) => console.warn(`${name}: dropped ${f}`) });
