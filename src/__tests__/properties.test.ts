@@ -122,38 +122,3 @@ describe('old Lottie exports (lottie-web upgrades them before rendering)', () =>
     expect(JSON.stringify(closed('5.1.6'))).not.toContain('"closed":true');
   });
 });
-
-describe('legacy files', () => {
-  const fixtures = path.resolve(__dirname, 'fixtures');
-
-  it('still decodes .yggab written before the format additions', () => {
-    for (const name of ['legacy-shapes.yggab', 'legacy-gradients.yggab']) {
-      const anim = deserialize(new Uint8Array(fs.readFileSync(path.join(fixtures, name))));
-      expect(anim.layers.length).toBeGreaterThan(0);
-      for (const layer of anim.layers) {
-        // New fields read back as their defaults.
-        expect(layer.timeStretch).toBe(1);
-        expect(layer.matteParent).toBe(-1);
-        expect(layer.hidden).toBe(false);
-      }
-    }
-  });
-
-  it('keeps old pre-merged gradient stops readable', () => {
-    const anim = deserialize(new Uint8Array(fs.readFileSync(path.join(fixtures, 'legacy-gradients.yggab'))));
-    const find = (shapes: { type: number; item: unknown }[]): GradientFillShapeT | null => {
-      for (const s of shapes) {
-        if (s.type === ShapeType.GradientFill) return s.item as GradientFillShapeT;
-        if (s.type === ShapeType.Group) {
-          const g = find((s.item as GroupShapeT).shapes);
-          if (g) return g;
-        }
-      }
-      return null;
-    };
-    const gf = anim.layers.map((l) => find(l.shapes)).find(Boolean)!;
-    expect(gf.colorStopCount).toBe(0);
-    expect(gf.stops.length % 5).toBe(0);
-    expect(gf.stops.length).toBeGreaterThan(0);
-  });
-});

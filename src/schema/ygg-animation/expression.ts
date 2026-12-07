@@ -4,6 +4,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { ExpressionLanguage } from '../ygg-animation/expression-language.js';
 
 
 /**
@@ -44,8 +45,13 @@ source(optionalEncoding?:any):string|Uint8Array|null {
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
+language():ExpressionLanguage {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : ExpressionLanguage.JavaScript;
+}
+
 static startExpression(builder:flatbuffers.Builder) {
-  builder.startObject(2);
+  builder.startObject(3);
 }
 
 static addPath(builder:flatbuffers.Builder, pathOffset:flatbuffers.Offset) {
@@ -56,22 +62,28 @@ static addSource(builder:flatbuffers.Builder, sourceOffset:flatbuffers.Offset) {
   builder.addFieldOffset(1, sourceOffset, 0);
 }
 
+static addLanguage(builder:flatbuffers.Builder, language:ExpressionLanguage) {
+  builder.addFieldInt8(2, language, ExpressionLanguage.JavaScript);
+}
+
 static endExpression(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createExpression(builder:flatbuffers.Builder, pathOffset:flatbuffers.Offset, sourceOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createExpression(builder:flatbuffers.Builder, pathOffset:flatbuffers.Offset, sourceOffset:flatbuffers.Offset, language:ExpressionLanguage):flatbuffers.Offset {
   Expression.startExpression(builder);
   Expression.addPath(builder, pathOffset);
   Expression.addSource(builder, sourceOffset);
+  Expression.addLanguage(builder, language);
   return Expression.endExpression(builder);
 }
 
 unpack(): ExpressionT {
   return new ExpressionT(
     this.path(),
-    this.source()
+    this.source(),
+    this.language()
   );
 }
 
@@ -79,13 +91,15 @@ unpack(): ExpressionT {
 unpackTo(_o: ExpressionT): void {
   _o.path = this.path();
   _o.source = this.source();
+  _o.language = this.language();
 }
 }
 
 export class ExpressionT implements flatbuffers.IGeneratedObject {
 constructor(
   public path: string|Uint8Array|null = null,
-  public source: string|Uint8Array|null = null
+  public source: string|Uint8Array|null = null,
+  public language: ExpressionLanguage = ExpressionLanguage.JavaScript
 ){}
 
 
@@ -95,7 +109,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
 
   return Expression.createExpression(builder,
     path,
-    source
+    source,
+    this.language
   );
 }
 }

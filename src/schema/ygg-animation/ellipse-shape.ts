@@ -5,6 +5,7 @@
 import * as flatbuffers from 'flatbuffers';
 
 import { AnimatedVector, AnimatedVectorT } from '../ygg-animation/animated-vector.js';
+import { PathDirection } from '../ygg-animation/path-direction.js';
 import { StaticVector, StaticVectorT } from '../ygg-animation/static-vector.js';
 import { VectorValue, unionToVectorValue, unionListToVectorValue } from '../ygg-animation/vector-value.js';
 
@@ -47,9 +48,9 @@ size<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
-direction():number {
+direction():PathDirection {
   const offset = this.bb!.__offset(this.bb_pos, 12);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 1;
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : PathDirection.Clockwise;
 }
 
 static startEllipseShape(builder:flatbuffers.Builder) {
@@ -72,8 +73,8 @@ static addSize(builder:flatbuffers.Builder, sizeOffset:flatbuffers.Offset) {
   builder.addFieldOffset(3, sizeOffset, 0);
 }
 
-static addDirection(builder:flatbuffers.Builder, direction:number) {
-  builder.addFieldInt8(4, direction, 1);
+static addDirection(builder:flatbuffers.Builder, direction:PathDirection) {
+  builder.addFieldInt8(4, direction, PathDirection.Clockwise);
 }
 
 static endEllipseShape(builder:flatbuffers.Builder):flatbuffers.Offset {
@@ -81,7 +82,7 @@ static endEllipseShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createEllipseShape(builder:flatbuffers.Builder, positionType:VectorValue, positionOffset:flatbuffers.Offset, sizeType:VectorValue, sizeOffset:flatbuffers.Offset, direction:number):flatbuffers.Offset {
+static createEllipseShape(builder:flatbuffers.Builder, positionType:VectorValue, positionOffset:flatbuffers.Offset, sizeType:VectorValue, sizeOffset:flatbuffers.Offset, direction:PathDirection):flatbuffers.Offset {
   EllipseShape.startEllipseShape(builder);
   EllipseShape.addPositionType(builder, positionType);
   EllipseShape.addPosition(builder, positionOffset);
@@ -133,7 +134,7 @@ constructor(
   public position: AnimatedVectorT|StaticVectorT|null = null,
   public sizeType: VectorValue = VectorValue.NONE,
   public size: AnimatedVectorT|StaticVectorT|null = null,
-  public direction: number = 1
+  public direction: PathDirection = PathDirection.Clockwise
 ){}
 
 

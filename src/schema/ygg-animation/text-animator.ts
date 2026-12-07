@@ -7,6 +7,9 @@ import * as flatbuffers from 'flatbuffers';
 import { AnimatedColor, AnimatedColorT } from '../ygg-animation/animated-color.js';
 import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scalar.js';
 import { ColorValue, unionToColorValue, unionListToColorValue } from '../ygg-animation/color-value.js';
+import { RangeBasedOn } from '../ygg-animation/range-based-on.js';
+import { RangeShape } from '../ygg-animation/range-shape.js';
+import { RangeUnits } from '../ygg-animation/range-units.js';
 import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
 import { StaticColor, StaticColorT } from '../ygg-animation/static-color.js';
 import { StaticScalar, StaticScalarT } from '../ygg-animation/static-scalar.js';
@@ -35,28 +38,19 @@ static getSizePrefixedRootAsTextAnimator(bb:flatbuffers.ByteBuffer, obj?:TextAni
   return (obj || new TextAnimator()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
 }
 
-/**
- * Range units: 1 percent of the characters, 2 character index.
- */
-units():number {
+units():RangeUnits {
   const offset = this.bb!.__offset(this.bb_pos, 4);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 1;
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : RangeUnits.Percent;
 }
 
-/**
- * What the range counts: 1 characters, 2 characters excluding spaces, 3 words, 4 lines.
- */
-basedOn():number {
+basedOn():RangeBasedOn {
   const offset = this.bb!.__offset(this.bb_pos, 6);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 1;
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : RangeBasedOn.Characters;
 }
 
-/**
- * 1 square, 2 ramp up, 3 ramp down, 4 triangle, 5 round, 6 smooth.
- */
-shape():number {
+shape():RangeShape {
   const offset = this.bb!.__offset(this.bb_pos, 8);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 1;
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : RangeShape.Square;
 }
 
 rangeStartType():ScalarValue {
@@ -201,16 +195,16 @@ static startTextAnimator(builder:flatbuffers.Builder) {
   builder.startObject(27);
 }
 
-static addUnits(builder:flatbuffers.Builder, units:number) {
-  builder.addFieldInt8(0, units, 1);
+static addUnits(builder:flatbuffers.Builder, units:RangeUnits) {
+  builder.addFieldInt8(0, units, RangeUnits.Percent);
 }
 
-static addBasedOn(builder:flatbuffers.Builder, basedOn:number) {
-  builder.addFieldInt8(1, basedOn, 1);
+static addBasedOn(builder:flatbuffers.Builder, basedOn:RangeBasedOn) {
+  builder.addFieldInt8(1, basedOn, RangeBasedOn.Characters);
 }
 
-static addShape(builder:flatbuffers.Builder, shape:number) {
-  builder.addFieldInt8(2, shape, 1);
+static addShape(builder:flatbuffers.Builder, shape:RangeShape) {
+  builder.addFieldInt8(2, shape, RangeShape.Square);
 }
 
 static addRangeStartType(builder:flatbuffers.Builder, rangeStartType:ScalarValue) {
@@ -469,9 +463,9 @@ unpackTo(_o: TextAnimatorT): void {
 
 export class TextAnimatorT implements flatbuffers.IGeneratedObject {
 constructor(
-  public units: number = 1,
-  public basedOn: number = 1,
-  public shape: number = 1,
+  public units: RangeUnits = RangeUnits.Percent,
+  public basedOn: RangeBasedOn = RangeBasedOn.Characters,
+  public shape: RangeShape = RangeShape.Square,
   public rangeStartType: ScalarValue = ScalarValue.NONE,
   public rangeStart: AnimatedScalarT|StaticScalarT|null = null,
   public rangeEndType: ScalarValue = ScalarValue.NONE,

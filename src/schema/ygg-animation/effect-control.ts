@@ -8,6 +8,7 @@ import { AnimatedColor, AnimatedColorT } from '../ygg-animation/animated-color.j
 import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scalar.js';
 import { AnimatedVector, AnimatedVectorT } from '../ygg-animation/animated-vector.js';
 import { ColorValue, unionToColorValue, unionListToColorValue } from '../ygg-animation/color-value.js';
+import { EffectKind } from '../ygg-animation/effect-kind.js';
 import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
 import { StaticColor, StaticColorT } from '../ygg-animation/static-color.js';
 import { StaticScalar, StaticScalarT } from '../ygg-animation/static-scalar.js';
@@ -51,11 +52,11 @@ matchName(optionalEncoding?:any):string|Uint8Array|null {
 }
 
 /**
- * 0 slider, 1 angle, 2 color, 3 point, 4 checkbox, 7 dropdown, 10 layer (scalar = layer index).
+ * For `Layer`, `scalar` is the layer index.
  */
-kind():number {
+kind():EffectKind {
   const offset = this.bb!.__offset(this.bb_pos, 8);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 0;
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : EffectKind.Slider;
 }
 
 scalarType():ScalarValue {
@@ -100,8 +101,8 @@ static addMatchName(builder:flatbuffers.Builder, matchNameOffset:flatbuffers.Off
   builder.addFieldOffset(1, matchNameOffset, 0);
 }
 
-static addKind(builder:flatbuffers.Builder, kind:number) {
-  builder.addFieldInt8(2, kind, 0);
+static addKind(builder:flatbuffers.Builder, kind:EffectKind) {
+  builder.addFieldInt8(2, kind, EffectKind.Slider);
 }
 
 static addScalarType(builder:flatbuffers.Builder, scalarType:ScalarValue) {
@@ -133,7 +134,7 @@ static endEffectControl(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createEffectControl(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset, matchNameOffset:flatbuffers.Offset, kind:number, scalarType:ScalarValue, scalarOffset:flatbuffers.Offset, vectorType:VectorValue, vectorOffset:flatbuffers.Offset, colorType:ColorValue, colorOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createEffectControl(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset, matchNameOffset:flatbuffers.Offset, kind:EffectKind, scalarType:ScalarValue, scalarOffset:flatbuffers.Offset, vectorType:VectorValue, vectorOffset:flatbuffers.Offset, colorType:ColorValue, colorOffset:flatbuffers.Offset):flatbuffers.Offset {
   EffectControl.startEffectControl(builder);
   EffectControl.addName(builder, nameOffset);
   EffectControl.addMatchName(builder, matchNameOffset);
@@ -203,7 +204,7 @@ export class EffectControlT implements flatbuffers.IGeneratedObject {
 constructor(
   public name: string|Uint8Array|null = null,
   public matchName: string|Uint8Array|null = null,
-  public kind: number = 0,
+  public kind: EffectKind = EffectKind.Slider,
   public scalarType: ScalarValue = ScalarValue.NONE,
   public scalar: AnimatedScalarT|StaticScalarT|null = null,
   public vectorType: VectorValue = VectorValue.NONE,

@@ -31,38 +31,46 @@ static getSizePrefixedRootAsMask(bb:flatbuffers.ByteBuffer, obj?:Mask):Mask {
   return (obj || new Mask()).__init(bb.readInt32(bb.position()) + bb.position(), bb);
 }
 
-pathType():PathValue {
+/**
+ * Stable within the file; survives reordering.
+ */
+uid():number {
   const offset = this.bb!.__offset(this.bb_pos, 4);
+  return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
+}
+
+pathType():PathValue {
+  const offset = this.bb!.__offset(this.bb_pos, 6);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : PathValue.NONE;
 }
 
 path<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 6);
+  const offset = this.bb!.__offset(this.bb_pos, 8);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 opacityType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 8);
+  const offset = this.bb!.__offset(this.bb_pos, 10);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
 }
 
 opacity<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 10);
+  const offset = this.bb!.__offset(this.bb_pos, 12);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 mode():MaskMode {
-  const offset = this.bb!.__offset(this.bb_pos, 12);
+  const offset = this.bb!.__offset(this.bb_pos, 14);
   return offset ? this.bb!.readInt8(this.bb_pos + offset) : MaskMode.Add;
 }
 
 inverted():boolean {
-  const offset = this.bb!.__offset(this.bb_pos, 14);
+  const offset = this.bb!.__offset(this.bb_pos, 16);
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
 expansionType():ScalarValue {
-  const offset = this.bb!.__offset(this.bb_pos, 16);
+  const offset = this.bb!.__offset(this.bb_pos, 18);
   return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
 }
 
@@ -70,55 +78,59 @@ expansionType():ScalarValue {
  * Grows (positive) or shrinks (negative) the mask outline, in pixels.
  */
 expansion<T extends flatbuffers.Table>(obj:any):any|null {
-  const offset = this.bb!.__offset(this.bb_pos, 18);
+  const offset = this.bb!.__offset(this.bb_pos, 20);
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
 name():string|null
 name(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
 name(optionalEncoding?:any):string|Uint8Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 20);
+  const offset = this.bb!.__offset(this.bb_pos, 22);
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
 static startMask(builder:flatbuffers.Builder) {
-  builder.startObject(9);
+  builder.startObject(10);
+}
+
+static addUid(builder:flatbuffers.Builder, uid:number) {
+  builder.addFieldInt32(0, uid, 0);
 }
 
 static addPathType(builder:flatbuffers.Builder, pathType:PathValue) {
-  builder.addFieldInt8(0, pathType, PathValue.NONE);
+  builder.addFieldInt8(1, pathType, PathValue.NONE);
 }
 
 static addPath(builder:flatbuffers.Builder, pathOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(1, pathOffset, 0);
+  builder.addFieldOffset(2, pathOffset, 0);
 }
 
 static addOpacityType(builder:flatbuffers.Builder, opacityType:ScalarValue) {
-  builder.addFieldInt8(2, opacityType, ScalarValue.NONE);
+  builder.addFieldInt8(3, opacityType, ScalarValue.NONE);
 }
 
 static addOpacity(builder:flatbuffers.Builder, opacityOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(3, opacityOffset, 0);
+  builder.addFieldOffset(4, opacityOffset, 0);
 }
 
 static addMode(builder:flatbuffers.Builder, mode:MaskMode) {
-  builder.addFieldInt8(4, mode, MaskMode.Add);
+  builder.addFieldInt8(5, mode, MaskMode.Add);
 }
 
 static addInverted(builder:flatbuffers.Builder, inverted:boolean) {
-  builder.addFieldInt8(5, +inverted, +false);
+  builder.addFieldInt8(6, +inverted, +false);
 }
 
 static addExpansionType(builder:flatbuffers.Builder, expansionType:ScalarValue) {
-  builder.addFieldInt8(6, expansionType, ScalarValue.NONE);
+  builder.addFieldInt8(7, expansionType, ScalarValue.NONE);
 }
 
 static addExpansion(builder:flatbuffers.Builder, expansionOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(7, expansionOffset, 0);
+  builder.addFieldOffset(8, expansionOffset, 0);
 }
 
 static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(8, nameOffset, 0);
+  builder.addFieldOffset(9, nameOffset, 0);
 }
 
 static endMask(builder:flatbuffers.Builder):flatbuffers.Offset {
@@ -126,8 +138,9 @@ static endMask(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createMask(builder:flatbuffers.Builder, pathType:PathValue, pathOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, mode:MaskMode, inverted:boolean, expansionType:ScalarValue, expansionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createMask(builder:flatbuffers.Builder, uid:number, pathType:PathValue, pathOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, mode:MaskMode, inverted:boolean, expansionType:ScalarValue, expansionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset):flatbuffers.Offset {
   Mask.startMask(builder);
+  Mask.addUid(builder, uid);
   Mask.addPathType(builder, pathType);
   Mask.addPath(builder, pathOffset);
   Mask.addOpacityType(builder, opacityType);
@@ -142,6 +155,7 @@ static createMask(builder:flatbuffers.Builder, pathType:PathValue, pathOffset:fl
 
 unpack(): MaskT {
   return new MaskT(
+    this.uid(),
     this.pathType(),
     (() => {
       const temp = unionToPathValue(this.pathType(), this.path.bind(this));
@@ -168,6 +182,7 @@ unpack(): MaskT {
 
 
 unpackTo(_o: MaskT): void {
+  _o.uid = this.uid();
   _o.pathType = this.pathType();
   _o.path = (() => {
       const temp = unionToPathValue(this.pathType(), this.path.bind(this));
@@ -194,6 +209,7 @@ unpackTo(_o: MaskT): void {
 
 export class MaskT implements flatbuffers.IGeneratedObject {
 constructor(
+  public uid: number = 0,
   public pathType: PathValue = PathValue.NONE,
   public path: AnimatedPathT|StaticPathT|null = null,
   public opacityType: ScalarValue = ScalarValue.NONE,
@@ -213,6 +229,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const name = (this.name !== null ? builder.createString(this.name!) : 0);
 
   return Mask.createMask(builder,
+    this.uid,
     this.pathType,
     path,
     this.opacityType,

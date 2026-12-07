@@ -27,9 +27,11 @@ string, never a hash, and sets it before loading).
 
 - **`schema/animation.fbs` is the source of truth.** `src/schema/` is `flatc` output
   (`npm run generate:schema`). Never hand-edit it.
-- **Append-only schema.** Add fields at the end of tables and values at the end of enums and
-  unions; never reorder, remove or renumber. `src/__tests__/fixtures/legacy-*.yggab` must
-  keep decoding.
+- **The schema may change freely until it is announced as frozen** (nothing outside this repo reads
+  it). Any change that moves bytes means regenerating every binary: `npm run generate:samples`,
+  `npx tsx src/convert/cli.ts samples/real/*.json samples/gradients.json samples/masks.json
+  samples/precomps.json samples/shapes.json samples/trim-path.json`, then `npm run golden` (pictures must
+  not change). A schema change is described for other runtimes as a prompt, not a migrator.
 - **Portable names.** The format and concept names stay 1:1 with a planned Rust port (see
   `../ygg-games/CLAUDE.md`). No TS-only encodings.
 - Library entry points are `src/index.ts` and `src/react.ts`. lottie-web is a dev dependency:

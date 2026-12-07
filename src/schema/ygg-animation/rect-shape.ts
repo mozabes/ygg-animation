@@ -6,6 +6,7 @@ import * as flatbuffers from 'flatbuffers';
 
 import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scalar.js';
 import { AnimatedVector, AnimatedVectorT } from '../ygg-animation/animated-vector.js';
+import { PathDirection } from '../ygg-animation/path-direction.js';
 import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
 import { StaticScalar, StaticScalarT } from '../ygg-animation/static-scalar.js';
 import { StaticVector, StaticVectorT } from '../ygg-animation/static-vector.js';
@@ -60,12 +61,9 @@ roundness<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
-/**
- * 1 clockwise, 3 counter-clockwise. Decides where trim paths start and run.
- */
-direction():number {
+direction():PathDirection {
   const offset = this.bb!.__offset(this.bb_pos, 16);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 1;
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : PathDirection.Clockwise;
 }
 
 static startRectShape(builder:flatbuffers.Builder) {
@@ -96,8 +94,8 @@ static addRoundness(builder:flatbuffers.Builder, roundnessOffset:flatbuffers.Off
   builder.addFieldOffset(5, roundnessOffset, 0);
 }
 
-static addDirection(builder:flatbuffers.Builder, direction:number) {
-  builder.addFieldInt8(6, direction, 1);
+static addDirection(builder:flatbuffers.Builder, direction:PathDirection) {
+  builder.addFieldInt8(6, direction, PathDirection.Clockwise);
 }
 
 static endRectShape(builder:flatbuffers.Builder):flatbuffers.Offset {
@@ -105,7 +103,7 @@ static endRectShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createRectShape(builder:flatbuffers.Builder, positionType:VectorValue, positionOffset:flatbuffers.Offset, sizeType:VectorValue, sizeOffset:flatbuffers.Offset, roundnessType:ScalarValue, roundnessOffset:flatbuffers.Offset, direction:number):flatbuffers.Offset {
+static createRectShape(builder:flatbuffers.Builder, positionType:VectorValue, positionOffset:flatbuffers.Offset, sizeType:VectorValue, sizeOffset:flatbuffers.Offset, roundnessType:ScalarValue, roundnessOffset:flatbuffers.Offset, direction:PathDirection):flatbuffers.Offset {
   RectShape.startRectShape(builder);
   RectShape.addPositionType(builder, positionType);
   RectShape.addPosition(builder, positionOffset);
@@ -173,7 +171,7 @@ constructor(
   public size: AnimatedVectorT|StaticVectorT|null = null,
   public roundnessType: ScalarValue = ScalarValue.NONE,
   public roundness: AnimatedScalarT|StaticScalarT|null = null,
-  public direction: number = 1
+  public direction: PathDirection = PathDirection.Clockwise
 ){}
 
 

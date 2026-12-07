@@ -1,3 +1,4 @@
+import { checkSupported } from '../format.js';
 import * as flatbuffers from 'flatbuffers';
 import { inflate, isGzip } from '../codec.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
@@ -142,6 +143,7 @@ export function createPlayer(canvas: HTMLCanvasElement, data: Uint8Array, option
 }
 
 export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: AnimationT, options: PlayerOptions = {}): YggPlayer {
+  checkSupported(anim);
   const ctx = canvas.getContext('2d') as Ctx2D;
   const env: RenderEnv = {
     anim,

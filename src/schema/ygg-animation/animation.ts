@@ -4,6 +4,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { Feature } from '../ygg-animation/feature.js';
 import { Font, FontT } from '../ygg-animation/font.js';
 import { Glyph, GlyphT } from '../ygg-animation/glyph.js';
 import { ImageAsset, ImageAssetT } from '../ygg-animation/image-asset.js';
@@ -136,8 +137,43 @@ markersLength():number {
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
+/**
+ * Schema revision the file was written with.
+ */
+formatVersion():number {
+  const offset = this.bb!.__offset(this.bb_pos, 30);
+  return offset ? this.bb!.readUint16(this.bb_pos + offset) : 1;
+}
+
+/**
+ * What a reader must support to draw this file correctly.
+ */
+requiredFeatures(index: number):Feature|null {
+  const offset = this.bb!.__offset(this.bb_pos, 32);
+  return offset ? this.bb!.readUint8(this.bb!.__vector(this.bb_pos + offset) + index) : null;
+}
+
+requiredFeaturesLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 32);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+requiredFeaturesArray():Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 32);
+  return offset ? new Uint8Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+}
+
+/**
+ * True when every expression has been sampled into keyframes: the file has no `Expression` tables and
+ * needs no scripting engine.
+ */
+expressionsBaked():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 34);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
 static startAnimation(builder:flatbuffers.Builder) {
-  builder.startObject(13);
+  builder.startObject(16);
 }
 
 static addVersion(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset) {
@@ -264,6 +300,30 @@ static startMarkersVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
+static addFormatVersion(builder:flatbuffers.Builder, formatVersion:number) {
+  builder.addFieldInt16(13, formatVersion, 1);
+}
+
+static addRequiredFeatures(builder:flatbuffers.Builder, requiredFeaturesOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(14, requiredFeaturesOffset, 0);
+}
+
+static createRequiredFeaturesVector(builder:flatbuffers.Builder, data:Feature[]):flatbuffers.Offset {
+  builder.startVector(1, data.length, 1);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addInt8(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startRequiredFeaturesVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(1, numElems, 1);
+}
+
+static addExpressionsBaked(builder:flatbuffers.Builder, expressionsBaked:boolean) {
+  builder.addFieldInt8(15, +expressionsBaked, +false);
+}
+
 static endAnimation(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -277,7 +337,7 @@ static finishSizePrefixedAnimationBuffer(builder:flatbuffers.Builder, offset:fla
   builder.finish(offset, 'YGGA', true);
 }
 
-static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, width:number, height:number, frameRate:number, inPoint:number, outPoint:number, layersOffset:flatbuffers.Offset, precompsOffset:flatbuffers.Offset, imagesOffset:flatbuffers.Offset, fontsOffset:flatbuffers.Offset, glyphsOffset:flatbuffers.Offset, markersOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, width:number, height:number, frameRate:number, inPoint:number, outPoint:number, layersOffset:flatbuffers.Offset, precompsOffset:flatbuffers.Offset, imagesOffset:flatbuffers.Offset, fontsOffset:flatbuffers.Offset, glyphsOffset:flatbuffers.Offset, markersOffset:flatbuffers.Offset, formatVersion:number, requiredFeaturesOffset:flatbuffers.Offset, expressionsBaked:boolean):flatbuffers.Offset {
   Animation.startAnimation(builder);
   Animation.addVersion(builder, versionOffset);
   Animation.addName(builder, nameOffset);
@@ -292,6 +352,9 @@ static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Of
   Animation.addFonts(builder, fontsOffset);
   Animation.addGlyphs(builder, glyphsOffset);
   Animation.addMarkers(builder, markersOffset);
+  Animation.addFormatVersion(builder, formatVersion);
+  Animation.addRequiredFeatures(builder, requiredFeaturesOffset);
+  Animation.addExpressionsBaked(builder, expressionsBaked);
   return Animation.endAnimation(builder);
 }
 
@@ -309,7 +372,10 @@ unpack(): AnimationT {
     this.bb!.createObjList<ImageAsset, ImageAssetT>(this.images.bind(this), this.imagesLength()),
     this.bb!.createObjList<Font, FontT>(this.fonts.bind(this), this.fontsLength()),
     this.bb!.createObjList<Glyph, GlyphT>(this.glyphs.bind(this), this.glyphsLength()),
-    this.bb!.createObjList<Marker, MarkerT>(this.markers.bind(this), this.markersLength())
+    this.bb!.createObjList<Marker, MarkerT>(this.markers.bind(this), this.markersLength()),
+    this.formatVersion(),
+    this.bb!.createScalarList<Feature>(this.requiredFeatures.bind(this), this.requiredFeaturesLength()),
+    this.expressionsBaked()
   );
 }
 
@@ -328,6 +394,9 @@ unpackTo(_o: AnimationT): void {
   _o.fonts = this.bb!.createObjList<Font, FontT>(this.fonts.bind(this), this.fontsLength());
   _o.glyphs = this.bb!.createObjList<Glyph, GlyphT>(this.glyphs.bind(this), this.glyphsLength());
   _o.markers = this.bb!.createObjList<Marker, MarkerT>(this.markers.bind(this), this.markersLength());
+  _o.formatVersion = this.formatVersion();
+  _o.requiredFeatures = this.bb!.createScalarList<Feature>(this.requiredFeatures.bind(this), this.requiredFeaturesLength());
+  _o.expressionsBaked = this.expressionsBaked();
 }
 }
 
@@ -345,7 +414,10 @@ constructor(
   public images: (ImageAssetT)[] = [],
   public fonts: (FontT)[] = [],
   public glyphs: (GlyphT)[] = [],
-  public markers: (MarkerT)[] = []
+  public markers: (MarkerT)[] = [],
+  public formatVersion: number = 1,
+  public requiredFeatures: (Feature)[] = [],
+  public expressionsBaked: boolean = false
 ){}
 
 
@@ -358,6 +430,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const fonts = Animation.createFontsVector(builder, builder.createObjectOffsetList(this.fonts));
   const glyphs = Animation.createGlyphsVector(builder, builder.createObjectOffsetList(this.glyphs));
   const markers = Animation.createMarkersVector(builder, builder.createObjectOffsetList(this.markers));
+  const requiredFeatures = Animation.createRequiredFeaturesVector(builder, this.requiredFeatures);
 
   return Animation.createAnimation(builder,
     version,
@@ -372,7 +445,10 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     images,
     fonts,
     glyphs,
-    markers
+    markers,
+    this.formatVersion,
+    requiredFeatures,
+    this.expressionsBaked
   );
 }
 }

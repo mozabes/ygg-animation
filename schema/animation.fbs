@@ -99,6 +99,32 @@ enum RepeaterComposite : byte {
   Below = 2
 }
 
+/// Where a rect, ellipse or polygon starts and which way it runs. This decides where trim paths begin.
+/// The numbers are Lottie's (After Effects' "direction" 1 and 3).
+enum PathDirection : byte { Clockwise = 1, CounterClockwise = 3 }
+
+enum TextJustify : byte { Left = 0, Right = 1, Center = 2 }
+
+/// What a text animator's range start / end / offset are measured in.
+enum RangeUnits : byte { Percent = 1, Index = 2 }
+
+/// What a text animator's range counts.
+enum RangeBasedOn : byte { Characters = 1, CharactersNoSpaces = 2, Words = 3, Lines = 4 }
+
+/// How a text animator's range ramps between 0 and full effect.
+enum RangeShape : byte { Square = 1, RampUp = 2, RampDown = 3, Triangle = 4, Round = 5, Smooth = 6 }
+
+/// The kind of value an effect control holds. The numbers are After Effects' control types; gaps are
+/// types not seen in files yet.
+enum EffectKind : byte { Slider = 0, Angle = 1, Color = 2, Point = 3, Checkbox = 4, Dropdown = 7, Layer = 10 }
+
+/// What an expression is written in. Only JavaScript (After Effects' dialect) exists.
+enum ExpressionLanguage : byte { JavaScript = 0 }
+
+/// Something a file needs that a reader may not have. A reader that lacks a feature the file lists must
+/// say so instead of drawing the file wrong.
+enum Feature : ubyte { Expressions = 1, Text = 2, Effects = 3 }
+
 enum DashKind : byte {
   Dash = 0,
   Gap = 1,
@@ -256,14 +282,13 @@ table RectShape {
   position: VectorValue;
   size: VectorValue;
   roundness: ScalarValue;
-  /// 1 clockwise, 3 counter-clockwise. Decides where trim paths start and run.
-  direction: byte = 1;
+  direction: PathDirection = Clockwise;
 }
 
 table EllipseShape {
   position: VectorValue;
   size: VectorValue;
-  direction: byte = 1;
+  direction: PathDirection = Clockwise;
 }
 
 table PathShape {
@@ -352,7 +377,7 @@ table PolystarShape {
   /// Star only.
   inner_radius: ScalarValue;
   inner_roundness: ScalarValue;
-  direction: byte = 1;
+  direction: PathDirection = Clockwise;
 }
 
 table RoundedCornersShape {
@@ -395,6 +420,8 @@ union ShapeItem {
 table Shape {
   type: ShapeType;
   item: ShapeItem;
+  /// Stable within the file; survives reordering. Overrides can address a shape by it.
+  uid: uint;
   /// The name it had in the source (After Effects shape name). Overrides can address shapes by it.
   name: string;
 }
@@ -402,6 +429,8 @@ table Shape {
 // ─── Masks ──────────────────────────────────────────────────────────
 
 table Mask {
+  /// Stable within the file; survives reordering.
+  uid: uint;
   path: PathValue;
   opacity: ScalarValue;
   mode: MaskMode = Add;
@@ -416,6 +445,8 @@ table Mask {
 table Layer {
   type: LayerType;
   index: int;
+  /// Stable within the file; survives reordering and renaming.
+  uid: uint;
   name: string;
   parent_index: int = -1;
   in_point: float;
@@ -477,8 +508,7 @@ table TextDocument {
   /// Font name, matched against `Font.name`.
   font: string;
   size: float;
-  /// 0 left, 1 right, 2 center.
-  justify: byte = 0;
+  justify: TextJustify = Left;
   /// Thousandths of an em added after each glyph.
   tracking: float = 0.0;
   line_height: float = 0.0;
@@ -495,12 +525,9 @@ table TextDocument {
 /// A text animator: a range selector decides how much of the transform and paint changes below
 /// reaches each character (0 = none, 1 = all).
 table TextAnimator {
-  /// Range units: 1 percent of the characters, 2 character index.
-  units: byte = 1;
-  /// What the range counts: 1 characters, 2 characters excluding spaces, 3 words, 4 lines.
-  based_on: byte = 1;
-  /// 1 square, 2 ramp up, 3 ramp down, 4 triangle, 5 round, 6 smooth.
-  shape: byte = 1;
+  units: RangeUnits = Percent;
+  based_on: RangeBasedOn = Characters;
+  shape: RangeShape = Square;
   range_start: ScalarValue;
   range_end: ScalarValue;
   range_offset: ScalarValue;
@@ -548,8 +575,8 @@ table Glyph {
 table EffectControl {
   name: string;
   match_name: string;
-  /// 0 slider, 1 angle, 2 color, 3 point, 4 checkbox, 7 dropdown, 10 layer (scalar = layer index).
-  kind: byte = 0;
+  /// For `Layer`, `scalar` is the layer index.
+  kind: EffectKind = Slider;
   scalar: ScalarValue;
   vector: VectorValue;
   color: ColorValue;
@@ -568,6 +595,7 @@ table Effect {
 table Expression {
   path: string;
   source: string;
+  language: ExpressionLanguage = JavaScript;
 }
 
 // ─── Precomp assets ─────────────────────────────────────────────────
@@ -606,6 +634,13 @@ table Animation {
   glyphs: [Glyph];
   /// Named time ranges (Lottie `markers`): `time` and `duration` in composition frames.
   markers: [Marker];
+  /// Schema revision the file was written with.
+  format_version: ushort = 1;
+  /// What a reader must support to draw this file correctly.
+  required_features: [Feature];
+  /// True when every expression has been sampled into keyframes: the file has no `Expression` tables and
+  /// needs no scripting engine.
+  expressions_baked: bool = false;
 }
 
 /// A named range of the timeline. A marker with `duration` 0 names a single frame.

@@ -6,6 +6,7 @@ import * as flatbuffers from 'flatbuffers';
 
 import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scalar.js';
 import { AnimatedVector, AnimatedVectorT } from '../ygg-animation/animated-vector.js';
+import { PathDirection } from '../ygg-animation/path-direction.js';
 import { PolystarType } from '../ygg-animation/polystar-type.js';
 import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
 import { StaticScalar, StaticScalarT } from '../ygg-animation/static-scalar.js';
@@ -115,9 +116,9 @@ innerRoundness<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
-direction():number {
+direction():PathDirection {
   const offset = this.bb!.__offset(this.bb_pos, 34);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 1;
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : PathDirection.Clockwise;
 }
 
 static startPolystarShape(builder:flatbuffers.Builder) {
@@ -184,8 +185,8 @@ static addInnerRoundness(builder:flatbuffers.Builder, innerRoundnessOffset:flatb
   builder.addFieldOffset(14, innerRoundnessOffset, 0);
 }
 
-static addDirection(builder:flatbuffers.Builder, direction:number) {
-  builder.addFieldInt8(15, direction, 1);
+static addDirection(builder:flatbuffers.Builder, direction:PathDirection) {
+  builder.addFieldInt8(15, direction, PathDirection.Clockwise);
 }
 
 static endPolystarShape(builder:flatbuffers.Builder):flatbuffers.Offset {
@@ -193,7 +194,7 @@ static endPolystarShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createPolystarShape(builder:flatbuffers.Builder, starType:PolystarType, positionType:VectorValue, positionOffset:flatbuffers.Offset, pointsType:ScalarValue, pointsOffset:flatbuffers.Offset, rotationType:ScalarValue, rotationOffset:flatbuffers.Offset, outerRadiusType:ScalarValue, outerRadiusOffset:flatbuffers.Offset, outerRoundnessType:ScalarValue, outerRoundnessOffset:flatbuffers.Offset, innerRadiusType:ScalarValue, innerRadiusOffset:flatbuffers.Offset, innerRoundnessType:ScalarValue, innerRoundnessOffset:flatbuffers.Offset, direction:number):flatbuffers.Offset {
+static createPolystarShape(builder:flatbuffers.Builder, starType:PolystarType, positionType:VectorValue, positionOffset:flatbuffers.Offset, pointsType:ScalarValue, pointsOffset:flatbuffers.Offset, rotationType:ScalarValue, rotationOffset:flatbuffers.Offset, outerRadiusType:ScalarValue, outerRadiusOffset:flatbuffers.Offset, outerRoundnessType:ScalarValue, outerRoundnessOffset:flatbuffers.Offset, innerRadiusType:ScalarValue, innerRadiusOffset:flatbuffers.Offset, innerRoundnessType:ScalarValue, innerRoundnessOffset:flatbuffers.Offset, direction:PathDirection):flatbuffers.Offset {
   PolystarShape.startPolystarShape(builder);
   PolystarShape.addStarType(builder, starType);
   PolystarShape.addPositionType(builder, positionType);
@@ -329,7 +330,7 @@ constructor(
   public innerRadius: AnimatedScalarT|StaticScalarT|null = null,
   public innerRoundnessType: ScalarValue = ScalarValue.NONE,
   public innerRoundness: AnimatedScalarT|StaticScalarT|null = null,
-  public direction: number = 1
+  public direction: PathDirection = PathDirection.Clockwise
 ){}
 
 

@@ -4,6 +4,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { TextJustify } from '../ygg-animation/text-justify.js';
 
 
 /**
@@ -57,12 +58,9 @@ size():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
-/**
- * 0 left, 1 right, 2 center.
- */
-justify():number {
+justify():TextJustify {
   const offset = this.bb!.__offset(this.bb_pos, 12);
-  return offset ? this.bb!.readInt8(this.bb_pos + offset) : 0;
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : TextJustify.Left;
 }
 
 /**
@@ -152,8 +150,8 @@ static addSize(builder:flatbuffers.Builder, size:number) {
   builder.addFieldFloat32(3, size, 0.0);
 }
 
-static addJustify(builder:flatbuffers.Builder, justify:number) {
-  builder.addFieldInt8(4, justify, 0);
+static addJustify(builder:flatbuffers.Builder, justify:TextJustify) {
+  builder.addFieldInt8(4, justify, TextJustify.Left);
 }
 
 static addTracking(builder:flatbuffers.Builder, tracking:number) {
@@ -223,7 +221,7 @@ static endTextDocument(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createTextDocument(builder:flatbuffers.Builder, time:number, textOffset:flatbuffers.Offset, fontOffset:flatbuffers.Offset, size:number, justify:number, tracking:number, lineHeight:number, baselineShift:number, fillOffset:flatbuffers.Offset, strokeOffset:flatbuffers.Offset, strokeWidth:number, strokeOverFill:boolean):flatbuffers.Offset {
+static createTextDocument(builder:flatbuffers.Builder, time:number, textOffset:flatbuffers.Offset, fontOffset:flatbuffers.Offset, size:number, justify:TextJustify, tracking:number, lineHeight:number, baselineShift:number, fillOffset:flatbuffers.Offset, strokeOffset:flatbuffers.Offset, strokeWidth:number, strokeOverFill:boolean):flatbuffers.Offset {
   TextDocument.startTextDocument(builder);
   TextDocument.addTime(builder, time);
   TextDocument.addText(builder, textOffset);
@@ -280,7 +278,7 @@ constructor(
   public text: string|Uint8Array|null = null,
   public font: string|Uint8Array|null = null,
   public size: number = 0.0,
-  public justify: number = 0,
+  public justify: TextJustify = TextJustify.Left,
   public tracking: number = 0.0,
   public lineHeight: number = 0.0,
   public baselineShift: number = 0.0,

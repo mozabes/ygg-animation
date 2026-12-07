@@ -58,17 +58,25 @@ item<T extends flatbuffers.Table>(obj:any):any|null {
 }
 
 /**
+ * Stable within the file; survives reordering. Overrides can address a shape by it.
+ */
+uid():number {
+  const offset = this.bb!.__offset(this.bb_pos, 10);
+  return offset ? this.bb!.readUint32(this.bb_pos + offset) : 0;
+}
+
+/**
  * The name it had in the source (After Effects shape name). Overrides can address shapes by it.
  */
 name():string|null
 name(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
 name(optionalEncoding?:any):string|Uint8Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 10);
+  const offset = this.bb!.__offset(this.bb_pos, 12);
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
 static startShape(builder:flatbuffers.Builder) {
-  builder.startObject(4);
+  builder.startObject(5);
 }
 
 static addType(builder:flatbuffers.Builder, type:ShapeType) {
@@ -83,8 +91,12 @@ static addItem(builder:flatbuffers.Builder, itemOffset:flatbuffers.Offset) {
   builder.addFieldOffset(2, itemOffset, 0);
 }
 
+static addUid(builder:flatbuffers.Builder, uid:number) {
+  builder.addFieldInt32(3, uid, 0);
+}
+
 static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(3, nameOffset, 0);
+  builder.addFieldOffset(4, nameOffset, 0);
 }
 
 static endShape(builder:flatbuffers.Builder):flatbuffers.Offset {
@@ -92,11 +104,12 @@ static endShape(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createShape(builder:flatbuffers.Builder, type:ShapeType, itemType:ShapeItem, itemOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createShape(builder:flatbuffers.Builder, type:ShapeType, itemType:ShapeItem, itemOffset:flatbuffers.Offset, uid:number, nameOffset:flatbuffers.Offset):flatbuffers.Offset {
   Shape.startShape(builder);
   Shape.addType(builder, type);
   Shape.addItemType(builder, itemType);
   Shape.addItem(builder, itemOffset);
+  Shape.addUid(builder, uid);
   Shape.addName(builder, nameOffset);
   return Shape.endShape(builder);
 }
@@ -110,6 +123,7 @@ unpack(): ShapeT {
       if(temp === null) { return null; }
       return temp.unpack()
   })(),
+    this.uid(),
     this.name()
   );
 }
@@ -123,6 +137,7 @@ unpackTo(_o: ShapeT): void {
       if(temp === null) { return null; }
       return temp.unpack()
   })();
+  _o.uid = this.uid();
   _o.name = this.name();
 }
 }
@@ -132,6 +147,7 @@ constructor(
   public type: ShapeType = ShapeType.Group,
   public itemType: ShapeItem = ShapeItem.NONE,
   public item: EllipseShapeT|FillShapeT|GradientFillShapeT|GradientStrokeShapeT|GroupShapeT|PathShapeT|PolystarShapeT|RectShapeT|RepeaterShapeT|RoundedCornersShapeT|StrokeShapeT|TransformShapeT|TrimShapeT|null = null,
+  public uid: number = 0,
   public name: string|Uint8Array|null = null
 ){}
 
@@ -144,6 +160,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.type,
     this.itemType,
     item,
+    this.uid,
     name
   );
 }

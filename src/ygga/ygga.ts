@@ -11,6 +11,7 @@ import {
 } from './values.js';
 import { stringifyCompact } from './pretty.js';
 import { validateAnimation } from './validate.js';
+import { finalizeAnimation } from '../format.js';
 
 export interface YggaIssue {
   /** Where, like `layers[0].shapes[1].fill`. */
@@ -61,6 +62,7 @@ export function parseYgga(input: string | object): S.AnimationT {
   }
   if (issues.length || !anim) throw new YggaError(issues.length ? issues : [{ path: '', message: 'expected an object' }]);
   if (!anim.version) anim.version = '5.7.0';
+  finalizeAnimation(anim);
   const semantic = validateAnimation(anim);
   if (semantic.some((i) => i.severity !== 'warning')) throw new YggaError(semantic);
   return anim;
