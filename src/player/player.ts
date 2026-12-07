@@ -1,5 +1,5 @@
 import { checkSupported } from '../format.js';
-import '../pathcodec.js';
+import { installPathCodec } from '../pathcodec.js';
 import * as flatbuffers from 'flatbuffers';
 import { inflate, isGzip } from '../codec.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
@@ -124,7 +124,9 @@ ImageAsset.prototype.unpack = function unpackImage(this: ImageAsset): ImageAsset
 /** Decode .yggab bytes. For .yggabz (gzip) bytes, `await inflate(data)` first, or use `decode`. */
 export function deserialize(data: Uint8Array): AnimationT {
   if (isGzip(data)) throw new Error('These bytes are gzip (.yggabz): await inflate(bytes) first, or use decode(bytes)');
+  installPathCodec();
   const buf = new flatbuffers.ByteBuffer(data);
+  if (!Animation.bufferHasIdentifier(buf)) throw new Error('These bytes are not a ygg-animation file (.yggab): they do not start with the YGGA tag. Is the URL right, and is it served as a binary file?');
   return Animation.getRootAsAnimation(buf).unpack();
 }
 

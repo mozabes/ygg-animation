@@ -89,7 +89,19 @@ function wrapUnpack<T extends Holder>(proto: { unpack: () => T }) {
   };
 }
 
-wrapPack(StaticPathT.prototype);
-wrapPack(PathKeyframeT.prototype);
-wrapUnpack(StaticPath.prototype as never);
-wrapUnpack(PathKeyframe.prototype as never);
+let installed = false;
+
+/**
+ * Hook the codec into the generated classes. Idempotent, and called by `deserialize` and
+ * `packAnimation` themselves: a bare `import './pathcodec.js'` is not enough, because the package
+ * declares `sideEffects: false` and a bundler is then free to drop an import that is only there for
+ * its side effects (the production site lost every path that way).
+ */
+export function installPathCodec(): void {
+  if (installed) return;
+  installed = true;
+  wrapPack(StaticPathT.prototype);
+  wrapPack(PathKeyframeT.prototype);
+  wrapUnpack(StaticPath.prototype as never);
+  wrapUnpack(PathKeyframe.prototype as never);
+}

@@ -20,3 +20,12 @@ describe('.yggabz', () => {
     await expect(Promise.resolve().then(async () => deserialize(await deflate(bytes)))).rejects.toThrow(/inflate/);
   });
 });
+
+describe('bytes that are not an animation', () => {
+  it('are refused with a message, not read as an empty animation', async () => {
+    const html = new TextEncoder().encode('<!doctype html><html><body>404 page</body></html>');
+    expect(() => deserialize(html)).toThrow(/not a ygg-animation file/);
+    await expect(decode(html)).rejects.toThrow(/YGGA/);
+    expect(() => deserialize(new Uint8Array(0))).toThrow();
+  });
+});

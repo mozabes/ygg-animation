@@ -41,7 +41,7 @@ import {
 } from '../schema/ygg-animation.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
 import { finalizeAnimation, quantizePaths } from '../format.js';
-import '../pathcodec.js';
+import { installPathCodec } from '../pathcodec.js';
 
 // ─── Lottie JSON types (minimal, just what we read) ────────────────────
 
@@ -933,6 +933,7 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
 
 /** Pack an object tree into .yggab bytes. */
 export function packAnimation(anim: AnimationT): Uint8Array {
+  installPathCodec();
   const builder = new flatbuffers.Builder(1024);
   const offset = anim.pack(builder);
   Animation.finishAnimationBuffer(builder, offset);
