@@ -51,7 +51,7 @@ import {
   ScalarValue,
 } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
-import { analyzeLayer, calibrateBlit, worthCaching } from './analysis.js';
+import { analyzeLayer, worthCaching } from './analysis.js';
 import type { LoadedImage } from './images.js';
 import type { Bindings } from './bindings.js';
 import { drawSystemText, textShapes, usesSystemFont } from './text.js';
@@ -219,7 +219,6 @@ export interface CacheEntry {
 }
 
 export function createLayerCache(mode: 'exact' | 'fast', maxBytes = 96 * 1024 * 1024): LayerCache {
-  calibrateBlit();
   return { mode, entries: new Map(), bytes: 0, maxBytes };
 }
 

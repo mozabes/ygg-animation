@@ -194,5 +194,6 @@ function compute(env: AnalysisEnv, layer: LayerT, depth: number): LayerAnalysis 
 
 /** Should a static layer with this direct cost and this box be cached? */
 export function worthCaching(cost: number, boxPixels: number): boolean {
+  calibrateBlit(); // the first time a layer is a candidate, not when a player is made
   return cost > (COST.blit + boxPixels * COST.blitPerPixel) * 1.5;
 }
