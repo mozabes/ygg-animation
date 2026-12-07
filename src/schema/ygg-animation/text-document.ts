@@ -4,6 +4,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { Rgba, RgbaT } from '../ygg-animation/rgba.js';
 import { TextJustify } from '../ygg-animation/text-justify.js';
 
 
@@ -82,39 +83,19 @@ baselineShift():number {
 }
 
 /**
- * RGB, 0..1. Empty means no fill.
+ * Absent means no fill.
  */
-fill(index: number):number|null {
+fill(obj?:Rgba):Rgba|null {
   const offset = this.bb!.__offset(this.bb_pos, 20);
-  return offset ? this.bb!.readFloat32(this.bb!.__vector(this.bb_pos + offset) + index * 4) : 0;
-}
-
-fillLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 20);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
-fillArray():Float32Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 20);
-  return offset ? new Float32Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
 }
 
 /**
- * RGB, 0..1. Empty means no stroke.
+ * Absent means no stroke.
  */
-stroke(index: number):number|null {
+stroke(obj?:Rgba):Rgba|null {
   const offset = this.bb!.__offset(this.bb_pos, 22);
-  return offset ? this.bb!.readFloat32(this.bb!.__vector(this.bb_pos + offset) + index * 4) : 0;
-}
-
-strokeLength():number {
-  const offset = this.bb!.__offset(this.bb_pos, 22);
-  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
-}
-
-strokeArray():Float32Array|null {
-  const offset = this.bb!.__offset(this.bb_pos, 22);
-  return offset ? new Float32Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
 }
 
 strokeWidth():number {
@@ -167,45 +148,11 @@ static addBaselineShift(builder:flatbuffers.Builder, baselineShift:number) {
 }
 
 static addFill(builder:flatbuffers.Builder, fillOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(8, fillOffset, 0);
-}
-
-static createFillVector(builder:flatbuffers.Builder, data:number[]|Float32Array):flatbuffers.Offset;
-/**
- * @deprecated This Uint8Array overload will be removed in the future.
- */
-static createFillVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
-static createFillVector(builder:flatbuffers.Builder, data:number[]|Float32Array|Uint8Array):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addFloat32(data[i]!);
-  }
-  return builder.endVector();
-}
-
-static startFillVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
+  builder.addFieldStruct(8, fillOffset, 0);
 }
 
 static addStroke(builder:flatbuffers.Builder, strokeOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(9, strokeOffset, 0);
-}
-
-static createStrokeVector(builder:flatbuffers.Builder, data:number[]|Float32Array):flatbuffers.Offset;
-/**
- * @deprecated This Uint8Array overload will be removed in the future.
- */
-static createStrokeVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
-static createStrokeVector(builder:flatbuffers.Builder, data:number[]|Float32Array|Uint8Array):flatbuffers.Offset {
-  builder.startVector(4, data.length, 4);
-  for (let i = data.length - 1; i >= 0; i--) {
-    builder.addFloat32(data[i]!);
-  }
-  return builder.endVector();
-}
-
-static startStrokeVector(builder:flatbuffers.Builder, numElems:number) {
-  builder.startVector(4, numElems, 4);
+  builder.addFieldStruct(9, strokeOffset, 0);
 }
 
 static addStrokeWidth(builder:flatbuffers.Builder, strokeWidth:number) {
@@ -221,22 +168,6 @@ static endTextDocument(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createTextDocument(builder:flatbuffers.Builder, time:number, textOffset:flatbuffers.Offset, fontOffset:flatbuffers.Offset, size:number, justify:TextJustify, tracking:number, lineHeight:number, baselineShift:number, fillOffset:flatbuffers.Offset, strokeOffset:flatbuffers.Offset, strokeWidth:number, strokeOverFill:boolean):flatbuffers.Offset {
-  TextDocument.startTextDocument(builder);
-  TextDocument.addTime(builder, time);
-  TextDocument.addText(builder, textOffset);
-  TextDocument.addFont(builder, fontOffset);
-  TextDocument.addSize(builder, size);
-  TextDocument.addJustify(builder, justify);
-  TextDocument.addTracking(builder, tracking);
-  TextDocument.addLineHeight(builder, lineHeight);
-  TextDocument.addBaselineShift(builder, baselineShift);
-  TextDocument.addFill(builder, fillOffset);
-  TextDocument.addStroke(builder, strokeOffset);
-  TextDocument.addStrokeWidth(builder, strokeWidth);
-  TextDocument.addStrokeOverFill(builder, strokeOverFill);
-  return TextDocument.endTextDocument(builder);
-}
 
 unpack(): TextDocumentT {
   return new TextDocumentT(
@@ -248,8 +179,8 @@ unpack(): TextDocumentT {
     this.tracking(),
     this.lineHeight(),
     this.baselineShift(),
-    this.bb!.createScalarList<number>(this.fill.bind(this), this.fillLength()),
-    this.bb!.createScalarList<number>(this.stroke.bind(this), this.strokeLength()),
+    (this.fill() !== null ? this.fill()!.unpack() : null),
+    (this.stroke() !== null ? this.stroke()!.unpack() : null),
     this.strokeWidth(),
     this.strokeOverFill()
   );
@@ -265,8 +196,8 @@ unpackTo(_o: TextDocumentT): void {
   _o.tracking = this.tracking();
   _o.lineHeight = this.lineHeight();
   _o.baselineShift = this.baselineShift();
-  _o.fill = this.bb!.createScalarList<number>(this.fill.bind(this), this.fillLength());
-  _o.stroke = this.bb!.createScalarList<number>(this.stroke.bind(this), this.strokeLength());
+  _o.fill = (this.fill() !== null ? this.fill()!.unpack() : null);
+  _o.stroke = (this.stroke() !== null ? this.stroke()!.unpack() : null);
   _o.strokeWidth = this.strokeWidth();
   _o.strokeOverFill = this.strokeOverFill();
 }
@@ -282,8 +213,8 @@ constructor(
   public tracking: number = 0.0,
   public lineHeight: number = 0.0,
   public baselineShift: number = 0.0,
-  public fill: (number)[] = [],
-  public stroke: (number)[] = [],
+  public fill: RgbaT|null = null,
+  public stroke: RgbaT|null = null,
   public strokeWidth: number = 0.0,
   public strokeOverFill: boolean = false
 ){}
@@ -292,22 +223,21 @@ constructor(
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const text = (this.text !== null ? builder.createString(this.text!) : 0);
   const font = (this.font !== null ? builder.createString(this.font!) : 0);
-  const fill = TextDocument.createFillVector(builder, this.fill);
-  const stroke = TextDocument.createStrokeVector(builder, this.stroke);
 
-  return TextDocument.createTextDocument(builder,
-    this.time,
-    text,
-    font,
-    this.size,
-    this.justify,
-    this.tracking,
-    this.lineHeight,
-    this.baselineShift,
-    fill,
-    stroke,
-    this.strokeWidth,
-    this.strokeOverFill
-  );
+  TextDocument.startTextDocument(builder);
+  TextDocument.addTime(builder, this.time);
+  TextDocument.addText(builder, text);
+  TextDocument.addFont(builder, font);
+  TextDocument.addSize(builder, this.size);
+  TextDocument.addJustify(builder, this.justify);
+  TextDocument.addTracking(builder, this.tracking);
+  TextDocument.addLineHeight(builder, this.lineHeight);
+  TextDocument.addBaselineShift(builder, this.baselineShift);
+  TextDocument.addFill(builder, (this.fill !== null ? this.fill!.pack(builder) : 0));
+  TextDocument.addStroke(builder, (this.stroke !== null ? this.stroke!.pack(builder) : 0));
+  TextDocument.addStrokeWidth(builder, this.strokeWidth);
+  TextDocument.addStrokeOverFill(builder, this.strokeOverFill);
+
+  return TextDocument.endTextDocument(builder);
 }
 }

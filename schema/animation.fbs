@@ -117,6 +117,14 @@ enum DashKind : byte {
 
 // ─── Keyframe types ─────────────────────────────────────────────────
 
+/// A color: channels 0..1, straight (not premultiplied) alpha.
+struct Rgba {
+  r: float;
+  g: float;
+  b: float;
+  a: float;
+}
+
 /// Cubic bezier easing handle: 4 floats (outX, outY, inX, inY)
 struct BezierHandle {
   out_x: float;
@@ -465,7 +473,7 @@ table Layer {
   /// Solid layers only
   solid_width: int;
   solid_height: int;
-  solid_color: string;
+  solid_color: Rgba;
 
   /// Precomp time runs at 1 / time_stretch.
   time_stretch: float = 1.0;
@@ -511,10 +519,10 @@ table TextDocument {
   tracking: float = 0.0;
   line_height: float = 0.0;
   baseline_shift: float = 0.0;
-  /// RGB, 0..1. Empty means no fill.
-  fill: [float];
-  /// RGB, 0..1. Empty means no stroke.
-  stroke: [float];
+  /// Absent means no fill.
+  fill: Rgba;
+  /// Absent means no stroke.
+  stroke: Rgba;
   stroke_width: float = 0.0;
   /// Draw the stroke over the fill (default is under it).
   stroke_over_fill: bool = false;

@@ -11,6 +11,7 @@ import { Expression, ExpressionT } from '../ygg-animation/expression.js';
 import { LayerType } from '../ygg-animation/layer-type.js';
 import { Mask, MaskT } from '../ygg-animation/mask.js';
 import { MatteType } from '../ygg-animation/matte-type.js';
+import { Rgba, RgbaT } from '../ygg-animation/rgba.js';
 import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
 import { Shape, ShapeT } from '../ygg-animation/shape.js';
 import { StaticScalar, StaticScalarT } from '../ygg-animation/static-scalar.js';
@@ -153,11 +154,9 @@ solidHeight():number {
   return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
 }
 
-solidColor():string|null
-solidColor(optionalEncoding:flatbuffers.Encoding):string|Uint8Array|null
-solidColor(optionalEncoding?:any):string|Uint8Array|null {
+solidColor(obj?:Rgba):Rgba|null {
   const offset = this.bb!.__offset(this.bb_pos, 40);
-  return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
+  return offset ? (obj || new Rgba()).__init(this.bb_pos + offset, this.bb!) : null;
 }
 
 /**
@@ -389,7 +388,7 @@ static addSolidHeight(builder:flatbuffers.Builder, solidHeight:number) {
 }
 
 static addSolidColor(builder:flatbuffers.Builder, solidColorOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(18, solidColorOffset, 0);
+  builder.addFieldStruct(18, solidColorOffset, 0);
 }
 
 static addTimeStretch(builder:flatbuffers.Builder, timeStretch:number) {
@@ -534,7 +533,7 @@ unpack(): LayerT {
   })(),
     this.solidWidth(),
     this.solidHeight(),
-    this.solidColor(),
+    (this.solidColor() !== null ? this.solidColor()!.unpack() : null),
     this.timeStretch(),
     this.hidden(),
     this.isMatteSource(),
@@ -575,7 +574,7 @@ unpackTo(_o: LayerT): void {
   })();
   _o.solidWidth = this.solidWidth();
   _o.solidHeight = this.solidHeight();
-  _o.solidColor = this.solidColor();
+  _o.solidColor = (this.solidColor() !== null ? this.solidColor()!.unpack() : null);
   _o.timeStretch = this.timeStretch();
   _o.hidden = this.hidden();
   _o.isMatteSource = this.isMatteSource();
@@ -612,7 +611,7 @@ constructor(
   public timeRemap: AnimatedScalarT|StaticScalarT|null = null,
   public solidWidth: number = 0,
   public solidHeight: number = 0,
-  public solidColor: string|Uint8Array|null = null,
+  public solidColor: RgbaT|null = null,
   public timeStretch: number = 1.0,
   public hidden: boolean = false,
   public isMatteSource: boolean = false,
@@ -636,7 +635,6 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const shapes = Layer.createShapesVector(builder, builder.createObjectOffsetList(this.shapes));
   const refId = (this.refId !== null ? builder.createString(this.refId!) : 0);
   const timeRemap = builder.createObjectOffset(this.timeRemap);
-  const solidColor = (this.solidColor !== null ? builder.createString(this.solidColor!) : 0);
   const text = Layer.createTextVector(builder, builder.createObjectOffsetList(this.text));
   const textAnimators = Layer.createTextAnimatorsVector(builder, builder.createObjectOffsetList(this.textAnimators));
   const id = (this.id !== null ? builder.createString(this.id!) : 0);
@@ -663,7 +661,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   Layer.addTimeRemap(builder, timeRemap);
   Layer.addSolidWidth(builder, this.solidWidth);
   Layer.addSolidHeight(builder, this.solidHeight);
-  Layer.addSolidColor(builder, solidColor);
+  Layer.addSolidColor(builder, (this.solidColor !== null ? this.solidColor!.pack(builder) : 0));
   Layer.addTimeStretch(builder, this.timeStretch);
   Layer.addHidden(builder, this.hidden);
   Layer.addIsMatteSource(builder, this.isMatteSource);

@@ -3,7 +3,7 @@
  * outlines into ordinary shape groups, which then draw like a shape layer: masks, mattes and
  * blends all work on text for free. Layout is cached per layer and document.
  */
-import { AnimationT, FillShapeT, GlyphT, GroupShapeT, LayerT, ShapeT, StaticColorT, StaticScalarT, StaticVectorT, StrokeShapeT, TextAnimatorT, TextDocumentT, TransformT } from '../schema/ygg-animation.js';
+import { AnimationT, FillShapeT, GlyphT, GroupShapeT, LayerT, ShapeT, StaticColorT, type RgbaT, StaticScalarT, StaticVectorT, StrokeShapeT, TextAnimatorT, TextDocumentT, TransformT } from '../schema/ygg-animation.js';
 import { resolveColor, resolveScalar, resolveVector, solveCubicBezier } from './properties.js';
 import {
   ColorValue,
@@ -77,14 +77,17 @@ function transformOf(p: Pose): TransformT {
   return t;
 }
 
+/** A document color as [r, g, b], or [] for none. */
+const rgbOf = (c: RgbaT | null): number[] => (c ? [c.r, c.g, c.b] : []);
+
 function paint(doc: TextDocumentT, fillOverride?: number[], strokeOverride?: number[], widthOverride?: number): ShapeT[] {
   const out: ShapeT[] = [];
-  const f = fillOverride ?? doc.fill;
+  const f = fillOverride ?? rgbOf(doc.fill);
   if (f.length >= 3) {
     out.push(new ShapeT(ShapeItem.FillShape,
       new FillShapeT(ColorValue.StaticColor, new StaticColorT(f[0], f[1], f[2], 1), ScalarValue.StaticScalar, num(100), FillRule.NonZero)));
   }
-  const s = strokeOverride ?? doc.stroke;
+  const s = strokeOverride ?? rgbOf(doc.stroke);
   const sw = widthOverride ?? doc.strokeWidth;
   if (s.length >= 3 && sw > 0) {
     const stroke = new StrokeShapeT();
@@ -309,12 +312,12 @@ function compose(anim: AnimationT, layer: LayerT, doc: TextDocumentT, frame: num
         }
         if (an.fillColorType !== ColorValue.NONE) {
           const c0 = resolveColor(an.fillColorType, an.fillColor, frame);
-          const base = fill ?? doc.fill;
+          const base = fill ?? rgbOf(doc.fill);
           if (base.length >= 3) fill = [0, 1, 2].map((q) => base[q] + (c0[q] - base[q]) * m);
         }
         if (an.strokeColorType !== ColorValue.NONE) {
           const c0 = resolveColor(an.strokeColorType, an.strokeColor, frame);
-          const base = stroke ?? doc.stroke;
+          const base = stroke ?? rgbOf(doc.stroke);
           stroke = base.length >= 3 ? [0, 1, 2].map((q) => base[q] + (c0[q] - base[q]) * m) : c0.slice(0, 3);
         }
         if (an.strokeWidthType !== ScalarValue.NONE) {
@@ -377,19 +380,19 @@ export function drawSystemText(ctx: CanvasRenderingContext2D | OffscreenCanvasRe
   ctx.globalAlpha = alpha;
   String(doc.text).split(/\r\n|\r|\n|\u0003/).forEach((line, row) => {
     const y = row * lineHeight + doc.baselineShift;
-    if (doc.stroke.length >= 3 && doc.strokeWidth > 0 && !doc.strokeOverFill) {
+    if (rgbOf(doc.stroke).length >= 3 && doc.strokeWidth > 0 && !doc.strokeOverFill) {
       ctx.lineWidth = doc.strokeWidth;
-      ctx.strokeStyle = css(doc.stroke);
+      ctx.strokeStyle = css(rgbOf(doc.stroke));
       ctx.lineJoin = 'round';
       ctx.strokeText(line, 0, y);
     }
-    if (doc.fill.length >= 3) {
-      ctx.fillStyle = css(doc.fill);
+    if (rgbOf(doc.fill).length >= 3) {
+      ctx.fillStyle = css(rgbOf(doc.fill));
       ctx.fillText(line, 0, y);
     }
-    if (doc.stroke.length >= 3 && doc.strokeWidth > 0 && doc.strokeOverFill) {
+    if (rgbOf(doc.stroke).length >= 3 && doc.strokeWidth > 0 && doc.strokeOverFill) {
       ctx.lineWidth = doc.strokeWidth;
-      ctx.strokeStyle = css(doc.stroke);
+      ctx.strokeStyle = css(rgbOf(doc.stroke));
       ctx.lineJoin = 'round';
       ctx.strokeText(line, 0, y);
     }

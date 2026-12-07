@@ -69,9 +69,7 @@ const enumKind = (e: object): Kind => {
   for (const [name, value] of Object.entries(e)) if (typeof value === 'number' && name !== 'NONE') map[value] = lowerFirst(name);
   return { k: 'enum', map };
 };
-const named = (map: Record<number, string>): Kind => ({ k: 'enum', map });
 const en = (e: object): Field => ({ kind: enumKind(e) });
-const nm = (map: Record<number, string>): Field => ({ kind: named(map) });
 const tbl = (spec: () => Spec): Field => ({ kind: { k: 'table', spec } });
 const list = (spec: () => Spec): Field => ({ kind: { k: 'list', spec } });
 
@@ -93,10 +91,9 @@ export const KEYFRAME_FIELDS = ['t', 'v', 'ease', 'easeY', 'hold', 'motion', 'co
 
 // ─── Shapes ──────────────────────────────────────────────────────────────
 
-const DIRECTION = { 1: 'clockwise', 3: 'counterclockwise' };
 
-const RECT: Spec = { name: 'rect', make: () => new S.RectShapeT(), fields: { position: vector, size: vector, roundness: scalar, direction: nm(DIRECTION) } };
-const ELLIPSE: Spec = { name: 'ellipse', make: () => new S.EllipseShapeT(), fields: { position: vector, size: vector, direction: nm(DIRECTION) } };
+const RECT: Spec = { name: 'rect', make: () => new S.RectShapeT(), fields: { position: vector, size: vector, roundness: scalar, direction: en(S.PathDirection) } };
+const ELLIPSE: Spec = { name: 'ellipse', make: () => new S.EllipseShapeT(), fields: { position: vector, size: vector, direction: en(S.PathDirection) } };
 const PATH: Spec = { name: 'path', make: () => new S.PathShapeT(), fields: { path: { kind: { k: 'path' } } } };
 const FILL: Spec = { name: 'fill', make: () => new S.FillShapeT(), fields: { color, opacity: scalar, rule: en(S.FillRule) } };
 const DASH: Spec = { name: 'dash', make: () => new S.DashT(), fields: { kind: { ...en(S.DashKind), required: true }, value: { ...scalar, required: true } } };
@@ -128,7 +125,7 @@ const POLYSTAR: Spec = {
   make: () => new S.PolystarShapeT(),
   fields: {
     starType: en(S.PolystarType), position: vector, points: scalar, rotation: scalar, outerRadius: scalar, outerRoundness: scalar,
-    innerRadius: scalar, innerRoundness: scalar, direction: nm(DIRECTION),
+    innerRadius: scalar, innerRoundness: scalar, direction: en(S.PathDirection),
   },
 };
 const ROUNDED: Spec = { name: 'roundedCorners', make: () => new S.RoundedCornersShapeT(), fields: { radius: scalar } };
@@ -173,7 +170,7 @@ const TEXT_DOCUMENT: Spec = {
   make: () => new S.TextDocumentT(),
   fields: {
     t: { key: 'time', kind: { k: 'num' } }, text: { ...str, required: true }, font: str, size: num,
-    justify: nm({ 0: 'left', 1: 'right', 2: 'center' }), tracking: num, lineHeight: num, baselineShift: num,
+    justify: en(S.TextJustify), tracking: num, lineHeight: num, baselineShift: num,
     fill: { kind: { k: 'rgb' } }, stroke: { kind: { k: 'rgb' } }, strokeWidth: num, strokeOverFill: bool,
   },
 };
@@ -182,9 +179,9 @@ const TEXT_ANIMATOR: Spec = {
   name: 'textAnimator',
   make: () => new S.TextAnimatorT(),
   fields: {
-    units: nm({ 1: 'percent', 2: 'index' }),
-    basedOn: nm({ 1: 'characters', 2: 'charactersNoSpaces', 3: 'words', 4: 'lines' }),
-    shape: nm({ 1: 'square', 2: 'rampUp', 3: 'rampDown', 4: 'triangle', 5: 'round', 6: 'smooth' }),
+    units: en(S.RangeUnits),
+    basedOn: en(S.RangeBasedOn),
+    shape: en(S.RangeShape),
     rangeStart: scalar, rangeEnd: scalar, rangeOffset: scalar, amount: scalar, easeHigh: scalar, easeLow: scalar, randomize: bool,
     fillColor: color, strokeColor: color, strokeWidth: scalar, tracking: scalar, smoothness: scalar,
   },
@@ -196,7 +193,7 @@ const EFFECT_CONTROL: Spec = {
   make: () => new S.EffectControlT(),
   fields: {
     name: str, matchName: str,
-    kind: nm({ 0: 'slider', 1: 'angle', 2: 'color', 3: 'point', 4: 'checkbox', 7: 'dropdown', 10: 'layer' }),
+    kind: en(S.EffectKind),
     scalar, vector, color,
   },
 };
@@ -215,7 +212,7 @@ export const LAYER: Spec = {
     masks: list(() => MASK), referenceMasks: list(() => MASK),
     shapes: list(() => SHAPE),
     refId: str, timeRemap: scalar, precompWidth: num, precompHeight: num,
-    solidWidth: num, solidHeight: num, solidColor: str,
+    solidWidth: num, solidHeight: num, solidColor: { kind: { k: 'rgb' } },
     text: list(() => TEXT_DOCUMENT), textAnimators: list(() => TEXT_ANIMATOR),
     effects: list(() => EFFECT), expressions: list(() => EXPRESSION),
   },

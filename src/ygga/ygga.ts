@@ -179,7 +179,7 @@ function readField(o: any, key: string, kind: Kind, v: unknown, path: string, c:
       return;
     case 'rgb': {
       const col = parseColorValue(v);
-      if (col) o[key] = [col[0], col[1], col[2]];
+      if (col) o[key] = new S.RgbaT(col[0], col[1], col[2], col[3] ?? 1);
       else c.err(path, `expected a color like "#3373f2" or [r, g, b], got ${describe(v)}`);
       return;
     }
@@ -621,8 +621,7 @@ function writeField(o: any, key: string, f: Field, base: any): any {
     case 'floats':
       return v?.length ? shorts(v) : undefined;
     case 'rgb': {
-      if (!v?.length) return undefined;
-      return formatColor(v[0], v[1], v[2]);
+      return v ? formatColor(v.r, v.g, v.b, v.a) : undefined;
     }
     case 'bytes':
       return v?.length ? toBase64(v) : undefined;

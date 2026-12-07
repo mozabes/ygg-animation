@@ -28,6 +28,7 @@ import {
   RepeaterComposite,
   DashKind,
   MarkerT,
+  RgbaT,
   ColorStopT,
   AlphaStopT,
   GradientStopsT,
@@ -374,6 +375,14 @@ function convertShapes(list: any[], opts: ConvertOptions): ShapeT[] {
   return out;
 }
 
+/** Lottie writes a solid's color as "#rrggbb". */
+function hexToRgba(hex: unknown): RgbaT | null {
+  const m = typeof hex === 'string' ? /^#?([0-9a-f]{6})$/i.exec(hex) : null;
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return new RgbaT(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255, 1);
+}
+
 function convertShape(s: any, opts: ConvertOptions): ShapeT | null {
   const out = convertShapeItem(s, opts);
   if (out) {
@@ -665,7 +674,7 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
     timeRemap: tm?.value ?? null,
     solidWidth: l.sw ?? 0,
     solidHeight: l.sh ?? 0,
-    solidColor: l.sc ?? null,
+    solidColor: hexToRgba(l.sc),
     timeStretch: l.sr ?? 1,
     hidden: l.hd === true,
     isMatteSource: l.td === 1,
@@ -749,8 +758,8 @@ function convertTextDocuments(t: any): TextDocumentT[] {
       tracking: d.tr ?? 0,
       lineHeight: d.lh ?? 0,
       baselineShift: d.ls ?? 0,
-      fill: Array.isArray(d.fc) ? d.fc.slice(0, 3) : [],
-      stroke: Array.isArray(d.sc) ? d.sc.slice(0, 3) : [],
+      fill: Array.isArray(d.fc) ? new RgbaT(d.fc[0] ?? 0, d.fc[1] ?? 0, d.fc[2] ?? 0, 1) : null,
+      stroke: Array.isArray(d.sc) ? new RgbaT(d.sc[0] ?? 0, d.sc[1] ?? 0, d.sc[2] ?? 0, 1) : null,
       strokeWidth: d.sw ?? 0,
       strokeOverFill: d.of === true,
     });

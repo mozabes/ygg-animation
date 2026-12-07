@@ -54,6 +54,7 @@ export { RangeUnits } from './ygg-animation/range-units.js';
 export { RectShape, RectShapeT } from './ygg-animation/rect-shape.js';
 export { RepeaterComposite } from './ygg-animation/repeater-composite.js';
 export { RepeaterShape, RepeaterShapeT } from './ygg-animation/repeater-shape.js';
+export { Rgba, RgbaT } from './ygg-animation/rgba.js';
 export { RoundedCornersShape, RoundedCornersShapeT } from './ygg-animation/rounded-corners-shape.js';
 export { ScalarKeyframe, ScalarKeyframeT } from './ygg-animation/scalar-keyframe.js';
 export { ScalarValue } from './ygg-animation/scalar-value.js';

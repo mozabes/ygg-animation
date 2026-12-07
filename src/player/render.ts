@@ -654,7 +654,8 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
       drawShapes(ctx, shapes ?? buildShapes(shapeList(env, layer, frame), frame), world, frame, alpha);
       break;
     case LayerType.Solid: {
-      const color = typeof layer.solidColor === 'string' ? layer.solidColor : '#000000';
+      const sc = layer.solidColor;
+      const color = sc ? `rgb(${Math.round(sc.r * 255)},${Math.round(sc.g * 255)},${Math.round(sc.b * 255)})` : '#000000';
       ctx.save();
       setWorld(ctx, world);
       ctx.globalAlpha = alpha;
