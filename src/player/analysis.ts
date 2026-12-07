@@ -137,7 +137,7 @@ function compute(env: AnalysisEnv, layer: LayerT, depth: number): LayerAnalysis 
     }
     case LayerContent.TextLayer: {
       const tl = textOf(layer)!;
-      if (tl.documents.length > 1 || tl.animators.length > 0) return NEVER;
+      if (tl.documents.length > 1 || tl.animators.length > 0 || (tl.path && containsAnimation(tl.path))) return NEVER;
       // Glyph shapes are laid out at render time; a rough size from the characters.
       const chars = String(tl.documents[0]?.text ?? '').length;
       return { isStatic: true, cost: COST.layer + chars * (COST.paint + 12 * COST.point) + masks * COST.mask };

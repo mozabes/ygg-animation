@@ -9,8 +9,11 @@ import { FillShape, FillShapeT } from '../ygg-animation/fill-shape.js';
 import { GradientFillShape, GradientFillShapeT } from '../ygg-animation/gradient-fill-shape.js';
 import { GradientStrokeShape, GradientStrokeShapeT } from '../ygg-animation/gradient-stroke-shape.js';
 import { GroupShape, GroupShapeT } from '../ygg-animation/group-shape.js';
+import { MergePathsShape, MergePathsShapeT } from '../ygg-animation/merge-paths-shape.js';
+import { OffsetPathShape, OffsetPathShapeT } from '../ygg-animation/offset-path-shape.js';
 import { PathShape, PathShapeT } from '../ygg-animation/path-shape.js';
 import { PolystarShape, PolystarShapeT } from '../ygg-animation/polystar-shape.js';
+import { PuckerBloatShape, PuckerBloatShapeT } from '../ygg-animation/pucker-bloat-shape.js';
 import { RectShape, RectShapeT } from '../ygg-animation/rect-shape.js';
 import { RepeaterShape, RepeaterShapeT } from '../ygg-animation/repeater-shape.js';
 import { RoundedCornersShape, RoundedCornersShapeT } from '../ygg-animation/rounded-corners-shape.js';
@@ -18,6 +21,8 @@ import { ShapeItem, unionToShapeItem, unionListToShapeItem } from '../ygg-animat
 import { StrokeShape, StrokeShapeT } from '../ygg-animation/stroke-shape.js';
 import { TransformShape, TransformShapeT } from '../ygg-animation/transform-shape.js';
 import { TrimShape, TrimShapeT } from '../ygg-animation/trim-shape.js';
+import { TwistShape, TwistShapeT } from '../ygg-animation/twist-shape.js';
+import { ZigZagShape, ZigZagShapeT } from '../ygg-animation/zig-zag-shape.js';
 
 
 /**
@@ -148,7 +153,7 @@ unpackTo(_o: ShapeT): void {
 export class ShapeT implements flatbuffers.IGeneratedObject {
 constructor(
   public itemType: ShapeItem = ShapeItem.NONE,
-  public item: EllipseShapeT|FillShapeT|GradientFillShapeT|GradientStrokeShapeT|GroupShapeT|PathShapeT|PolystarShapeT|RectShapeT|RepeaterShapeT|RoundedCornersShapeT|StrokeShapeT|TransformShapeT|TrimShapeT|null = null,
+  public item: EllipseShapeT|FillShapeT|GradientFillShapeT|GradientStrokeShapeT|GroupShapeT|MergePathsShapeT|OffsetPathShapeT|PathShapeT|PolystarShapeT|PuckerBloatShapeT|RectShapeT|RepeaterShapeT|RoundedCornersShapeT|StrokeShapeT|TransformShapeT|TrimShapeT|TwistShapeT|ZigZagShapeT|null = null,
   public uid: number = 0,
   public name: string|Uint8Array|null = null,
   public hidden: boolean = false

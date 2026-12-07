@@ -112,6 +112,8 @@ code { font-family: var(--mono); font-size: 0.88em; background: var(--paper-2); 
 .grid-3 > * { padding: 28px; border-right: 1px solid var(--ink); }
 .grid-3 > *:last-child { border-right: 0; }
 @media (max-width: 880px) { .grid-3 > * { border-right: 0; border-bottom: 1px solid var(--ink); } .grid-3 > *:last-child { border-bottom: 0; } }
+/* four steps: two by two, never three and one */
+@media (min-width: 640px) { .grid-4 { grid-template-columns: 1fr 1fr; } .grid-4 > *:nth-child(2n) { border-right: 0; } .grid-4 > *:nth-child(-n+2) { border-bottom: 1px solid var(--ink); } }
 .card h3 { margin-bottom: 10px; }
 .card p { color: var(--ink-2); margin: 0; font-size: 0.98rem; }
 .card .num { font: 600 0.78rem var(--mono); color: var(--hot); margin-bottom: 14px; display: block; }

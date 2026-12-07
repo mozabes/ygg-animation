@@ -1,0 +1,38 @@
+{
+  "name": "shapers",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "zig zag", "position": [55, 55],
+      "shapes": [
+        { "type": "ellipse", "size": [60, 60] },
+        { "type": "zigZag", "size": { "keys": [{ "t": 0, "v": 0, "ease": "easeInOut" }, { "t": 45, "v": 7, "ease": "easeInOut" }, { "t": 89, "v": 0 }] }, "ridges": 4, "point": "smooth" },
+        { "type": "fill", "color": "#e8452c" }
+      ]
+    },
+    {
+      "type": "shape", "name": "offset path", "position": [145, 55],
+      "shapes": [
+        { "type": "polystar", "points": 5, "outerRadius": 28, "innerRadius": 13 },
+        { "type": "offsetPath", "amount": { "keys": [{ "t": 0, "v": 0, "ease": "easeInOut" }, { "t": 45, "v": 9, "ease": "easeInOut" }, { "t": 89, "v": 0 }] }, "join": "round" },
+        { "type": "fill", "color": "#2748d6" }
+      ]
+    },
+    {
+      "type": "shape", "name": "pucker and bloat", "position": [55, 145],
+      "shapes": [
+        { "type": "rect", "size": [52, 52] },
+        { "type": "puckerBloat", "amount": { "keys": [{ "t": 0, "v": -50, "ease": "easeInOut" }, { "t": 45, "v": 50, "ease": "easeInOut" }, { "t": 89, "v": -50 }] } },
+        { "type": "fill", "color": "#f2b632" }
+      ]
+    },
+    {
+      "type": "shape", "name": "twist", "position": [145, 145],
+      "shapes": [
+        { "type": "rect", "size": [56, 56] },
+        { "type": "twist", "angle": { "keys": [{ "t": 0, "v": 0, "ease": "easeInOut" }, { "t": 45, "v": 140, "ease": "easeInOut" }, { "t": 89, "v": 0 }] } },
+        { "type": "fill", "color": "#2f9e6e" }
+      ]
+    }
+  ]
+}

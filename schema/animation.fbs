@@ -99,7 +99,17 @@ enum ExpressionLanguage : byte { JavaScript = 0 }
 
 /// Something a file needs that a reader may not have. A reader that lacks a feature the file lists must
 /// say so instead of drawing the file wrong.
-enum Feature : ubyte { Expressions = 1, Text = 2, Effects = 3 }
+enum Feature : ubyte {
+  Expressions = 1,
+  Text = 2,
+  Effects = 3,
+  /// Zig zag, offset path, pucker & bloat, twist, merge paths, mask feather, box text, text on a path.
+  Shaping = 4
+}
+
+enum ZigZagPoint : byte { Corner = 1, Smooth = 2 }
+
+enum MergeMode : byte { Merge = 1, Add = 2, Subtract = 3, Intersect = 4, Exclude = 5 }
 
 enum DashKind : byte {
   Dash = 0,
@@ -402,6 +412,37 @@ table RepeaterShape {
   end_opacity: ScalarValue;
 }
 
+/// Replaces each segment of the paths above it with `ridges` zig zags.
+table ZigZagShape {
+  /// How far the points stand off the path.
+  size: ScalarValue;
+  ridges: ScalarValue;
+  point: ZigZagPoint = Corner;
+}
+
+/// Grows (positive) or shrinks (negative) the paths above it.
+table OffsetPathShape {
+  amount: ScalarValue;
+  join: LineJoin = Miter;
+  miter_limit: ScalarValue;
+}
+
+/// Percent. Positive bloats (vertices pulled in, curves bulge), negative puckers.
+table PuckerBloatShape {
+  amount: ScalarValue;
+}
+
+/// Rotates the paths above it by `angle` degrees at `center`, less further out.
+table TwistShape {
+  angle: ScalarValue;
+  center: VectorValue;
+}
+
+/// Combines the paths above it into one.
+table MergePathsShape {
+  mode: MergeMode = Merge;
+}
+
 table GroupShape {
   shapes: [Shape];
   transform: Transform;
@@ -420,7 +461,12 @@ union ShapeItem {
   TransformShape,
   PolystarShape,
   RoundedCornersShape,
-  RepeaterShape
+  RepeaterShape,
+  ZigZagShape,
+  OffsetPathShape,
+  PuckerBloatShape,
+  TwistShape,
+  MergePathsShape
 }
 
 /// Wrapper to allow vectors of union types
@@ -447,6 +493,8 @@ table Mask {
   /// Grows (positive) or shrinks (negative) the mask outline, in pixels.
   expansion: ScalarValue;
   name: string;
+  /// Softens the edge: x and y widths in pixels.
+  feather: VectorValue;
 }
 
 // ─── Layers ─────────────────────────────────────────────────────────
@@ -486,6 +534,20 @@ table TextLayer {
   documents: [TextDocument];
   /// Per-character animators, applied in order.
   animators: [TextAnimator];
+  /// Lay the text along one of the layer's masks.
+  path: TextPath;
+}
+
+table TextPath {
+  /// Index into `Layer.masks`.
+  mask: int = 0;
+  first_margin: ScalarValue;
+  last_margin: ScalarValue;
+  reverse: bool = false;
+  /// Turn each character to follow the path.
+  perpendicular: bool = true;
+  /// Spread the characters over the whole path.
+  force_alignment: bool = false;
 }
 
 /// Draws nothing; exists to be a parent.
@@ -556,6 +618,10 @@ table TextDocument {
   stroke_width: float = 0.0;
   /// Draw the stroke over the fill (default is under it).
   stroke_over_fill: bool = false;
+  /// Box (paragraph) text: [width, height] of the box lines wrap inside. Empty means point text.
+  box_size: [float];
+  /// [x, y] of the box's top left corner.
+  box_position: [float];
 }
 
 /// A text animator: a range selector decides how much of the transform and paint changes below

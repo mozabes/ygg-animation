@@ -6,6 +6,7 @@ import * as flatbuffers from 'flatbuffers';
 
 import { TextAnimator, TextAnimatorT } from '../ygg-animation/text-animator.js';
 import { TextDocument, TextDocumentT } from '../ygg-animation/text-document.js';
+import { TextPath, TextPathT } from '../ygg-animation/text-path.js';
 
 
 /**
@@ -55,8 +56,16 @@ animatorsLength():number {
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
+/**
+ * Lay the text along one of the layer's masks.
+ */
+path(obj?:TextPath):TextPath|null {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? (obj || new TextPath()).__init(this.bb!.__indirect(this.bb_pos + offset), this.bb!) : null;
+}
+
 static startTextLayer(builder:flatbuffers.Builder) {
-  builder.startObject(2);
+  builder.startObject(3);
 }
 
 static addDocuments(builder:flatbuffers.Builder, documentsOffset:flatbuffers.Offset) {
@@ -91,22 +100,21 @@ static startAnimatorsVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
+static addPath(builder:flatbuffers.Builder, pathOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(2, pathOffset, 0);
+}
+
 static endTextLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createTextLayer(builder:flatbuffers.Builder, documentsOffset:flatbuffers.Offset, animatorsOffset:flatbuffers.Offset):flatbuffers.Offset {
-  TextLayer.startTextLayer(builder);
-  TextLayer.addDocuments(builder, documentsOffset);
-  TextLayer.addAnimators(builder, animatorsOffset);
-  return TextLayer.endTextLayer(builder);
-}
 
 unpack(): TextLayerT {
   return new TextLayerT(
     this.bb!.createObjList<TextDocument, TextDocumentT>(this.documents.bind(this), this.documentsLength()),
-    this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.animators.bind(this), this.animatorsLength())
+    this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.animators.bind(this), this.animatorsLength()),
+    (this.path() !== null ? this.path()!.unpack() : null)
   );
 }
 
@@ -114,23 +122,28 @@ unpack(): TextLayerT {
 unpackTo(_o: TextLayerT): void {
   _o.documents = this.bb!.createObjList<TextDocument, TextDocumentT>(this.documents.bind(this), this.documentsLength());
   _o.animators = this.bb!.createObjList<TextAnimator, TextAnimatorT>(this.animators.bind(this), this.animatorsLength());
+  _o.path = (this.path() !== null ? this.path()!.unpack() : null);
 }
 }
 
 export class TextLayerT implements flatbuffers.IGeneratedObject {
 constructor(
   public documents: (TextDocumentT)[] = [],
-  public animators: (TextAnimatorT)[] = []
+  public animators: (TextAnimatorT)[] = [],
+  public path: TextPathT|null = null
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const documents = TextLayer.createDocumentsVector(builder, builder.createObjectOffsetList(this.documents));
   const animators = TextLayer.createAnimatorsVector(builder, builder.createObjectOffsetList(this.animators));
+  const path = (this.path !== null ? this.path!.pack(builder) : 0);
 
-  return TextLayer.createTextLayer(builder,
-    documents,
-    animators
-  );
+  TextLayer.startTextLayer(builder);
+  TextLayer.addDocuments(builder, documents);
+  TextLayer.addAnimators(builder, animators);
+  TextLayer.addPath(builder, path);
+
+  return TextLayer.endTextLayer(builder);
 }
 }

@@ -9,5 +9,10 @@
 export enum Feature {
   Expressions = 1,
   Text = 2,
-  Effects = 3
+  Effects = 3,
+
+  /**
+   * Zig zag, offset path, pucker & bloat, twist, merge paths, mask feather, box text, text on a path.
+   */
+  Shaping = 4
 }

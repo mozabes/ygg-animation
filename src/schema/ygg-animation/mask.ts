@@ -6,11 +6,14 @@ import * as flatbuffers from 'flatbuffers';
 
 import { AnimatedPath, AnimatedPathT } from '../ygg-animation/animated-path.js';
 import { AnimatedScalar, AnimatedScalarT } from '../ygg-animation/animated-scalar.js';
+import { AnimatedVector, AnimatedVectorT } from '../ygg-animation/animated-vector.js';
 import { MaskMode } from '../ygg-animation/mask-mode.js';
 import { PathValue, unionToPathValue, unionListToPathValue } from '../ygg-animation/path-value.js';
 import { ScalarValue, unionToScalarValue, unionListToScalarValue } from '../ygg-animation/scalar-value.js';
 import { StaticPath, StaticPathT } from '../ygg-animation/static-path.js';
 import { StaticScalar, StaticScalarT } from '../ygg-animation/static-scalar.js';
+import { StaticVector, StaticVectorT } from '../ygg-animation/static-vector.js';
+import { VectorValue, unionToVectorValue, unionListToVectorValue } from '../ygg-animation/vector-value.js';
 
 
 export class Mask implements flatbuffers.IUnpackableObject<MaskT> {
@@ -89,8 +92,21 @@ name(optionalEncoding?:any):string|Uint8Array|null {
   return offset ? this.bb!.__string(this.bb_pos + offset, optionalEncoding) : null;
 }
 
+featherType():VectorValue {
+  const offset = this.bb!.__offset(this.bb_pos, 24);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : VectorValue.NONE;
+}
+
+/**
+ * Softens the edge: x and y widths in pixels.
+ */
+feather<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 26);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
 static startMask(builder:flatbuffers.Builder) {
-  builder.startObject(10);
+  builder.startObject(12);
 }
 
 static addUid(builder:flatbuffers.Builder, uid:number) {
@@ -133,12 +149,20 @@ static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
   builder.addFieldOffset(9, nameOffset, 0);
 }
 
+static addFeatherType(builder:flatbuffers.Builder, featherType:VectorValue) {
+  builder.addFieldInt8(10, featherType, VectorValue.NONE);
+}
+
+static addFeather(builder:flatbuffers.Builder, featherOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(11, featherOffset, 0);
+}
+
 static endMask(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createMask(builder:flatbuffers.Builder, uid:number, pathType:PathValue, pathOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, mode:MaskMode, inverted:boolean, expansionType:ScalarValue, expansionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createMask(builder:flatbuffers.Builder, uid:number, pathType:PathValue, pathOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, mode:MaskMode, inverted:boolean, expansionType:ScalarValue, expansionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, featherType:VectorValue, featherOffset:flatbuffers.Offset):flatbuffers.Offset {
   Mask.startMask(builder);
   Mask.addUid(builder, uid);
   Mask.addPathType(builder, pathType);
@@ -150,6 +174,8 @@ static createMask(builder:flatbuffers.Builder, uid:number, pathType:PathValue, p
   Mask.addExpansionType(builder, expansionType);
   Mask.addExpansion(builder, expansionOffset);
   Mask.addName(builder, nameOffset);
+  Mask.addFeatherType(builder, featherType);
+  Mask.addFeather(builder, featherOffset);
   return Mask.endMask(builder);
 }
 
@@ -176,7 +202,13 @@ unpack(): MaskT {
       if(temp === null) { return null; }
       return temp.unpack()
   })(),
-    this.name()
+    this.name(),
+    this.featherType(),
+    (() => {
+      const temp = unionToVectorValue(this.featherType(), this.feather.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })()
   );
 }
 
@@ -204,6 +236,12 @@ unpackTo(_o: MaskT): void {
       return temp.unpack()
   })();
   _o.name = this.name();
+  _o.featherType = this.featherType();
+  _o.feather = (() => {
+      const temp = unionToVectorValue(this.featherType(), this.feather.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
 }
 }
 
@@ -218,7 +256,9 @@ constructor(
   public inverted: boolean = false,
   public expansionType: ScalarValue = ScalarValue.NONE,
   public expansion: AnimatedScalarT|StaticScalarT|null = null,
-  public name: string|Uint8Array|null = null
+  public name: string|Uint8Array|null = null,
+  public featherType: VectorValue = VectorValue.NONE,
+  public feather: AnimatedVectorT|StaticVectorT|null = null
 ){}
 
 
@@ -227,6 +267,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const opacity = builder.createObjectOffset(this.opacity);
   const expansion = builder.createObjectOffset(this.expansion);
   const name = (this.name !== null ? builder.createString(this.name!) : 0);
+  const feather = builder.createObjectOffset(this.feather);
 
   return Mask.createMask(builder,
     this.uid,
@@ -238,7 +279,9 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.inverted,
     this.expansionType,
     expansion,
-    name
+    name,
+    this.featherType,
+    feather
   );
 }
 }

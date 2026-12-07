@@ -132,6 +132,11 @@ const POLYSTAR: Spec = {
   },
 };
 const ROUNDED: Spec = { name: 'roundedCorners', make: () => new S.RoundedCornersShapeT(), fields: { radius: scalar } };
+const ZIGZAG: Spec = { name: 'zigZag', make: () => new S.ZigZagShapeT(), fields: { size: scalar, ridges: scalar, point: en(S.ZigZagPoint) } };
+const OFFSET_PATH: Spec = { name: 'offsetPath', make: () => new S.OffsetPathShapeT(), fields: { amount: scalar, join: en(S.LineJoin), miterLimit: scalar } };
+const PUCKER_BLOAT: Spec = { name: 'puckerBloat', make: () => new S.PuckerBloatShapeT(), fields: { amount: scalar } };
+const TWIST: Spec = { name: 'twist', make: () => new S.TwistShapeT(), fields: { angle: scalar, center: vector } };
+const MERGE_PATHS: Spec = { name: 'mergePaths', make: () => new S.MergePathsShapeT(), fields: { mode: en(S.MergeMode) } };
 const REPEATER: Spec = {
   name: 'repeater',
   make: () => new S.RepeaterShapeT(),
@@ -155,6 +160,11 @@ export const SHAPE_KINDS: { name: string; type: S.ShapeItem; spec: Spec }[] = [
   { name: 'polystar', type: S.ShapeItem.PolystarShape, spec: POLYSTAR },
   { name: 'roundedCorners', type: S.ShapeItem.RoundedCornersShape, spec: ROUNDED },
   { name: 'repeater', type: S.ShapeItem.RepeaterShape, spec: REPEATER },
+  { name: 'zigZag', type: S.ShapeItem.ZigZagShape, spec: ZIGZAG },
+  { name: 'offsetPath', type: S.ShapeItem.OffsetPathShape, spec: OFFSET_PATH },
+  { name: 'puckerBloat', type: S.ShapeItem.PuckerBloatShape, spec: PUCKER_BLOAT },
+  { name: 'twist', type: S.ShapeItem.TwistShape, spec: TWIST },
+  { name: 'mergePaths', type: S.ShapeItem.MergePathsShape, spec: MERGE_PATHS },
 ];
 
 /** A Shape is a union wrapper; it is read and written by hand (see ygga.ts). */
@@ -165,7 +175,7 @@ export const SHAPE: Spec = { name: 'shape', make: () => new S.ShapeT(), fields: 
 export const MASK: Spec = {
   name: 'mask',
   make: () => new S.MaskT(),
-  fields: { path: { kind: { k: 'path' } }, opacity: scalar, mode: en(S.MaskMode), inverted: bool, expansion: scalar, name: str },
+  fields: { path: { kind: { k: 'path' } }, opacity: scalar, mode: en(S.MaskMode), inverted: bool, expansion: scalar, feather: vector, name: str },
 };
 
 const TEXT_DOCUMENT: Spec = {
@@ -175,6 +185,7 @@ const TEXT_DOCUMENT: Spec = {
     t: { key: 'time', kind: { k: 'num' } }, text: { ...str, required: true }, font: str, size: num,
     justify: en(S.TextJustify), tracking: num, lineHeight: num, baselineShift: num,
     fill: { kind: { k: 'rgb' } }, stroke: { kind: { k: 'rgb' } }, strokeWidth: num, strokeOverFill: bool,
+    boxSize: { kind: { k: 'floats' } }, boxPosition: { kind: { k: 'floats' } },
   },
 };
 
@@ -189,6 +200,12 @@ const TEXT_ANIMATOR: Spec = {
     fillColor: color, strokeColor: color, strokeWidth: scalar, tracking: scalar, smoothness: scalar,
   },
   inline: { key: 'transform', always: false },
+};
+
+const TEXT_PATH: Spec = {
+  name: 'textPath',
+  make: () => new S.TextPathT(),
+  fields: { mask: num, firstMargin: scalar, lastMargin: scalar, reverse: bool, perpendicular: bool, forceAlignment: bool },
 };
 
 const EFFECT_CONTROL: Spec = {
@@ -235,7 +252,7 @@ export const LAYER_KINDS: { name: string; content: S.LayerContent; spec: Spec; a
   },
   {
     name: 'text', content: S.LayerContent.TextLayer,
-    spec: { name: 'textLayer', make: () => new S.TextLayerT(), fields: { documents: list(() => TEXT_DOCUMENT), animators: list(() => TEXT_ANIMATOR) } },
+    spec: { name: 'textLayer', make: () => new S.TextLayerT(), fields: { documents: list(() => TEXT_DOCUMENT), animators: list(() => TEXT_ANIMATOR), path: tbl(() => TEXT_PATH) } },
   },
   { name: 'null', content: S.LayerContent.NullLayer, spec: { name: 'nullLayer', make: () => new S.NullLayerT(), fields: {} } },
 ];

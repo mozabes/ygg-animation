@@ -8,7 +8,7 @@
  * shape modifiers are dropped; everything the player can draw is carried through.
  */
 import * as flatbuffers from 'flatbuffers';
-import { AnimationT, AnimatedScalarT, AnimatedVectorT, AnimatedColorT, AnimatedPathT, StaticScalarT, StaticVectorT, StaticColorT, StaticPathT, ScalarKeyframeT, VectorKeyframeT, ColorKeyframeT, PathKeyframeT, GradientKeyframeT, BezierHandleT, TransformT, LayerT, ShapeT, GroupShapeT, RectShapeT, EllipseShapeT, PathShapeT, FillShapeT, StrokeShapeT, GradientFillShapeT, GradientStrokeShapeT, TrimShapeT, TransformShapeT, PolystarShapeT, RoundedCornersShapeT, RepeaterShapeT, DashT, MaskT, PrecompT, ImageAssetT, FontT, GlyphT, TextDocumentT, TextAnimatorT, EffectT, EffectControlT, ExpressionT } from '../schema/ygg-animation.js';
+import { AnimationT, AnimatedScalarT, AnimatedVectorT, AnimatedColorT, AnimatedPathT, StaticScalarT, StaticVectorT, StaticColorT, StaticPathT, ScalarKeyframeT, VectorKeyframeT, ColorKeyframeT, PathKeyframeT, GradientKeyframeT, BezierHandleT, TransformT, LayerT, ShapeT, GroupShapeT, RectShapeT, EllipseShapeT, PathShapeT, FillShapeT, StrokeShapeT, GradientFillShapeT, GradientStrokeShapeT, TrimShapeT, TransformShapeT, PolystarShapeT, RoundedCornersShapeT, RepeaterShapeT, DashT, MaskT, ZigZagShapeT, OffsetPathShapeT, PuckerBloatShapeT, TwistShapeT, MergePathsShapeT, TextPathT, PrecompT, ImageAssetT, FontT, GlyphT, TextDocumentT, TextAnimatorT, EffectT, EffectControlT, ExpressionT } from '../schema/ygg-animation.js';
 import {
   LayerContent,
   ShapeLayerT,
@@ -33,6 +33,8 @@ import {
   PolystarType,
   RepeaterComposite,
   DashKind,
+  ZigZagPoint,
+  MergeMode,
   MarkerT,
   RgbaT,
   ColorStopT,
@@ -314,14 +316,6 @@ function convertTransform(ks: any): TransformT {
 
 // ─── Shapes ────────────────────────────────────────────────────────────
 
-const UNSUPPORTED_SHAPES: Record<string, string> = {
-  mm: 'merge paths',
-  pb: 'pucker & bloat',
-  zz: 'zig zag',
-  op: 'offset path',
-  tw: 'twist',
-};
-
 function shape(itemType: ShapeItem, item: ShapeT['item']): ShapeT {
   return new ShapeT(itemType, item);
 }
@@ -509,6 +503,35 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
       const r = convertScalarProp(s.r, 0);
       return shape(ShapeItem.RoundedCornersShape, new RoundedCornersShapeT(r.type, r.value));
     }
+    case 'zz': {
+      const size = convertScalarProp(s.s, 0);
+      const ridges = convertScalarProp(s.r, 0);
+      // `pt` is a property in Lottie, but it is a switch: take its first value.
+      const pt = Array.isArray(s.pt?.k) ? s.pt.k[0]?.s?.[0] ?? s.pt.k[0] : s.pt?.k;
+      return shape(ShapeItem.ZigZagShape, make(ZigZagShapeT, {
+        sizeType: size.type, size: size.value, ridgesType: ridges.type, ridges: ridges.value,
+        point: pt === 2 ? ZigZagPoint.Smooth : ZigZagPoint.Corner,
+      }));
+    }
+    case 'op': {
+      const a = convertScalarProp(s.a, 0);
+      const ml = convertScalarProp(s.ml, 4);
+      const join = s.lj === 2 ? LineJoin.Round : s.lj === 3 ? LineJoin.Bevel : LineJoin.Miter;
+      return shape(ShapeItem.OffsetPathShape, make(OffsetPathShapeT, {
+        amountType: a.type, amount: a.value, join, miterLimitType: ml.type, miterLimit: ml.value,
+      }));
+    }
+    case 'pb': {
+      const a = convertScalarProp(s.a, 0);
+      return shape(ShapeItem.PuckerBloatShape, make(PuckerBloatShapeT, { amountType: a.type, amount: a.value }));
+    }
+    case 'tw': {
+      const a = convertScalarProp(s.a, 0);
+      const c = convertVectorProp(s.c);
+      return shape(ShapeItem.TwistShape, make(TwistShapeT, { angleType: a.type, angle: a.value, centerType: c.type, center: c.value }));
+    }
+    case 'mm':
+      return shape(ShapeItem.MergePathsShape, make(MergePathsShapeT, { mode: s.mm >= 1 && s.mm <= 5 ? s.mm : MergeMode.Merge }));
     case 'rp': {
       const c = convertScalarProp(s.c, 1);
       const o = convertScalarProp(s.o, 0);
@@ -524,7 +547,7 @@ function convertShapeItem(s: any, opts: ConvertOptions): ShapeT | null {
     case 'tr':
       return shape(ShapeItem.TransformShape, new TransformShapeT(convertTransform(s)));
     default:
-      opts.onUnsupported?.(UNSUPPORTED_SHAPES[s.ty] ?? `shape type "${s.ty}"`);
+      opts.onUnsupported?.(`shape type "${s.ty}"`);
       return null;
   }
 }
@@ -583,7 +606,10 @@ function convertMask(m: any): MaskT | null {
   const path = convertPathProp(m.pt);
   const opacity = convertScalarProp(m.o, 100);
   const x = optionalScalar(m.x);
+  const f = m.f ? convertVectorProp(m.f) : { type: VectorValue.NONE, value: null };
+  const feathered = f.type === VectorValue.AnimatedVector || (f.type === VectorValue.StaticVector && ((f.value as StaticVectorT).x !== 0 || (f.value as StaticVectorT).y !== 0));
   return make(MaskT, {
+    ...(feathered ? { featherType: f.type, feather: f.value } : {}),
     pathType: path.type, path: path.value, opacityType: opacity.type, opacity: opacity.value,
     mode: MASK_MODES[m.mode] ?? MaskMode.Add, inverted: m.inv === true, expansionType: x.type, expansion: x.value,
   });
@@ -634,7 +660,6 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
   if (l.ty === 5) {
     if (l.t?.m?.g > 1 && (l.t?.a ?? []).some(isLiveAnimator)) opts.onUnsupported?.('text anchor grouping other than characters (treated as characters)');
     for (const a of l.t?.a ?? []) for (const k of ['bl', 'fh', 'fs', 'fb']) if (a.a?.[k]) opts.onUnsupported?.(`text animator property ${k}`);
-    if (l.t?.p?.m !== undefined && Object.keys(l.t.p).length) opts.onUnsupported?.('text on a path (text is drawn straight)');
   }
   const expressions: ExpressionT[] = [];
   sink = expressions;
@@ -697,7 +722,7 @@ function layerContent(l: LottieLayer, tm: { type: ScalarValue; value: any } | nu
     case 5:
       return {
         contentType: LayerContent.TextLayer,
-        content: new TextLayerT(convertTextDocuments(l.t), (l.t?.a ?? []).filter(isLiveAnimator).map(convertTextAnimator)),
+        content: new TextLayerT(convertTextDocuments(l.t), (l.t?.a ?? []).filter(isLiveAnimator).map(convertTextAnimator), convertTextPath(l.t?.p)),
       };
     default:
       return { contentType: LayerContent.NullLayer, content: new NullLayerT() };
@@ -759,6 +784,19 @@ function convertTextAnimator(a: any): TextAnimatorT {
   });
 }
 
+/** Lottie's `t.p`: which mask the text follows. Its switches may be plain values or properties. */
+function convertTextPath(p: any): TextPathT | null {
+  if (p?.m === undefined) return null;
+  const on = (v: any, dflt: boolean) => (v === undefined ? dflt : Boolean(typeof v === 'object' ? v.k : v));
+  const first = optionalScalar(p.f);
+  const last = optionalScalar(p.l);
+  return make(TextPathT, {
+    mask: p.m,
+    firstMarginType: first.type, firstMargin: first.value, lastMarginType: last.type, lastMargin: last.value,
+    reverse: on(p.r, false), perpendicular: on(p.p, true), forceAlignment: on(p.a, false),
+  });
+}
+
 function convertTextDocuments(t: any): TextDocumentT[] {
   const frames: any[] = t?.d?.k ?? [];
   return frames.map((kf) => {
@@ -776,6 +814,8 @@ function convertTextDocuments(t: any): TextDocumentT[] {
       stroke: Array.isArray(d.sc) ? new RgbaT(d.sc[0] ?? 0, d.sc[1] ?? 0, d.sc[2] ?? 0, 1) : null,
       strokeWidth: d.sw ?? 0,
       strokeOverFill: d.of === true,
+      boxSize: Array.isArray(d.sz) ? [d.sz[0] ?? 0, d.sz[1] ?? 0] : [],
+      boxPosition: Array.isArray(d.sz) ? [d.ps?.[0] ?? 0, d.ps?.[1] ?? 0] : [],
     });
   });
 }

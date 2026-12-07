@@ -1,0 +1,21 @@
+{
+  "name": "mask feather",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "solid", "name": "spotlight", "width": 200, "height": 200, "color": "#2748d6",
+      "masks": [
+        {
+          "mode": "add",
+          "feather": { "keys": [{ "t": 0, "v": [0, 0], "ease": "easeInOut" }, { "t": 45, "v": [50, 50], "ease": "easeInOut" }, { "t": 89, "v": [0, 0] }] },
+          "path": { "closed": true, "points": [
+            { "p": [100, 40], "in": [-33, 0], "out": [33, 0] },
+            { "p": [160, 100], "in": [0, -33], "out": [0, 33] },
+            { "p": [100, 160], "in": [33, 0], "out": [-33, 0] },
+            { "p": [40, 100], "in": [0, 33], "out": [0, -33] }
+          ] }
+        }
+      ]
+    }
+  ]
+}

@@ -111,7 +111,8 @@
     "dist",
     "dist-cli",
     "bin",
-    "schema"
+    "schema",
+    "skills"
   ],
   "sideEffects": [
     "./dist/element.js"

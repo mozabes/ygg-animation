@@ -111,8 +111,44 @@ strokeOverFill():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+/**
+ * Box (paragraph) text: [width, height] of the box lines wrap inside. Empty means point text.
+ */
+boxSize(index: number):number|null {
+  const offset = this.bb!.__offset(this.bb_pos, 28);
+  return offset ? this.bb!.readFloat32(this.bb!.__vector(this.bb_pos + offset) + index * 4) : 0;
+}
+
+boxSizeLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 28);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+boxSizeArray():Float32Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 28);
+  return offset ? new Float32Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+}
+
+/**
+ * [x, y] of the box's top left corner.
+ */
+boxPosition(index: number):number|null {
+  const offset = this.bb!.__offset(this.bb_pos, 30);
+  return offset ? this.bb!.readFloat32(this.bb!.__vector(this.bb_pos + offset) + index * 4) : 0;
+}
+
+boxPositionLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 30);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+boxPositionArray():Float32Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 30);
+  return offset ? new Float32Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+}
+
 static startTextDocument(builder:flatbuffers.Builder) {
-  builder.startObject(12);
+  builder.startObject(14);
 }
 
 static addTime(builder:flatbuffers.Builder, time:number) {
@@ -163,6 +199,48 @@ static addStrokeOverFill(builder:flatbuffers.Builder, strokeOverFill:boolean) {
   builder.addFieldInt8(11, +strokeOverFill, +false);
 }
 
+static addBoxSize(builder:flatbuffers.Builder, boxSizeOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(12, boxSizeOffset, 0);
+}
+
+static createBoxSizeVector(builder:flatbuffers.Builder, data:number[]|Float32Array):flatbuffers.Offset;
+/**
+ * @deprecated This Uint8Array overload will be removed in the future.
+ */
+static createBoxSizeVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
+static createBoxSizeVector(builder:flatbuffers.Builder, data:number[]|Float32Array|Uint8Array):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addFloat32(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startBoxSizeVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
+static addBoxPosition(builder:flatbuffers.Builder, boxPositionOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(13, boxPositionOffset, 0);
+}
+
+static createBoxPositionVector(builder:flatbuffers.Builder, data:number[]|Float32Array):flatbuffers.Offset;
+/**
+ * @deprecated This Uint8Array overload will be removed in the future.
+ */
+static createBoxPositionVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
+static createBoxPositionVector(builder:flatbuffers.Builder, data:number[]|Float32Array|Uint8Array):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addFloat32(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startBoxPositionVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
 static endTextDocument(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -182,7 +260,9 @@ unpack(): TextDocumentT {
     (this.fill() !== null ? this.fill()!.unpack() : null),
     (this.stroke() !== null ? this.stroke()!.unpack() : null),
     this.strokeWidth(),
-    this.strokeOverFill()
+    this.strokeOverFill(),
+    this.bb!.createScalarList<number>(this.boxSize.bind(this), this.boxSizeLength()),
+    this.bb!.createScalarList<number>(this.boxPosition.bind(this), this.boxPositionLength())
   );
 }
 
@@ -200,6 +280,8 @@ unpackTo(_o: TextDocumentT): void {
   _o.stroke = (this.stroke() !== null ? this.stroke()!.unpack() : null);
   _o.strokeWidth = this.strokeWidth();
   _o.strokeOverFill = this.strokeOverFill();
+  _o.boxSize = this.bb!.createScalarList<number>(this.boxSize.bind(this), this.boxSizeLength());
+  _o.boxPosition = this.bb!.createScalarList<number>(this.boxPosition.bind(this), this.boxPositionLength());
 }
 }
 
@@ -216,13 +298,17 @@ constructor(
   public fill: RgbaT|null = null,
   public stroke: RgbaT|null = null,
   public strokeWidth: number = 0.0,
-  public strokeOverFill: boolean = false
+  public strokeOverFill: boolean = false,
+  public boxSize: (number)[] = [],
+  public boxPosition: (number)[] = []
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const text = (this.text !== null ? builder.createString(this.text!) : 0);
   const font = (this.font !== null ? builder.createString(this.font!) : 0);
+  const boxSize = TextDocument.createBoxSizeVector(builder, this.boxSize);
+  const boxPosition = TextDocument.createBoxPositionVector(builder, this.boxPosition);
 
   TextDocument.startTextDocument(builder);
   TextDocument.addTime(builder, this.time);
@@ -237,6 +323,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   TextDocument.addStroke(builder, (this.stroke !== null ? this.stroke!.pack(builder) : 0));
   TextDocument.addStrokeWidth(builder, this.strokeWidth);
   TextDocument.addStrokeOverFill(builder, this.strokeOverFill);
+  TextDocument.addBoxSize(builder, boxSize);
+  TextDocument.addBoxPosition(builder, boxPosition);
 
   return TextDocument.endTextDocument(builder);
 }

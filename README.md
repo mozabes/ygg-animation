@@ -115,10 +115,15 @@ const bytes = convertLottieToYgganim(json, { onUnsupported: (f) => console.warn(
 | Keyframes | bezier easing, per-axis easing, hold keyframes, motion paths (constant speed along the curve), the legacy `s` / `e` keyframe format |
 | Shapes | rectangle (with roundness and direction), ellipse, path, star, polygon |
 | Styles | fill, stroke (caps, joins, miter, dashes with animated offset), linear and radial gradients (opacity stops, radial highlight, animated stops), fill rules |
-| Modifiers | trim paths (exact, simultaneous or individually, with offset), round corners, repeater (copies, offset, transform, opacity, above / below) |
-| Masks | add, subtract, intersect, difference; inverted; opacity; expansion |
+| Modifiers | trim paths (exact, simultaneous or individually, with offset), round corners, repeater (copies, offset, transform, opacity, above / below), zig zag, offset path, pucker & bloat, twist\*, merge paths\* |
+| Masks | add, subtract, intersect, difference; inverted; opacity; expansion; feather\* |
 | Mattes | alpha, inverted alpha, luma, inverted luma; matte source by index (`tp`) or the layer above |
 | Compositing | blend modes; layers with masks, mattes or partial opacity are composited in isolation, as After Effects does |
+
+\* Not checked against After Effects, and lottie-web does not draw them, so there is no reference. Feather blurs
+the edge with one radius (x and y are averaged) and needs canvas `filter` (older Safari draws a hard edge). Merge
+paths turns curves into fine polygons. The Rust runtime refuses files that use any of zig zag, offset path, pucker &
+bloat, twist, merge paths, feather, box text or text on a path.
 
 Fills and strokes follow Lottie's stacking rules: a style applies to every shape above it in
 its group (and nested groups), styles draw bottom-up, and a stroke keeps its group's scale
@@ -129,8 +134,9 @@ fonts, size, justification, tracking, line height, fill and stroke, and per-char
 (range selector with all six shapes, easing and smoothness; position, anchor, scale, rotation, skew,
 opacity, fill and stroke color, stroke width, tracking). A font the file has no outlines for is drawn
 with the browser's font through `fillText`, without animators. Randomized range selectors use a
-fixed shuffle (lottie-web uses `Math.random`, so its own output differs run to run). Not done: text
-on a path, box text, anchor grouping other than characters, hue/saturation/brightness animators.
+fixed shuffle (lottie-web uses `Math.random`, so its own output differs run to run). Box text wraps at spaces, and a
+text layer can follow one of its masks (no wrapping then; the browser-font fallback does not follow paths).
+Not done: anchor grouping other than characters, hue/saturation/brightness animators.
 
 ## Expressions
 
@@ -217,8 +223,7 @@ the core player (`createPlayer(canvas, bytes, { overrides })`, `player.setOverri
 `player.read(layer, path)`). The value a property has is: keyframes, then its expression, then its
 override. Changing `overrides` redraws without rebuilding anything.
 
-Not supported (the converter drops them and reports each through `onUnsupported`): layer effects (their controls are kept for expressions), merge paths,
-pucker & bloat, zig zag, offset path, twist, mask feather, and 3D (3D layers play flattened).
+Not supported (the converter drops them and reports each through `onUnsupported`): layer effects (their controls are kept for expressions), and 3D (3D layers play flattened).
 
 ## Formats and numbers
 
@@ -318,10 +323,14 @@ their names (`"multiply"`, `"alpha"`).
 
 ```bash
 npx ygga ball.ygga          # -> ball.yggab
+npx ygga --preview ball.ygga  # ball.preview.png: six frames side by side (needs Chrome or Chromium)
 npx ygga --check ball.ygga  # every problem, with its path and a "did you mean"; also broken parents,
                             # missing precomps, precomp loops and keyframes out of order
 npx ygga --text anim.json   # Lottie (or .yggab) -> readable anim.ygga
 ```
+
+Agents: the package ships a skill, `skills/ygga/SKILL.md`, that teaches writing, checking, previewing and
+building `.ygga`. For Claude Code, copy that folder into `.claude/skills/`.
 
 ```ts
 import { parseYgga, stringifyYgga, createPlayerFromAnimation } from 'ygg-animation';

@@ -9,7 +9,7 @@ import { Feature, LayerContent, ShapeItem, type AnimationT, type LayerT, type Sh
 export const FORMAT_VERSION = 1;
 
 /** Features this build can draw. A file that lists any other is refused. */
-export const SUPPORTED_FEATURES: readonly Feature[] = [Feature.Expressions, Feature.Text, Feature.Effects];
+export const SUPPORTED_FEATURES: readonly Feature[] = [Feature.Expressions, Feature.Text, Feature.Effects, Feature.Shaping];
 
 function eachLayer(anim: AnimationT): LayerT[] {
   return [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)];
@@ -76,6 +76,20 @@ export function quantizePaths(anim: AnimationT): AnimationT {
   return anim;
 }
 
+const SHAPING_ITEMS = new Set<ShapeItem>([ShapeItem.ZigZagShape, ShapeItem.OffsetPathShape, ShapeItem.PuckerBloatShape, ShapeItem.TwistShape, ShapeItem.MergePathsShape]);
+
+/** Anything `Feature.Shaping` covers. */
+function usesShaping(layer: LayerT): boolean {
+  if (layer.masks.some((m) => m.feather)) return true;
+  if (layer.contentType === LayerContent.TextLayer) {
+    const text = layer.content as unknown as { path: unknown; documents: { boxSize: number[] }[] };
+    if (text.path || text.documents.some((d) => d.boxSize.length)) return true;
+  }
+  let found = false;
+  eachShape(shapesOf(layer), (s) => (found ||= SHAPING_ITEMS.has(s.itemType)));
+  return found;
+}
+
 /**
  * Set the format version, the required features and `expressionsBaked`. The Lottie converter, the
  * `.ygga` reader and the baker all end by calling this.
@@ -86,6 +100,7 @@ export function finalizeAnimation(anim: AnimationT): AnimationT {
   if (layers.some((l) => l.expressions.length > 0)) features.add(Feature.Expressions);
   if (layers.some((l) => l.contentType === LayerContent.TextLayer)) features.add(Feature.Text);
   if (layers.some((l) => l.effects.length > 0)) features.add(Feature.Effects);
+  if (layers.some(usesShaping)) features.add(Feature.Shaping);
   anim.formatVersion = FORMAT_VERSION;
   anim.requiredFeatures = [...features].sort((a, b) => a - b);
   anim.expressionsBaked = !features.has(Feature.Expressions) && anim.expressionsBaked;
@@ -94,7 +109,7 @@ export function finalizeAnimation(anim: AnimationT): AnimationT {
 
 /** Throws if the file needs something this build cannot do. */
 export function checkSupported(anim: AnimationT): void {
-  const names: Record<number, string> = { [Feature.Expressions]: 'expressions', [Feature.Text]: 'text', [Feature.Effects]: 'effects' };
+  const names: Record<number, string> = { [Feature.Expressions]: 'expressions', [Feature.Text]: 'text', [Feature.Effects]: 'effects', [Feature.Shaping]: 'shaping' };
   for (const f of anim.requiredFeatures) {
     if (!SUPPORTED_FEATURES.includes(f)) throw new Error(`This file needs a feature this player does not have (${names[f] ?? `#${f}`}); update ygg-animation`);
   }

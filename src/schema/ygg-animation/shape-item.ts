@@ -7,14 +7,19 @@ import { FillShape, FillShapeT } from '../ygg-animation/fill-shape.js';
 import { GradientFillShape, GradientFillShapeT } from '../ygg-animation/gradient-fill-shape.js';
 import { GradientStrokeShape, GradientStrokeShapeT } from '../ygg-animation/gradient-stroke-shape.js';
 import { GroupShape, GroupShapeT } from '../ygg-animation/group-shape.js';
+import { MergePathsShape, MergePathsShapeT } from '../ygg-animation/merge-paths-shape.js';
+import { OffsetPathShape, OffsetPathShapeT } from '../ygg-animation/offset-path-shape.js';
 import { PathShape, PathShapeT } from '../ygg-animation/path-shape.js';
 import { PolystarShape, PolystarShapeT } from '../ygg-animation/polystar-shape.js';
+import { PuckerBloatShape, PuckerBloatShapeT } from '../ygg-animation/pucker-bloat-shape.js';
 import { RectShape, RectShapeT } from '../ygg-animation/rect-shape.js';
 import { RepeaterShape, RepeaterShapeT } from '../ygg-animation/repeater-shape.js';
 import { RoundedCornersShape, RoundedCornersShapeT } from '../ygg-animation/rounded-corners-shape.js';
 import { StrokeShape, StrokeShapeT } from '../ygg-animation/stroke-shape.js';
 import { TransformShape, TransformShapeT } from '../ygg-animation/transform-shape.js';
 import { TrimShape, TrimShapeT } from '../ygg-animation/trim-shape.js';
+import { TwistShape, TwistShapeT } from '../ygg-animation/twist-shape.js';
+import { ZigZagShape, ZigZagShapeT } from '../ygg-animation/zig-zag-shape.js';
 
 
 export enum ShapeItem {
@@ -31,13 +36,18 @@ export enum ShapeItem {
   TransformShape = 10,
   PolystarShape = 11,
   RoundedCornersShape = 12,
-  RepeaterShape = 13
+  RepeaterShape = 13,
+  ZigZagShape = 14,
+  OffsetPathShape = 15,
+  PuckerBloatShape = 16,
+  TwistShape = 17,
+  MergePathsShape = 18
 }
 
 export function unionToShapeItem(
   type: ShapeItem,
-  accessor: (obj:EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape) => EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|null
-): EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|null {
+  accessor: (obj:EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|MergePathsShape|OffsetPathShape|PathShape|PolystarShape|PuckerBloatShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|TwistShape|ZigZagShape) => EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|MergePathsShape|OffsetPathShape|PathShape|PolystarShape|PuckerBloatShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|TwistShape|ZigZagShape|null
+): EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|MergePathsShape|OffsetPathShape|PathShape|PolystarShape|PuckerBloatShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|TwistShape|ZigZagShape|null {
   switch(ShapeItem[type]) {
     case 'NONE': return null; 
     case 'GroupShape': return accessor(new GroupShape())! as GroupShape;
@@ -53,15 +63,20 @@ export function unionToShapeItem(
     case 'PolystarShape': return accessor(new PolystarShape())! as PolystarShape;
     case 'RoundedCornersShape': return accessor(new RoundedCornersShape())! as RoundedCornersShape;
     case 'RepeaterShape': return accessor(new RepeaterShape())! as RepeaterShape;
+    case 'ZigZagShape': return accessor(new ZigZagShape())! as ZigZagShape;
+    case 'OffsetPathShape': return accessor(new OffsetPathShape())! as OffsetPathShape;
+    case 'PuckerBloatShape': return accessor(new PuckerBloatShape())! as PuckerBloatShape;
+    case 'TwistShape': return accessor(new TwistShape())! as TwistShape;
+    case 'MergePathsShape': return accessor(new MergePathsShape())! as MergePathsShape;
     default: return null;
   }
 }
 
 export function unionListToShapeItem(
   type: ShapeItem, 
-  accessor: (index: number, obj:EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape) => EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|null, 
+  accessor: (index: number, obj:EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|MergePathsShape|OffsetPathShape|PathShape|PolystarShape|PuckerBloatShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|TwistShape|ZigZagShape) => EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|MergePathsShape|OffsetPathShape|PathShape|PolystarShape|PuckerBloatShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|TwistShape|ZigZagShape|null, 
   index: number
-): EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|PathShape|PolystarShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|null {
+): EllipseShape|FillShape|GradientFillShape|GradientStrokeShape|GroupShape|MergePathsShape|OffsetPathShape|PathShape|PolystarShape|PuckerBloatShape|RectShape|RepeaterShape|RoundedCornersShape|StrokeShape|TransformShape|TrimShape|TwistShape|ZigZagShape|null {
   switch(ShapeItem[type]) {
     case 'NONE': return null; 
     case 'GroupShape': return accessor(index, new GroupShape())! as GroupShape;
@@ -77,6 +92,11 @@ export function unionListToShapeItem(
     case 'PolystarShape': return accessor(index, new PolystarShape())! as PolystarShape;
     case 'RoundedCornersShape': return accessor(index, new RoundedCornersShape())! as RoundedCornersShape;
     case 'RepeaterShape': return accessor(index, new RepeaterShape())! as RepeaterShape;
+    case 'ZigZagShape': return accessor(index, new ZigZagShape())! as ZigZagShape;
+    case 'OffsetPathShape': return accessor(index, new OffsetPathShape())! as OffsetPathShape;
+    case 'PuckerBloatShape': return accessor(index, new PuckerBloatShape())! as PuckerBloatShape;
+    case 'TwistShape': return accessor(index, new TwistShape())! as TwistShape;
+    case 'MergePathsShape': return accessor(index, new MergePathsShape())! as MergePathsShape;
     default: return null;
   }
 }

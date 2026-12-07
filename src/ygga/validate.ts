@@ -4,7 +4,7 @@
  * and keyframes that cannot be evaluated. Paths follow the object shape, like `layers[2].parentIndex`.
  */
 import * as S from '../schema/ygg-animation.js';
-import { imageOf, precompOf } from '../layers.js';
+import { imageOf, precompOf, textOf } from '../layers.js';
 import type { YggaIssue } from './ygga.js';
 
 export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
@@ -66,6 +66,15 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
         if (!target) err(`${at}.refId`, `${who}: no precomp at index ${pl.precomp}${precompIds.size ? `; precomps are: ${[...precompIds.keys()].join(', ')}` : ' (the file has no precomps)'}`);
         else refs.set(owner, [...(refs.get(owner) ?? []), String(target.id ?? '')]);
       }
+      const text = textOf(l);
+      if (text?.path && !l.masks[text.path.mask]) {
+        err(`${at}.path.mask`, `${who}: the text follows mask ${text.path.mask}, but the layer has ${l.masks.length ? `masks 0 to ${l.masks.length - 1}` : 'no masks'}`);
+      }
+      text?.documents.forEach((d, j) => {
+        for (const key of ['boxSize', 'boxPosition'] as const) {
+          if (d[key].length && d[key].length !== 2) err(`${at}.documents[${j}].${key}`, `${who}: ${key} is two numbers, [x, y]`);
+        }
+      });
       const il = imageOf(l);
       if (il && !anim.images[il.image]) err(`${at}.refId`, `${who}: no image at index ${il.image}`);
     });

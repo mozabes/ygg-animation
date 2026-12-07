@@ -341,7 +341,13 @@ export const lessons: Lesson[] = [
         </ul>
         <p>Set <code>"inverted": true</code> to flip any mask, and <code>opacity</code> to make it partial.</p>
         <Callout kind="agent">
-          <p><code>masks: [{'{ path, mode, inverted, opacity, expansion }'}]</code>. <code>path</code> is a path value in the layer's own coordinates (the layer's anchor and transform apply). Mask feathering isn't supported yet.</p>
+          <p><code>masks: [{'{ path, mode, inverted, opacity, expansion }'}]</code>. <code>path</code> is a path value in the layer's own coordinates (the layer's anchor and transform apply). <code>feather: [x, y]</code> softens the edge.</p>
+        </Callout>
+        <h2>Feather: a soft edge</h2>
+        <p><code>feather</code> blurs the mask's edge, in pixels, centred on the outline.</p>
+        <P name="feather" label="A circle of blue whose edge softens and sharpens" rows={16} />
+        <Callout kind="trap" title="How far to trust feather">
+          <p>It has not been checked against After Effects, and lottie-web does not draw it, so there is nothing to compare with. The two numbers are averaged into one blur, and where a canvas has no <code>filter</code> (older Safari) the edge stays hard.</p>
         </Callout>
       </>
     ),
@@ -432,6 +438,83 @@ export const lessons: Lesson[] = [
         <P name="repeater" label="A flower made from twelve rotated petals" rows={18} />
         <Callout kind="agent">
           <p>Repeater fields: <code>copies</code>, <code>offset</code>, <code>composite</code> (<code>above</code> | <code>below</code>), <code>startOpacity</code>, <code>endOpacity</code>, and transform fields (<code>position scale rotation anchor</code>) applied cumulatively per copy.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'shaping-paths',
+    title: 'Shaping paths',
+    group: 'Effects',
+    blurb: 'Zig zag, offset, pucker & bloat, twist.',
+    body: () => (
+      <>
+        <p className="lede">A <b>modifier</b> reshapes the paths above it before they are painted. So the order in the list is shape, modifier, paint.</p>
+        <P name="shapers" label="Four shapes: one zig zagging, one growing, one puckering and bloating, one twisting" rows={20} />
+        <div className="table-wrap"><table>
+          <thead><tr><th>Type</th><th>Does</th><th>Checked against lottie-web</th></tr></thead>
+          <tbody>
+            <tr><td><code>zigZag</code></td><td><code>ridges</code> points per segment, <code>size</code> high; <code>corner</code> or <code>smooth</code></td><td>pixel comparison</td></tr>
+            <tr><td><code>offsetPath</code></td><td>grows or shrinks by <code>amount</code>; <code>join</code> and <code>miterLimit</code> for the corners</td><td>pixel comparison</td></tr>
+            <tr><td><code>puckerBloat</code></td><td>positive bloats into petals, negative puckers into points</td><td>pixel comparison</td></tr>
+            <tr><td><code>twist</code></td><td>turns by <code>angle</code> at <code>center</code>, less further out</td><td>no: lottie-web has none, and it is not checked against After Effects</td></tr>
+          </tbody>
+        </table></div>
+        <Callout kind="trap" title="Not in the Rust runtime yet">
+          <p>The Rust runtime refuses files that use these, merge paths, mask feather, box text or text on a path, and says why, instead of drawing them wrong.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p><code>{'{ "type": "zigZag", "size", "ridges", "point" }'}</code>, <code>{'{ "type": "offsetPath", "amount", "join", "miterLimit" }'}</code>, <code>{'{ "type": "puckerBloat", "amount" }'}</code>, <code>{'{ "type": "twist", "angle", "center" }'}</code>. Each acts on the shapes above it.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'merge-paths',
+    title: 'Merging paths',
+    group: 'Effects',
+    blurb: 'Add, subtract and intersect shapes.',
+    body: () => (
+      <>
+        <p className="lede"><code>mergePaths</code> combines the paths above it into one outline, which a fill or stroke then paints as a single shape.</p>
+        <P name="merge-paths" label="A disc with a moving bite taken out of it" rows={18} />
+        <p>The <code>mode</code> is <code>merge</code> (keep every path, as one), <code>add</code>, <code>subtract</code> (the first shape in the list minus the rest), <code>intersect</code> or <code>exclude</code> (where an odd number overlap).</p>
+        <Callout kind="trap" title="How far to trust it">
+          <p>lottie-web does not draw merge paths, so this is not checked against a reference or against After Effects, including which shape <code>subtract</code> starts from. Curves become fine polygons, and the work grows with the square of the number of edges: keep merges to a few shapes.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p><code>{'{ "type": "mergePaths", "mode": "subtract" }'}</code> goes after the shapes and before the paint. Preview the result.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'text-layout',
+    title: 'Box text and text on a path',
+    group: 'Effects',
+    blurb: 'Paragraphs that wrap, words that follow a curve.',
+    body: () => (
+      <>
+        <p className="lede">Text normally starts at a point and runs on. Give it a box and it wraps; give it a path and it follows.</p>
+        <h2>Box text</h2>
+        <p>A document with <code>boxSize</code> and <code>boxPosition</code> (its top left corner) breaks lines at spaces to fit the width. <code>justify</code> aligns within the box.</p>
+        <P name="box-text" label="A paragraph wrapped inside a box" rows={16} />
+        <h2>Text on a path</h2>
+        <p>A text layer's <code>path</code> names one of its own masks. Set that mask's mode to <code>none</code> so it guides the text without cutting it.</p>
+        <Code lang="json" code={`{
+  "type": "text",
+  "documents": [{ "text": "round and round", "font": "Display", "size": 20, "fill": "#2748d6" }],
+  "masks": [{ "mode": "none", "path": { "closed": false, "points": [
+    { "p": [20, 120], "out": [40, -60] }, { "p": [180, 120], "in": [-40, -60] }
+  ] } }],
+  "path": { "mask": 0, "firstMargin": 0, "perpendicular": true }
+}`} />
+        <p><code>firstMargin</code> slides the text along (animate it to make text travel), <code>reverse</code> runs the path backwards, <code>perpendicular</code> turns each letter with the curve, and <code>forceAlignment</code> spreads the letters along it.</p>
+        <Callout kind="trap" title="Text on a path needs glyph outlines">
+          <p>It works with fonts whose letter shapes are in the file, as Lottie exports them. Text drawn with a browser font, like the box above, wraps but does not follow a path. <code>lastMargin</code> is stored but has no effect, as in lottie-web.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p><code>boxSize</code> and <code>boxPosition</code> are on a document; <code>path</code> is on the layer. A positive <code>baselineShift</code> moves text up. Compared with lottie-web, box text differs only by one pixel after the first line, which lottie-web adds and this player does not.</p>
         </Callout>
       </>
     ),

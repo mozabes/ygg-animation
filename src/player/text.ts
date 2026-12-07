@@ -5,7 +5,8 @@
  */
 import { textOf } from '../layers.js';
 import { AnimationT, FillShapeT, FontT, GlyphT, GroupShapeT, PathShapeT, PathValue, LayerT, ShapeT, StaticColorT, type RgbaT, StaticScalarT, StaticVectorT, StrokeShapeT, TextAnimatorT, TextDocumentT, TransformT } from '../schema/ygg-animation.js';
-import { resolveColor, resolveScalar, resolveVector, solveCubicBezier } from './properties.js';
+import { resolveColor, resolvePath, resolveScalar, resolveVector, solveCubicBezier } from './properties.js';
+import { cubicLength, cubicPoint, cubicTAtLength, segmentCount, segmentOf, type SubPath } from './geometry.js';
 import {
   ColorValue,
   FillRule,
@@ -16,7 +17,7 @@ import {
 
 interface Library {
   glyphs: Map<string, GlyphT>;
-  fonts: Map<string, { family: string; style: string }>;
+  fonts: Map<string, { family: string; style: string; ascent: number }>;
 }
 
 const libraries = new WeakMap<AnimationT, Library>();
@@ -43,7 +44,7 @@ function library(anim: AnimationT): Library {
     lib = { glyphs: new Map(), fonts: new Map() };
     for (const g of anim.glyphs) lib.glyphs.set(`${g.family}|${g.style}|${g.ch}`, g);
     for (const f of anim.fonts) {
-      lib.fonts.set(String(f.name), { family: String(f.family), style: String(f.style) });
+      lib.fonts.set(String(f.name), { family: String(f.family), style: String(f.style), ascent: f.ascent });
       if (f.data.length) registerFont(f);
     }
     libraries.set(anim, lib);
@@ -234,19 +235,51 @@ interface Laid {
 
 const laidOut = new WeakMap<TextDocumentT, Laid>();
 
+const NEWLINES = /\r\n|\r|\n|\u0003/;
+const isSpace = (ch: string) => ch === ' ' || ch === '\u00a0' || ch === '\t';
+
+/** Break one line to fit a box, as lottie-web does: at the last space, else before the character. */
+export function wrapLine(row: string, boxWidth: number, advance: (ch: string) => number, tracking: number): string[] {
+  const chars = Array.from(row);
+  const lines: string[] = [];
+  let start = 0;
+  let width = 0;
+  let space = -1;
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (ch === ' ') space = i;
+    const w = advance(ch);
+    // `i > start` keeps a character wider than the box on a line of its own.
+    if (width + w > boxWidth && ch !== ' ' && i > start) {
+      const cut = space >= start ? space : i;
+      lines.push(chars.slice(start, cut).join(''));
+      start = cut === space ? cut + 1 : cut;
+      i = start - 1;
+      width = 0;
+      space = -1;
+    } else width += w + tracking;
+  }
+  lines.push(chars.slice(start).join(''));
+  return lines;
+}
+
 function place(anim: AnimationT, doc: TextDocumentT): Laid {
   let laid = laidOut.get(doc);
   if (laid) return laid;
   const lib = library(anim);
   const font = lib.fonts.get(String(doc.font)) ?? { family: '', style: '' };
-  const rows = String(doc.text ?? '').split(/\r\n|\r|\n|\u0003/);
+  let rows = String(doc.text ?? '').split(NEWLINES);
+  if (doc.boxSize.length) {
+    const advance = (ch: string) => ((lib.glyphs.get(`${font.family}|${font.style}|${ch}`)?.advance ?? 0) * doc.size) / 100;
+    rows = rows.flatMap((row) => wrapLine(row, doc.boxSize[0], advance, (doc.tracking / 1000) * doc.size));
+  }
   const totals = [0, 0, 0, rows.length];
   let word = 0;
   const lines = rows.map((row, line) => {
     let inWord = false;
     return Array.from(row).map((ch) => {
       const glyph = lib.glyphs.get(`${font.family}|${font.style}|${ch}`);
-      const space = ch === ' ' || ch === '\u00a0' || ch === '\t';
+      const space = isSpace(ch);
       if (space) inWord = false;
       else if (!inWord) { inWord = true; word++; }
       const placed: Placed = {
@@ -276,6 +309,10 @@ function compose(anim: AnimationT, layer: LayerT, doc: TextDocumentT, frame: num
   const orders = animators.map((an) => (an.randomize ? shuffled(laid.totals[an.basedOn - 1] ?? 1, 1) : undefined));
   const groups: ShapeT[] = [];
 
+  const font = library(anim).fonts.get(String(doc.font));
+  const box = doc.boxSize.length ? { x: doc.boxPosition[0] ?? 0, y: (doc.boxPosition[1] ?? 0) + ((font?.ascent ?? 0) * doc.size) / 100, width: doc.boxSize[0] } : null;
+  const follow = textPathOf(layer, frame);
+
   laid.lines.forEach((line, row) => {
     const effects = line.map((c) => {
       const e = { mult: [] as number[], extraTrack: 0 };
@@ -289,13 +326,21 @@ function compose(anim: AnimationT, layer: LayerT, doc: TextDocumentT, frame: num
       });
       return e;
     });
+    // Trailing spaces don't count toward a line's width.
+    let end = line.length;
+    while (end > 0 && line[end - 1].space) end--;
     let width = 0;
-    line.forEach((c, i) => {
+    line.slice(0, end).forEach((c, i) => {
       if (c.glyph) width += (c.glyph.advance * doc.size) / 100 + track + (i === 0 && doc.justify === 0 ? 0 : effects[i].extraTrack);
     });
-    if (line.length) width -= track;
-    let x = doc.justify === 1 ? -width : doc.justify === 2 ? -width / 2 : 0;
-    const y = row * lineHeight + doc.baselineShift;
+    if (end) width -= track;
+    const align = doc.justify === 1 ? 1 : doc.justify === 2 ? 0.5 : 0;
+    // Where this line starts: from the origin, inside the box, or along the path.
+    let x: number;
+    if (follow) x = follow.start + (follow.length - width) * align;
+    else if (box) x = box.x + (box.width - width) * align;
+    else x = -width * align;
+    const y = (box && !follow ? box.y : 0) + row * lineHeight - doc.baselineShift;
 
     line.forEach((c, i) => {
       const g = c.glyph;
@@ -343,6 +388,19 @@ function compose(anim: AnimationT, layer: LayerT, doc: TextDocumentT, frame: num
           sw = base + (resolveScalar(an.strokeWidthType, an.strokeWidth, frame, 0) - base) * m;
         }
       });
+      if (follow) {
+        // Force alignment spreads the character centres between the margins.
+        const at = follow.force && line.length > 1
+          ? follow.start + adv * 0.5 + ((follow.length - follow.start - (line[0].glyph?.advance ?? 0) * k * 0.5 - (line[line.length - 1].glyph?.advance ?? 0) * k * 0.5) * i) / (line.length - 1)
+          : pose.x;
+        const spot = follow.at(at);
+        const angle = follow.perpendicular ? spot.angle : 0;
+        // What an animator moved the character sideways travels along the path.
+        const dy = pose.y;
+        pose.x = spot.x - Math.sin(angle) * dy;
+        pose.y = spot.y + Math.cos(angle) * dy;
+        pose.rot += (angle * 180) / Math.PI;
+      }
       if (c.body.length && pose.opacity > 0) {
         const items = [...c.body, ...(basePaint ?? paint(doc, fill, stroke, sw))];
         groups.push(new ShapeT(ShapeItem.GroupShape, new GroupShapeT(items, transformOf(pose))));
@@ -353,11 +411,55 @@ function compose(anim: AnimationT, layer: LayerT, doc: TextDocumentT, frame: num
   return groups;
 }
 
+interface TextPathFrame {
+  start: number;
+  length: number;
+  perpendicular: boolean;
+  force: boolean;
+  /** Position and direction at a distance along the path. */
+  at(distance: number): { x: number; y: number; angle: number };
+}
+
+/** The mask a text layer follows, measured at `frame`; null when it follows none. */
+function textPathOf(layer: LayerT, frame: number): TextPathFrame | null {
+  const spec = textOf(layer)?.path;
+  const mask = spec ? layer.masks[spec.mask] : undefined;
+  const source = mask ? resolvePath(mask.pathType, mask.path, frame) : null;
+  if (!spec || !source || segmentCount(source) < 1) return null;
+  const path: SubPath = spec.reverse
+    ? { closed: source.closed, v: [...source.v].reverse(), o: [...source.i].reverse(), i: [...source.o].reverse() }
+    : source;
+  const segments = Array.from({ length: segmentCount(path) }, (_, i) => segmentOf(path, i));
+  const lengths = segments.map((s) => cubicLength(s));
+  const total = lengths.reduce((a, b) => a + b, 0);
+  return {
+    start: resolveScalar(spec.firstMarginType, spec.firstMargin, frame, 0),
+    length: total,
+    perpendicular: spec.perpendicular,
+    force: spec.forceAlignment,
+    at(distance) {
+      // A closed path wraps; an open one carries straight on past either end.
+      let d = path.closed && total > 0 ? ((distance % total) + total) % total : distance;
+      let i = 0;
+      while (i < segments.length - 1 && d > lengths[i]) d -= lengths[i++];
+      const seg = segments[i];
+      const inside = Math.max(0, Math.min(lengths[i], d));
+      const t = lengths[i] ? cubicTAtLength(seg, inside, lengths[i]) : 0;
+      const [x, y] = cubicPoint(seg, t);
+      const a = cubicPoint(seg, Math.max(0, t - 0.001));
+      const b = cubicPoint(seg, Math.min(1, t + 0.001));
+      const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      const past = d - inside;
+      return { x: x + Math.cos(angle) * past, y: y + Math.sin(angle) * past, angle };
+    },
+  };
+}
+
 /** The shapes a text layer draws at `frame` (empty when its glyphs aren't in the file). */
 export function textShapes(anim: AnimationT, layer: LayerT, frame: number): ShapeT[] {
   if (!docsOf(layer).length) return [];
   const doc = docsOf(layer)[documentAt(layer, frame)];
-  if (!animatorsOf(layer).length) {
+  if (!animatorsOf(layer).length && !textOf(layer)?.path) {
     let shapes = staticLayouts.get(doc);
     if (!shapes) staticLayouts.set(doc, (shapes = compose(anim, layer, doc, frame)));
     return shapes;
@@ -394,25 +496,37 @@ export function drawSystemText(ctx: CanvasRenderingContext2D | OffscreenCanvasRe
   ctx.textAlign = doc.justify === 1 ? 'right' : doc.justify === 2 ? 'center' : 'left';
   (ctx as CanvasRenderingContext2D).letterSpacing = `${(doc.tracking / 1000) * doc.size}px`;
   const lineHeight = doc.lineHeight || doc.size * 1.2;
+  let rows = String(doc.text).split(NEWLINES);
+  let left = 0;
+  let top = 0;
+  if (doc.boxSize.length) {
+    // The browser's font measures; the same wrapping rule as for outline glyphs.
+    const tracking = (doc.tracking / 1000) * doc.size;
+    (ctx as CanvasRenderingContext2D).letterSpacing = '0px';
+    rows = rows.flatMap((row) => wrapLine(row, doc.boxSize[0], (ch) => ctx.measureText(ch).width, tracking));
+    (ctx as CanvasRenderingContext2D).letterSpacing = `${tracking}px`;
+    left = (doc.boxPosition[0] ?? 0) + doc.boxSize[0] * (doc.justify === 1 ? 1 : doc.justify === 2 ? 0.5 : 0);
+    top = (doc.boxPosition[1] ?? 0) + (font.ascent * doc.size) / 100;
+  }
   const css = (c: number[]) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
   ctx.globalAlpha = alpha;
-  String(doc.text).split(/\r\n|\r|\n|\u0003/).forEach((line, row) => {
-    const y = row * lineHeight + doc.baselineShift;
+  rows.forEach((line, row) => {
+    const y = top + row * lineHeight - doc.baselineShift;
     if (rgbOf(doc.stroke).length >= 3 && doc.strokeWidth > 0 && !doc.strokeOverFill) {
       ctx.lineWidth = doc.strokeWidth;
       ctx.strokeStyle = css(rgbOf(doc.stroke));
       ctx.lineJoin = 'round';
-      ctx.strokeText(line, 0, y);
+      ctx.strokeText(line, left, y);
     }
     if (rgbOf(doc.fill).length >= 3) {
       ctx.fillStyle = css(rgbOf(doc.fill));
-      ctx.fillText(line, 0, y);
+      ctx.fillText(line, left, y);
     }
     if (rgbOf(doc.stroke).length >= 3 && doc.strokeWidth > 0 && doc.strokeOverFill) {
       ctx.lineWidth = doc.strokeWidth;
       ctx.strokeStyle = css(rgbOf(doc.stroke));
       ctx.lineJoin = 'round';
-      ctx.strokeText(line, 0, y);
+      ctx.strokeText(line, left, y);
     }
   });
   ctx.globalAlpha = 1;

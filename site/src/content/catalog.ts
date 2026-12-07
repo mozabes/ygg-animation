@@ -13,5 +13,9 @@ export const catalog: { name: string; title: string; shows: string }[] = [
   { name: 'trim', title: 'Trim paths', shows: 'A path with a trim whose end is animated 0 to 100, with a round-capped stroke.' },
   { name: 'gradients', title: 'Gradients', shows: 'linear and radial gradientFill with colorStops.' },
   { name: 'repeater', title: 'Repeater', shows: 'One petal, repeated 12 times with a cumulative rotation.' },
+  { name: 'shapers', title: 'Shaping paths', shows: 'zigZag, offsetPath, puckerBloat and twist, each placed between the shape and its fill.' },
+  { name: 'merge-paths', title: 'Merge paths', shows: 'mergePaths "subtract": the first shape in the list minus the one below it, then filled and stroked.' },
+  { name: 'feather', title: 'Mask feather', shows: 'A mask with an animated feather: [x, y].' },
+  { name: 'box-text', title: 'Box text', shows: 'A text document with boxSize and boxPosition, drawn with a browser font declared in fonts.' },
   { name: 'expressions', title: 'Expressions', shows: 'A position computed by a JavaScript expression ($bm_rt, value, time).' },
 ];

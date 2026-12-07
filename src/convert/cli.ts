@@ -5,12 +5,14 @@ import { convertLottie, packAnimation } from './lottie-converter.js';
 import { bakeExpressions } from '../player/bake.js';
 import { decode } from '../player/player.js';
 import { checkYgga, parseYgga, stringifyYgga } from '../ygga/index.js';
+import { preview } from './preview.js';
 
 const args = process.argv.slice(2);
 const z = args.includes('--z');
 const bake = args.includes('--bake');
 const text = args.includes('--text');
 const check = args.includes('--check');
+const previewing = args.some((a) => a === '--preview' || a.startsWith('--preview='));
 const files = args.filter((a) => !a.startsWith('--'));
 
 if (files.length === 0) {
@@ -22,6 +24,7 @@ if (files.length === 0) {
 
 Options:
   --check   only validate .ygga files: print every problem with its path and exit 1 if any
+  --preview draw 6 frames (or --preview=N) into <file>.preview.png, using an installed Chrome
   --text    also write <file>.ygga (human-readable text) from whatever was read
   --z       also write <file>.yggabz (gzip)
   --bake    sample expressions into keyframes so the file runs no code`);
@@ -55,6 +58,28 @@ for (const file of files) {
     if (!errors.length) console.log(`${name}: ok${issues.length ? ` (${issues.length} warning${issues.length === 1 ? '' : 's'})` : ''}`);
     for (const i of issues) console.error(`${name}: ${i.severity === 'warning' ? 'warning: ' : ''}${i.path || '(root)'}: ${i.message}`);
     if (errors.length) failed = true;
+    continue;
+  }
+
+  if (previewing) {
+    if (!['.ygga', '.yggab', '.yggabz'].includes(ext)) {
+      console.error(`${name}: --preview reads .ygga, .yggab and .yggabz files`);
+      failed = true;
+      continue;
+    }
+    try {
+      const bytes = readFileSync(file);
+      const anim = ext === '.ygga' ? parseYgga(bytes.toString('utf-8')) : await decode(new Uint8Array(bytes));
+      const count = Number(args.find((a) => a.startsWith('--preview='))?.split('=')[1]) || 6;
+      const out = `${stem}.preview.png`;
+      const problems = await preview(file, anim.width, anim.height, out, { frames: count });
+      console.log(`${name}: ${out}`);
+      for (const p of problems) console.error(`${name}: ${p}`);
+      if (problems.length) failed = true;
+    } catch (e) {
+      console.error(`${name}: ${(e as Error).message}`);
+      failed = true;
+    }
     continue;
   }
 

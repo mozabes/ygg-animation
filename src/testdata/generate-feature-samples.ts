@@ -169,6 +169,111 @@ function roundCorners(): Json {
   ]);
 }
 
+const star5 = (p: number[]): Json => ({ ty: 'sr', sy: 1, d: 1, p: st(p), pt: st(5), r: st(0), or: st(36), os: st(0), ir: st(18), is: st(0) });
+const openCurve = (y: number): Json => sh([[20, y], [100, y - 20], [180, y]], [[0, 0], [-30, 0], [-20, -30]], [[20, -30], [30, 0], [0, 0]], false);
+
+function zigZags(): Json {
+  const zz = (s: unknown, r: unknown, pt: number): Json => ({ ty: 'zz', s: val(s, 0), r: val(r, 0), pt: st(pt) });
+  return comp('zig zag', [
+    shapeLayer([gr([rc([55, 55], [60, 60]), zz(an([kf(0, 0), end(59, 8)]), 5, 1), sk(RED, 2)])]),
+    shapeLayer([gr([el([145, 55], [60, 60]), zz(6, 4, 2), fl(BLUE)])]),
+    shapeLayer([gr([openCurve(125), zz(7, an([kf(0, 1), end(59, 8)]), 1), sk(GREEN, 3)])]),
+    shapeLayer([gr([openCurve(175), zz(-6, 3, 2), sk(YELLOW, 3)])]),
+  ]);
+}
+
+function offsetPaths(): Json {
+  const op = (a: unknown, lj: number): Json => ({ ty: 'op', a: val(a, 0), lj, ml: st(4) });
+  return comp('offset path', [
+    shapeLayer([gr([star5([50, 50]), op(an([kf(0, -4), end(59, 10)]), 1), sk(RED, 2)])]),
+    shapeLayer([gr([star5([145, 50]), op(8, 2), fl(BLUE)])]),
+    shapeLayer([gr([rc([50, 145], [50, 50]), op(12, 3), fl(GREEN)])]),
+    shapeLayer([gr([el([145, 125], [40, 40]), op(an([kf(0, 0), end(59, 15)]), 2), sk(YELLOW, 2)])]),
+    shapeLayer([gr([openCurve(185), op(6, 2), sk(WHITE, 1)])]),
+  ]);
+}
+
+function puckerBloats(): Json {
+  const pb = (a: unknown): Json => ({ ty: 'pb', a: val(a, 0) });
+  return comp('pucker & bloat', [
+    shapeLayer([gr([rc([55, 55], [60, 60]), pb(an([kf(0, -60), end(59, 60)])), fl(RED)])]),
+    shapeLayer([gr([star5([145, 55]), pb(40), fl(YELLOW)])]),
+    shapeLayer([gr([el([55, 145], [70, 70]), pb(-45), sk(BLUE, 3)])]),
+    shapeLayer([gr([star5([145, 145]), pb(an([kf(0, 0), end(59, -70)])), fl(GREEN)])]),
+  ]);
+}
+
+/** Block "letters" with different shapes and widths, so wrapping and placement mistakes show. */
+function glyphFont(): Json {
+  const poly = (points: number[][]): Json => ({ ty: 'gr', it: [{ ty: 'sh', ks: st({ v: points, i: points.map(() => [0, 0]), o: points.map(() => [0, 0]), c: true }) }] });
+  const glyph = (ch: string, w: number, points: number[][] | null): Json => ({ ch, fFamily: 'Blocks', style: 'Regular', size: 100, w, data: { shapes: [points ? poly(points) : { ty: 'gr', it: [] }] } });
+  return {
+    fonts: { list: [{ fName: 'Blocks', fFamily: 'Blocks', fStyle: 'Regular', ascent: 75 }] },
+    chars: [
+      glyph('a', 60, [[5, 0], [55, 0], [55, -50], [5, -50]]),
+      glyph('b', 50, [[5, 0], [45, 0], [5, -70]]),
+      glyph('c', 70, [[35, 0], [65, -35], [35, -70], [5, -35]]),
+      glyph('i', 30, [[10, 0], [20, 0], [20, -60], [10, -60]]),
+      glyph(' ', 35, null),
+    ],
+  };
+}
+const textLayer = (text: string, doc: Json, extra: Json = {}, t: Json = {}): Json => ({
+  ddd: 0, ty: 5, ind: nextInd++, nm: 'text', ip: 0, op: 60, st: 0, sr: 1, ks: ks(),
+  t: { d: { k: [{ t: 0, s: { t: text, f: 'Blocks', s: 20, j: 0, tr: 0, lh: 24, ls: 0, fc: [1, 1, 1], ...doc } }] }, p: {}, m: { g: 1, a: st([0, 0]) }, a: [], ...t },
+  ...extra,
+});
+
+function boxText(): Json {
+  const words = 'abc bacab ca iiii abacabacabac bb';
+  return comp('box text', [
+    textLayer(words, { sz: [80, 120], ps: [10, 10] }),
+    textLayer(words, { sz: [80, 120], ps: [110, 10], j: 1, tr: 50, fc: [1, 0.8, 0.15] }),
+    textLayer('ab cab\rbac abc ab', { sz: [150, 60], ps: [25, 135], j: 2, ls: 4, fc: [0.3, 0.8, 1] }),
+  ], glyphFont());
+}
+
+function textOnPath(): Json {
+  const mask = (v: number[][], i: number[][], o: number[][], c: boolean): Json => ({ inv: false, mode: 'n', pt: st({ v, i, o, c }), o: st(100), x: st(0) });
+  const wave = mask([[15, 60], [100, 40], [185, 60]], [[0, 0], [-30, 0], [-20, -30]], [[20, -30], [30, 0], [0, 0]], false);
+  const circle = mask([[100, 90], [140, 130], [100, 170], [60, 130]], [[-22, 0], [0, -22], [22, 0], [0, 22]], [[22, 0], [0, 22], [-22, 0], [0, -22]], true);
+  const p = (extra: Json = {}): Json => ({ p: { m: 0, f: st(0), l: st(0), r: 0, p: 1, a: 0, ...extra } });
+  return comp('text on a path', [
+    textLayer('abacab abc', {}, { hasMask: true, masksProperties: [wave] }, p({ f: an([kf(0, 0), end(59, 60)]) })),
+    textLayer('cab bac abc iab', { j: 0, tr: 40, fc: [1, 0.8, 0.15] }, { hasMask: true, masksProperties: [circle] }, p({ f: an([kf(0, 0), end(59, 200)]) })),
+    textLayer('abcab', { j: 2, fc: [0.3, 0.8, 1] }, { hasMask: true, masksProperties: [mask([[20, 195], [180, 175]], [[0, 0], [0, 0]], [[0, 0], [0, 0]], false)] }, p()),
+  ], glyphFont());
+}
+
+// No lottie-web counterpart for these three: golden frames only pin down what the player draws.
+function twists(): Json {
+  const tw = (a: unknown, c: number[]): Json => ({ ty: 'tw', a: val(a, 0), c: st(c) });
+  return comp('twist', [
+    shapeLayer([gr([rc([55, 55], [70, 70]), tw(an([kf(0, 0), end(59, 120)]), [55, 55]), fl(RED)])]),
+    shapeLayer([gr([star5([145, 55]), tw(90, [145, 55]), fl(YELLOW)])]),
+    shapeLayer([gr([rc([100, 145], [150, 40]), tw(-100, [100, 145]), sk(BLUE, 3)])]),
+  ]);
+}
+
+function merges(): Json {
+  const mm = (mode: number): Json => ({ ty: 'mm', mm: mode });
+  const pair = (x: number, y: number, mode: number, color: number[]): Json =>
+    shapeLayer([gr([rc([x - 10, y - 10], [40, 40]), gr([el([0, 0], [42, 42])], { p: an([kf(0, [x + 6, y + 6]), end(59, [x + 20, y + 20])]) }), mm(mode), fl(color), sk(WHITE, 1.5)])]);
+  return comp('merge paths', [pair(45, 45, 2, RED), pair(140, 45, 3, BLUE), pair(45, 140, 4, GREEN), pair(140, 140, 5, YELLOW)]);
+}
+
+function feathers(): Json {
+  const square = (x: number, y: number, s: number): Json => st({ v: [[x, y], [x + s, y], [x + s, y + s], [x, y + s]], i: [[0, 0], [0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0], [0, 0]], c: true });
+  const layer = (color: number[], pt: Json, f: unknown, extra: Json = {}): Json =>
+    shapeLayer([gr([rc([100, 100], [200, 200]), fl(color)])], { hasMask: true, masksProperties: [{ inv: false, mode: 'a', pt, o: st(100), x: st(0), f: val(f, [0, 0]), ...extra }] });
+  return comp('mask feather', [
+    layer(RED, square(20, 20, 70), [16, 16]),
+    layer(BLUE, square(110, 20, 70), an([kf(0, [0, 0]), end(59, [30, 30])])),
+    layer(GREEN, square(20, 110, 70), [20, 20], { x: st(8) }),
+    layer(YELLOW, square(110, 110, 70), [14, 14], { inv: true, o: st(60) }),
+  ]);
+}
+
 function repeater(): Json {
   const rp = (m: number, extra: Json): Json => ({
     ty: 'rp', c: st(6), o: st(0), m,
@@ -361,6 +466,14 @@ const samples: [string, () => Json][] = [
   ['f-polystar', polystar],
   ['f-round-corners', roundCorners],
   ['f-repeater', repeater],
+  ['f-zig-zag', zigZags],
+  ['f-offset-path', offsetPaths],
+  ['f-pucker-bloat', puckerBloats],
+  ['f-box-text', boxText],
+  ['f-text-path', textOnPath],
+  ['f-twist', twists],
+  ['f-mask-feather', feathers],
+  ['f-merge-paths', merges],
   ['f-masks', masks],
   ['f-solids-images', solidsImages],
   ['f-images', images],

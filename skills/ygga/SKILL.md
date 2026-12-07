@@ -1,0 +1,90 @@
+---
+name: ygga
+description: Write, check, preview and build vector animations in the .ygga text format (ygg-animation). Use when asked to create or edit an animation, loader, icon motion or illustration as a .ygga file, to fix a .ygga file that fails to check or looks wrong, or to turn a Lottie JSON file into .ygga.
+---
+
+# Writing .ygga animations
+
+A `.ygga` file is JSON. The loop is: **write, check, preview, look at the picture, fix, build.** Do not
+hand over a file you have not looked at: a file can pass the check and still draw the wrong thing.
+
+```sh
+npx ygga --check anim.ygga     # every problem, with its path and often a "did you mean"
+npx ygga --preview anim.ygga   # writes anim.preview.png: 6 frames side by side (--preview=12 for more)
+npx ygga anim.ygga             # builds anim.yggab, the file to ship
+```
+
+After `--preview`, open `anim.preview.png` and read it. `--preview` needs Chrome or Chromium; if there
+is none (set `CHROMIUM` to its path), say that you could not look at the result.
+
+## A complete file
+
+```json
+{
+  "name": "first ball",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 60,
+  "layers": [
+    {
+      "type": "shape", "name": "ball",
+      "position": { "keys": [
+        { "t": 0, "v": [40, 100], "ease": "easeInOut" },
+        { "t": 30, "v": [160, 100], "ease": "easeInOut" },
+        { "t": 59, "v": [40, 100] }
+      ] },
+      "shapes": [
+        { "type": "ellipse", "size": [44, 44] },
+        { "type": "fill", "color": "#e8452c" }
+      ]
+    }
+  ]
+}
+```
+
+## Rules that are easy to get wrong
+
+- Time is in **frames**, not seconds. `outPoint` is the length.
+- Layers are listed **top first**: the first covers the rest. A background goes **last**.
+- Inside `shapes`, a `fill`, `stroke` or gradient paints the shapes **above** it. Shapes with no paint
+  below them are invisible. Modifiers also act on the shapes above them, so order is shape,
+  modifier, paint.
+- (0, 0) is the layer's origin, not the canvas centre. Place a layer with `position`; a shape is centred
+  on its own origin. y grows downward, rotation is degrees clockwise, scale and opacity are percent.
+- To rotate or scale something about its centre, centre its shapes on (0, 0) and move the layer.
+- A loop is seamless only if the value at `outPoint - 1` leads back into the value at 0.
+- Color: `"#rrggbb"` or `[r, g, b]` with parts from 0 to 1.
+- Anything animated is `{ "keys": [{ "t", "v", "ease" }] }` in place of the plain value.
+
+## Shapes and modifiers
+
+| Kind | `type` |
+|---|---|
+| Geometry | `rect`, `ellipse`, `path`, `polystar` |
+| Paint | `fill`, `stroke`, `gradientFill`, `gradientStroke` |
+| Structure | `group` (has its own transform and `shapes`), `transform` |
+| Modifiers | `trim`, `roundedCorners`, `repeater`, `zigZag`, `offsetPath`, `puckerBloat`, `twist`, `mergePaths` |
+
+```json
+{ "type": "zigZag", "size": 6, "ridges": 4, "point": "smooth" }
+{ "type": "offsetPath", "amount": 8, "join": "round" }
+{ "type": "puckerBloat", "amount": 40 }
+{ "type": "twist", "angle": 90, "center": [0, 0] }
+{ "type": "mergePaths", "mode": "subtract" }
+```
+
+`mergePaths` modes: `merge`, `add`, `subtract` (the first shape in the list minus the others),
+`intersect`, `exclude`. Merged outlines are polygons.
+
+Also: layer `masks` (with `feather: [x, y]`), box text (`boxSize`, `boxPosition` on a text document) and
+text along a mask (`"path": { "mask": 0 }` on a text layer).
+
+`twist`, `mergePaths` and mask `feather` have not been checked against After Effects: preview them.
+The Rust runtime does not draw any of the modifiers from `zigZag` down, feather, box text or text on a
+path, and refuses such files.
+
+## Where the details are
+
+- Every field, with defaults, and tested examples:
+  <https://mozabes.github.io/ygg-animation/llms-full.txt>
+- The schema ships with the package: `node_modules/ygg-animation/schema/animation.fbs`.
+- From Lottie: `npx ygga --text animation.json` writes the `.ygga` beside the binary and reports
+  anything it had to drop.

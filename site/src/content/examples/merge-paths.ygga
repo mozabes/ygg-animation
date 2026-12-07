@@ -1,0 +1,20 @@
+{
+  "name": "merge paths",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "bite", "position": [100, 100],
+      "shapes": [
+        { "type": "ellipse", "size": [130, 130] },
+        {
+          "type": "group",
+          "position": { "keys": [{ "t": 0, "v": [95, -30], "ease": "easeInOut" }, { "t": 45, "v": [40, -30], "ease": "easeInOut" }, { "t": 89, "v": [95, -30] }] },
+          "shapes": [{ "type": "ellipse", "size": [80, 80] }]
+        },
+        { "type": "mergePaths", "mode": "subtract" },
+        { "type": "fill", "color": "#f2b632" },
+        { "type": "stroke", "color": "#1b1b1b", "width": 3 }
+      ]
+    }
+  ]
+}

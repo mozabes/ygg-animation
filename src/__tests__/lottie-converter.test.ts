@@ -655,7 +655,7 @@ describe('edge cases', () => {
         layers: [{
           ty: 4, ind: 1, ip: 0, op: 30, ks: {},
           shapes: [
-            { ty: 'mm', mm: 1 },
+            { ty: 'zzz' },
             { ty: 'rc', hd: true, p: { a: 0, k: [0, 0] }, s: { a: 0, k: [10, 10] }, r: { a: 0, k: 0 } },
             { ty: 'rc', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [10, 10] }, r: { a: 0, k: 0 } },
           ],
@@ -665,7 +665,7 @@ describe('edge cases', () => {
     );
     const anim = Animation.getRootAsAnimation(new flatbuffers.ByteBuffer(binary)).unpack();
     expect(shapesOf(anim.layers[0]).map((s) => [s.itemType, s.hidden])).toEqual([[ShapeItem.RectShape, true], [ShapeItem.RectShape, false]]);
-    expect(dropped).toEqual(['merge paths']);
+    expect(dropped).toEqual(['shape type "zzz"']);
   });
 
   it('produces valid FlatBuffers binary with YGGA identifier', () => {

@@ -59,6 +59,10 @@ string, never a hash, and sets it before loading).
 - `src/ygga/`: the `.ygga` text format. `spec.ts` is a table of the schema's tables (also the source of the
   site's reference), `ygga.ts` reads and writes it, `validate.ts` checks references and keyframes.
 - `src/player/properties.ts`: keyframe evaluation (lottie-web's interpolateValue semantics).
+- `src/player/modifiers.ts`: zig zag, offset path, pucker & bloat (ported from lottie-web, quirks included) and
+  twist. `boolean.ts`: merge paths on flattened polygons. Twist, merge paths and mask feather have no reference.
+- `skills/ygga/SKILL.md` ships in the package; keep it true when the format or `ygga` changes.
+  `src/convert/preview.ts` is `ygga --preview` (needs `npm run build` and an installed Chrome).
 - `src/player/geometry.ts`: Lottie's rect / ellipse / star outlines, exact bezier arc length
   and splitting (Gauss-Legendre), trim paths, round corners.
 - `src/player/render.ts`: the frame renderer. Shapes: bottom-up walk; styles collect the shapes

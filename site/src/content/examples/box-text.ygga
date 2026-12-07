@@ -1,0 +1,17 @@
+{
+  "name": "box text",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 60,
+  "fonts": [{ "name": "Body", "family": "Arial", "style": "Regular", "ascent": 75 }],
+  "layers": [
+    {
+      "type": "text", "name": "paragraph",
+      "documents": [
+        {
+          "text": "Box text wraps at spaces to fit inside its box. Change the box and the lines follow.",
+          "font": "Body", "size": 18, "lineHeight": 24, "fill": "#2748d6",
+          "boxSize": [160, 150], "boxPosition": [20, 30]
+        }
+      ]
+    }
+  ]
+}

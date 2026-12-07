@@ -30,11 +30,16 @@ import type {
   TrimShapeT,
   RoundedCornersShapeT,
   RepeaterShapeT,
+  ZigZagShapeT,
+  OffsetPathShapeT,
+  PuckerBloatShapeT,
+  TwistShapeT,
+  MergePathsShapeT,
   MaskT,
   PrecompT,
   DashT,
 } from '../schema/ygg-animation.js';
-import { ShapeItem, GradientType, LineCap, LineJoin, LayerContent, FillRule, BlendMode, MatteType, MaskMode, TrimMode, PolystarType, RepeaterComposite, DashKind, ScalarValue } from '../schema/ygg-animation.js';
+import { ShapeItem, GradientType, LineCap, LineJoin, LayerContent, FillRule, BlendMode, MatteType, MaskMode, TrimMode, PolystarType, RepeaterComposite, DashKind, ScalarValue, ZigZagPoint, MergeMode } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
 import { drawnMasks, imageOf, precompOf, shapesOf, solidOf } from '../layers.js';
 import { analyzeLayer, worthCaching } from './analysis.js';
@@ -49,7 +54,10 @@ import {
   tracePaths,
   trimShapes,
   type ShapePaths,
+  transformPath,
 } from './geometry.js';
+import { zigZag, offsetPath, puckerBloat, twist } from './modifiers.js';
+import { combinePaths } from './boolean.js';
 import {
   resolveGradient,
   motionAngle,
@@ -634,7 +642,8 @@ function maskBox(env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, box
     if (mask.inverted) return box;
     const p = resolvePath(mask.pathType, mask.path, frame);
     if (!p || !p.closed || p.v.length < 2) continue; // contributes nothing
-    const grow = Math.max(0, resolveScalar(mask.expansionType, mask.expansion, frame, 0));
+    // A feather reaches past the outline by about three quarters of its width.
+    const grow = Math.max(0, resolveScalar(mask.expansionType, mask.expansion, frame, 0)) + featherOf(mask, frame);
     addPaths(e, world, [p], grow * Math.max(Math.hypot(world.a, world.b), Math.hypot(world.c, world.d)));
   }
   const m = toBox(e, env);
@@ -744,7 +753,7 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
  * null if it keeps nothing (an open outline covers nothing, as in lottie-web).
  */
 function maskOutline(mask: MaskT, frame: number) {
-  if (mask.inverted || mask.mode === MaskMode.Subtract) return undefined;
+  if (mask.inverted || mask.mode === MaskMode.Subtract || featherOf(mask, frame) > 0) return undefined;
   if (resolveScalar(mask.expansionType, mask.expansion, frame, 0) !== 0) return undefined;
   if (resolveScalar(mask.opacityType, mask.opacity, frame, 100) < 100) return undefined;
   const p = resolvePath(mask.pathType, mask.path, frame);
@@ -752,7 +761,7 @@ function maskOutline(mask: MaskT, frame: number) {
 }
 
 function maskDirect(buf: Surface, mask: MaskT, world: Mat2D, frame: number, box: Box): boolean {
-  if (resolveScalar(mask.expansionType, mask.expansion, frame, 0) !== 0) return false;
+  if (resolveScalar(mask.expansionType, mask.expansion, frame, 0) !== 0 || featherOf(mask, frame) > 0) return false;
   const opacity = resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100;
   const keepsInside = mask.mode !== MaskMode.Subtract;
   if (mask.inverted && opacity < 1) return false;
@@ -796,7 +805,7 @@ function applyMasks(buf: Surface, env: RenderEnv, layer: LayerT, world: Mat2D, f
       : mask.mode === MaskMode.Intersect ? 'destination-in'
       : mask.mode === MaskMode.Difference ? 'xor'
       : 'source-over';
-    if (!mask.inverted && resolveScalar(mask.expansionType, mask.expansion, frame, 0) === 0) {
+    if (!mask.inverted && resolveScalar(mask.expansionType, mask.expansion, frame, 0) === 0 && featherOf(mask, frame) === 0) {
       // A plain outline composites straight into the accumulator at the mask's alpha: the same
       // pixels as drawing its coverage from a surface of its own.
       const p = resolvePath(mask.pathType, mask.path, frame);
@@ -818,7 +827,7 @@ function applyMasks(buf: Surface, env: RenderEnv, layer: LayerT, world: Mat2D, f
       continue;
     }
     const cov = pool.acquire(box);
-    drawMaskCoverage(cov.ctx, mask, world, frame, box);
+    drawMaskCoverage(cov.ctx, mask, world, frame, box, pool);
     acc.ctx.globalAlpha = opacity;
     acc.ctx.globalCompositeOperation = op;
     drawSurface(acc.ctx, cov);
@@ -832,9 +841,45 @@ function applyMasks(buf: Surface, env: RenderEnv, layer: LayerT, world: Mat2D, f
   pool.release(acc);
 }
 
-function drawMaskCoverage(ctx: Ctx2D, mask: MaskT, world: Mat2D, frame: number, box: Box) {
+/** A mask's feather width in layer pixels. x and y are averaged: the canvas blur has one radius. */
+function featherOf(mask: MaskT, frame: number): number {
+  if (!mask.feather) return 0;
+  const [x, y] = resolveVector(mask.featherType, mask.feather, frame);
+  return Math.max(0, (x + y) / 2);
+}
+
+/**
+ * Coverage of one mask. A feathered outline is drawn sharp on a surface with room around it, then
+ * blurred, so the feather width is centred on the outline. Not checked against After Effects, and
+ * where a canvas has no `filter` (older Safari) the edge stays hard.
+ */
+function drawMaskCoverage(ctx: Ctx2D, mask: MaskT, world: Mat2D, frame: number, box: Box, pool: SurfacePool) {
+  const sigma = (featherOf(mask, frame) * Math.sqrt(Math.abs(world.a * world.d - world.b * world.c))) / 4;
   ctx.save();
   clipTo(ctx, box);
+  if (sigma > 0) {
+    const margin = Math.ceil(sigma * 3);
+    const sharp = pool.acquire({ x: box.x - margin, y: box.y - margin, w: box.w + margin * 2, h: box.h + margin * 2 });
+    sharp.ctx.save();
+    drawMaskShape(sharp.ctx, mask, world, frame);
+    sharp.ctx.restore();
+    ctx.filter = `blur(${sigma}px)`;
+    drawSurface(ctx, sharp);
+    ctx.filter = 'none';
+    pool.release(sharp);
+  } else drawMaskShape(ctx, mask, world, frame);
+  if (mask.inverted) {
+    toDevice(ctx);
+    ctx.globalCompositeOperation = 'xor';
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.restore();
+}
+
+/** The mask's outline, grown or shrunk by its expansion, in white. */
+function drawMaskShape(ctx: Ctx2D, mask: MaskT, world: Mat2D, frame: number) {
   const p = resolvePath(mask.pathType, mask.path, frame);
   // Open mask paths contribute nothing (as in lottie-web).
   if (p && p.closed && p.v.length > 1) {
@@ -854,14 +899,6 @@ function drawMaskCoverage(ctx: Ctx2D, mask: MaskT, world: Mat2D, frame: number, 
       ctx.globalCompositeOperation = 'source-over';
     }
   }
-  if (mask.inverted) {
-    toDevice(ctx);
-    ctx.globalCompositeOperation = 'xor';
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(box.x, box.y, box.w, box.h);
-    ctx.globalCompositeOperation = 'source-over';
-  }
-  ctx.restore();
 }
 
 // ─── Mattes ──────────────────────────────────────────────────────────────
@@ -1008,7 +1045,12 @@ function walk(source: Item[], matrix: Mat2D, opacity: number, st: ShapeState) {
         break;
       }
       case ShapeItem.TrimShape:
-      case ShapeItem.RoundedCornersShape: {
+      case ShapeItem.RoundedCornersShape:
+      case ShapeItem.ZigZagShape:
+      case ShapeItem.OffsetPathShape:
+      case ShapeItem.PuckerBloatShape:
+      case ShapeItem.TwistShape:
+      case ShapeItem.MergePathsShape: {
         const mod: Modifier = { shape: it, shapes: [], closed: false };
         st.modifiers.push(mod);
         ownModifiers.push(mod);
@@ -1076,7 +1118,50 @@ function applyModifier(mod: Modifier, frame: number) {
   } else if (mod.shape.itemType === ShapeItem.RoundedCornersShape) {
     const r = resolveScalar((mod.shape.item as RoundedCornersShapeT).radiusType, (mod.shape.item as RoundedCornersShapeT).radius, frame, 0);
     if (r !== 0) for (const e of mod.shapes) e.paths = e.paths.map((p) => roundCorners(p, r));
+  } else if (mod.shape.itemType === ShapeItem.ZigZagShape) {
+    const z = mod.shape.item as ZigZagShapeT;
+    const size = resolveScalar(z.sizeType, z.size, frame, 0);
+    const ridges = resolveScalar(z.ridgesType, z.ridges, frame, 0);
+    if (size !== 0) for (const e of mod.shapes) e.paths = e.paths.map((p) => zigZag(p, size, ridges, z.point === ZigZagPoint.Smooth));
+  } else if (mod.shape.itemType === ShapeItem.OffsetPathShape) {
+    const o = mod.shape.item as OffsetPathShapeT;
+    const amount = resolveScalar(o.amountType, o.amount, frame, 0);
+    const limit = resolveScalar(o.miterLimitType, o.miterLimit, frame, 4);
+    const join = o.join === LineJoin.Round ? 'round' : o.join === LineJoin.Bevel ? 'bevel' : 'miter';
+    if (amount !== 0) for (const e of mod.shapes) e.paths = e.paths.map((p) => offsetPath(p, amount, join, limit));
+  } else if (mod.shape.itemType === ShapeItem.PuckerBloatShape) {
+    const b = mod.shape.item as PuckerBloatShapeT;
+    const amount = resolveScalar(b.amountType, b.amount, frame, 0);
+    if (amount !== 0) for (const e of mod.shapes) e.paths = e.paths.map((p) => puckerBloat(p, amount));
+  } else if (mod.shape.itemType === ShapeItem.MergePathsShape) {
+    mergePaths(mod.shapes, (mod.shape.item as MergePathsShapeT).mode);
+  } else if (mod.shape.itemType === ShapeItem.TwistShape) {
+    const t = mod.shape.item as TwistShapeT;
+    const angle = resolveScalar(t.angleType, t.angle, frame, 0);
+    const centre = resolveVector(t.centerType, t.center, frame);
+    if (angle !== 0) for (const e of mod.shapes) e.paths = twist(e.paths, angle, [centre[0], centre[1]]);
   }
+}
+
+/**
+ * Merge paths: the paths above become one set, held by the first of them in the list (`shapes` is
+ * collected bottom up, so that is the last entry), in that shape's space. It is the one the others
+ * are subtracted from. lottie-web does not draw merge paths, so this is not checked against it.
+ */
+function mergePaths(shapes: Elem[], mode: MergeMode) {
+  if (!shapes.length) return;
+  const base = shapes[shapes.length - 1];
+  const m = base.matrix;
+  const det = m.a * m.d - m.b * m.c;
+  if (!det) return;
+  const inverse = new Mat2D(m.d / det, -m.b / det, -m.c / det, m.a / det, (m.c * m.f - m.d * m.e) / det, (m.b * m.e - m.a * m.f) / det);
+  const operands = [...shapes].reverse().map((e) => (e === base ? e.paths : e.paths.map((p) => transformPath(p, Mat2D.mul(inverse, e.matrix)))));
+  const merged =
+    mode === MergeMode.Merge
+      ? operands.flat()
+      : combinePaths(operands, mode === MergeMode.Subtract ? 'subtract' : mode === MergeMode.Intersect ? 'intersect' : mode === MergeMode.Exclude ? 'exclude' : 'add');
+  for (const e of shapes) e.paths = [];
+  base.paths = merged;
 }
 
 // ─── Repeaters ───────────────────────────────────────────────────────────

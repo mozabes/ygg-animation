@@ -10,19 +10,20 @@ const NOW = [
   ['JavaScript and React', 'createPlayer on any canvas, and React bindings: PlayerProvider, YggCanvas, controls.'],
   ['Vue, Svelte and Solid', 'A Vue 3 component, a Svelte action and a Solid 2 component, behaving the same way as the element.'],
   ['Custom element', 'One <ygg-animation> tag for Astro, plain HTML and any other framework.'],
-  ['Command line', 'ygga checks, builds and converts. Lottie files come in through the same command.'],
-  ['Checked on every commit', 'Every sample compared pixel by pixel against a reference renderer, plus golden frames and a written rendering spec.'],
+  ['Command line', 'ygga checks, previews, builds and converts. Lottie files come in through the same command.'],
+  ['Shaping and text layout', 'Zig zag, offset path, pucker & bloat, twist, merge paths, mask feather, box text and text on a path. Twist, merge paths and mask feather are not yet verified.'],
+  ['Skill for agents', 'Ships in the package: how to write a .ygga, check it, look at a picture of it, and build it.'],
+  ['Checked on every commit', 'Samples compared pixel by pixel against a reference renderer wherever it draws the feature, with known differences listed; plus golden frames and a written rendering spec.'],
   ['For agents', 'llms.txt, a generated reference, and a live playground.'],
 ];
 const NEXT = [
-  ['Rust runtime', 'Reads .yggab, evaluates any frame, and draws it on the CPU (tiny-skia) or the GPU (wgpu: Vulkan, Metal, DX12). Every golden frame is compared with the player\'s: the CPU backend matches all 99; the GPU backend matches 95 and the other four differ only in edge anti-aliasing. Text layers and running expressions are still to do, and the code is not published yet.', 'in progress'],
+  ['Rust runtime', 'Reads .yggab, evaluates any frame, and draws it on the CPU (tiny-skia) or the GPU (wgpu: Vulkan, Metal, DX12). Its golden frames are compared with the player\'s: the CPU backend matches all 99; the GPU backend matches 95 and the other four differ only in edge anti-aliasing. Text layers, running expressions and the newer shaping and text layout features are still to do (it refuses files that use those features rather than drawing them wrong), and the code is not published yet.', 'in progress'],
   ['Rust in the browser', 'The same runtime compiled to WebAssembly, drawing with WebGPU from the same shaders. It builds and matches the same golden frames in Chromium; experimental, not packaged, and not yet tried in other browsers.', 'experimental'],
   ['Faster first frame', 'On scenes with thousands of layers the player takes longer than lottie-web to draw its first frame.'],
   ['Mask-heavy files', 'Files with hundreds of masks spend most of a frame compositing them. Doing that with fewer, smaller surfaces is the next speed work on real files.'],
-  ['Merged static layers', 'Draw a run of still layers as one cached surface, so large illustrations cost one blit.'],
-  ['Skill for agents', 'A packaged skill that teaches an agent to write, check and preview .ygga.'],
+  ['Merged static layers', 'A tool that prepares an asset before shipping: mark still art to be cached, or bake it into the file as a picture.'],
   ['After Effects exporter', 'Export straight to .ygga from the tool motion designers use.'],
-  ['More of the format', 'Text on a path, box text, mask feather, merge paths, zig zag, offset path, twist, pucker & bloat.'],
+  ['Check against After Effects', 'Twist, merge paths and mask feather have no reference renderer to compare with, so they have not been verified.'],
 ];
 const LATER = [
   ['Swift runtime', 'For iOS and macOS, reading the same .yggab. The schema is FlatBuffers and the shaders are WGSL, both portable, so the Rust runtime is the model for it.'],

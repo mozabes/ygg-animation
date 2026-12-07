@@ -49,6 +49,7 @@ createPlayerFromAnimation(canvas, anim, { loop: true });`,
     lang: 'sh' as const,
     code: `npx ygga anim.ygga            # text    ->  anim.yggab
 npx ygga --check anim.ygga    # every problem, with its path
+npx ygga --preview anim.ygga  # six frames in one picture
 npx ygga lottie.json          # bring a Lottie file
 npx ygga --text lottie.json   # ...or as readable .ygga
 npx ygga --bake anim.ygga     # run expressions ahead of time, ship no code`,

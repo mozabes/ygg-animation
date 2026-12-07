@@ -26,6 +26,7 @@ const BROKEN = `{
 const PROMPT = `You are making a vector animation. Read https://mozabes.github.io/ygg-animation/llms-full.txt first.
 Write it as anim.ygga (JSON). Then run:
   npx ygga --check anim.ygga     # fix every reported problem
+  npx ygga --preview anim.ygga   # look at anim.preview.png; fix what is wrong
   npx ygga anim.ygga             # builds anim.yggab`;
 
 function Card({ name, title, shows }: { name: string; title: string; shows: string }) {
@@ -60,10 +61,11 @@ export function Agents() {
       </section>
 
       <Ruler label="The loop" />
-      <div className="grid-3">
+      <div className="grid-3 grid-4">
         <div className="card"><span className="num mono">01 WRITE</span><h3>Text, not tool output</h3><p>An animation is a JSON file with the schema's own camelCase names. Values read the way you would say them: <code>[100, 100]</code>, <code>"#e8452c"</code>, <code>"easeInOut"</code>.</p></div>
         <div className="card"><span className="num mono">02 CHECK</span><h3>Every problem at once</h3><p><code>npx ygga --check</code> lists all errors with a path and a "did you mean", so one pass fixes a draft.</p></div>
-        <div className="card"><span className="num mono">03 SHIP</span><h3>Binary when done</h3><p><code>npx ygga anim.ygga</code> compiles to a compact <code>.yggab</code> that plays in the browser, with expressions, overrides and caching.</p></div>
+        <div className="card"><span className="num mono">03 LOOK</span><h3>See what it draws</h3><p><code>npx ygga --preview</code> puts six frames side by side in one PNG (<code>--preview=12</code> for more), so a file that checks but looks wrong gets caught. It uses an installed Chrome or Chromium.</p></div>
+        <div className="card"><span className="num mono">04 SHIP</span><h3>Binary when done</h3><p><code>npx ygga anim.ygga</code> compiles to a compact <code>.yggab</code> that plays in the browser, with expressions, overrides and caching.</p></div>
       </div>
 
       <Ruler label="Errors an agent can act on" from={12} />
@@ -78,12 +80,18 @@ export function Agents() {
           <p>Two plain-text files, rebuilt with every release:</p>
           <ul>
             <li><a href={`${import.meta.env.BASE_URL}llms.txt`}><code>/llms.txt</code></a>: a short index.</li>
-            <li><a href={`${import.meta.env.BASE_URL}llms-full.txt`}><code>/llms-full.txt</code></a>: the rules, every field of every table, and all {catalog.length} tested examples. Roughly 25 KB of plain text.</li>
+            <li><a href={`${import.meta.env.BASE_URL}llms-full.txt`}><code>/llms-full.txt</code></a>: the rules, every field of every table, and all {catalog.length} tested examples. Roughly 33 KB of plain text.</li>
           </ul>
           <p>The field reference in it is generated from the same table the reader and writer use. It cannot disagree with the parser.</p>
         </div>
         <Code lang="text" caption="a starting prompt" code={PROMPT} />
       </div>
+
+      <h3 style={{ marginTop: 32 }}>A packaged skill</h3>
+      <p className="section-lede">The package ships <code>skills/ygga/SKILL.md</code>: the write, check, preview, build loop, the rules that are easy to get wrong, and where the full reference is. For Claude Code, copy the folder into your project:</p>
+      <Code lang="sh" code={`mkdir -p .claude/skills
+cp -r node_modules/ygg-animation/skills/ygga .claude/skills/`} />
+      <p><a href="https://github.com/mozabes/ygg-animation/blob/main/skills/ygga/SKILL.md">Read the skill →</a></p>
 
       <Ruler label="Examples that are tested" from={36} />
       <p className="section-lede">Every example is validated and packed by the test suite on every change, and each plays here as written. Agents learn a format fastest by pattern-matching to something that works.</p>

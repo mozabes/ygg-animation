@@ -14,6 +14,10 @@ import puppeteer from 'puppeteer-core';
  * player follows After Effects there (verified by hand and in lottie-web's source).
  */
 const KNOWN = {
+  'f-twist': 'lottie-web has no twist modifier; the player follows After Effects as described, unverified',
+  'f-mask-feather': 'lottie-web ignores mask feather; the player blurs the mask edge, unverified',
+  'f-merge-paths': 'lottie-web does not draw merge paths; the player combines the shapes, unverified against After Effects',
+  'f-box-text': 'lottie-web adds one extra pixel after the first line of text (`yPos += firstLine ? 1 : 0`); with that added the sample matched exactly',
   masks: 'lottie-web places the inverted-mask rectangle in layer space, so inversion fails for layers with negative coordinates',
   'f-masks': 'lottie-web draws mask expansion as a full-strength stroke that ignores the mask opacity (inverted + opacity + expansion case)',
   'f-mattes': "lottie-web's svg renderer has no inverted luma matte (tt 4); it draws the layer unmatted",

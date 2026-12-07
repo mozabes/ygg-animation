@@ -19,13 +19,14 @@ const short = `# ygg-animation
 - [Reference page](${BASE}/agents/reference)
 - [Learn](${BASE}/learn): the concepts, one lesson each, with live examples
 - [Source](https://github.com/mozabes/ygg-animation)
+- [Skill](https://github.com/mozabes/ygg-animation/blob/main/skills/ygga/SKILL.md): a packaged skill for writing, checking and previewing .ygga
 
-Workflow: write anim.ygga, run \`npx ygga --check anim.ygga\` (every problem with its path and a "did you mean"), \`npx ygga anim.ygga\` to build anim.yggab, play it with createPlayer().
+Workflow: write anim.ygga, run \`npx ygga --check anim.ygga\` (every problem with its path and a "did you mean"), \`npx ygga --preview anim.ygga\` and look at anim.preview.png, \`npx ygga anim.ygga\` to build anim.yggab, play it with createPlayer().
 `;
 
 const out: string[] = [];
 out.push('# Writing .ygga (ygg-animation)\n');
-out.push('A .ygga file is JSON describing an animation. Write it, check it with `npx ygga --check file.ygga`, build it with `npx ygga file.ygga` (makes file.yggab), play it with `createPlayer(canvas, bytes)` or `createPlayerFromAnimation(canvas, parseYgga(text))`.\n');
+out.push('A .ygga file is JSON describing an animation. Write it, check it with `npx ygga --check file.ygga`, look at it with `npx ygga --preview file.ygga`, build it with `npx ygga file.ygga` (makes file.yggab), play it with `createPlayer(canvas, bytes)` or `createPlayerFromAnimation(canvas, parseYgga(text))`.\n');
 out.push('## Rules\n');
 for (const r of rules) out.push(`- ${r}`);
 out.push('\n## Value forms\n');
