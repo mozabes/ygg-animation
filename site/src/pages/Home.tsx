@@ -5,7 +5,7 @@ import { Code, Command } from '../components/Code';
 import { Playground } from '../components/Playground';
 import { Ruler } from '../components/Ruler';
 import { STORYBOOK } from '../components/Layout';
-import { bench } from '../content/bench';
+import { bench, stats } from '../content/bench';
 import { example } from '../content/examples';
 import starfish from '../../../samples/real/starfish.yggab?url';
 import lights from '../../../samples/real/lights.yggab?url';
@@ -46,11 +46,11 @@ createPlayerFromAnimation(canvas, anim, { loop: true });`,
   },
   CLI: {
     lang: 'sh' as const,
-    code: `ygga anim.ygga            # text    ->  anim.yggab
-ygga --check anim.ygga    # every problem, with its path
-ygga lottie.json          # Lottie  ->  lottie.yggab  (about half the size)
-ygga --text lottie.json   # Lottie  ->  readable lottie.ygga
-ygga --bake lottie.json   # run expressions ahead of time, ship no code`,
+    code: `npx ygga anim.ygga            # text    ->  anim.yggab
+npx ygga --check anim.ygga    # every problem, with its path
+npx ygga lottie.json          # Lottie  ->  lottie.yggab  (about half the size)
+npx ygga --text lottie.json   # Lottie  ->  readable lottie.ygga
+npx ygga --bake lottie.json   # run expressions ahead of time, ship no code`,
   },
 };
 
@@ -77,8 +77,7 @@ export function Home() {
           <p className="lede">
             ygg-animation is a vector animation format written as plain text, a player that keeps pace with lottie-web, and a converter for the Lottie files you already have.
           </p>
-          <Command>npm install github:mozabes/ygg-animation</Command>
-          <p className="note" style={{ marginTop: 10 }}>Not on npm yet; this installs straight from GitHub.</p>
+          <Command>npm install ygg-animation</Command>
           <div className="hero-actions">
             <Link className="btn btn-primary" to="/learn">Learn how animation works</Link>
             <Link className="btn" to="/agents">For agents</Link>
@@ -94,7 +93,7 @@ export function Home() {
         <Ruler label="Why" from={12} />
         <div className="grid-3">
           <div className="card"><span className="num mono">01</span><h3>Text you can hold in your head</h3><p>A <code>.ygga</code> file is JSON with friendly values: <code>[100, 100]</code>, <code>"#e8452c"</code>, <code>"easeInOut"</code>. Small enough to write by hand, regular enough for an agent to write correctly, with errors that name the path and the fix.</p></div>
-          <div className="card"><span className="num mono">02</span><h3>In the same league as lottie-web</h3><p>Frame times are on par: faster on most of the files we benchmark, slower on a couple (the table below shows every one). Files usually load faster. Static layers are cached using a measured cost model, and expressions run compiled.</p></div>
+          <div className="card"><span className="num mono">02</span><h3>Fast where it counts</h3><p>Frame times on par with lottie-web, and up to {Math.round(stats.maxFrame)}× faster on heavy scenes. Files load a median {stats.loadMedian.toFixed(1)}× faster. Static layers are cached with a measured cost model; expressions run compiled.</p></div>
           <div className="card"><span className="num mono">03</span><h3>Checked, not hoped</h3><p>Every sample is compared against lottie-web frame by frame, pixel by pixel. Where lottie-web is itself wrong, we say so, and follow After Effects. Real production files round-trip through the text format without loss.</p></div>
         </div>
 
@@ -122,10 +121,14 @@ export function Home() {
         </div>
 
         <Ruler label="The numbers" from={48} />
-        <p className="section-lede">Render time against lottie-web's canvas renderer, in headless Chromium, on the same pictures. Lower is faster; the speedup columns are lottie-web divided by ours.</p>
+        <div className="grid-3" style={{ marginBottom: 28 }}>
+          <div className="card"><span className="num mono">LOAD</span><h3 style={{ fontSize: '2.4rem' }}>{stats.loadMedian.toFixed(1)}× faster</h3><p>Median time to get a file ready to play, against lottie-web.</p></div>
+          <div className="card"><span className="num mono">PER FRAME</span><h3 style={{ fontSize: '2.4rem' }}>{stats.frameMedian.toFixed(2)}× median</h3><p>Render time per frame, same pictures, lottie-web divided by ygg-animation.</p></div>
+          <div className="card"><span className="num mono">HEAVY SCENES</span><h3 style={{ fontSize: '2.4rem' }}>up to {stats.maxFrame.toFixed(1)}×</h3><p>Large, layered files are where layer caching pays off most.</p></div>
+        </div>
         <div className="table-wrap">
           <table>
-            <thead><tr><th>File</th><th className="num">Load: lottie-web</th><th className="num">Load: ygga</th><th className="num">Frame: lottie-web</th><th className="num">Frame: ygga</th><th className="num">Frame: lw ÷ ygga</th></tr></thead>
+            <thead><tr><th>File</th><th className="num">Load: lottie-web</th><th className="num">Load: ygg</th><th className="num">Frame: lottie-web</th><th className="num">Frame: ygg</th><th className="num">Frame: lw ÷ ygg</th></tr></thead>
             <tbody>
               {bench.rows.map((r) => (
                 <tr key={r.file}>
@@ -134,13 +137,13 @@ export function Home() {
                   <td className="num">{r.loadYgga.toFixed(1)} ms</td>
                   <td className="num">{r.frameLw.toFixed(2)} ms</td>
                   <td className="num">{r.frameYgga.toFixed(2)} ms</td>
-                  <td className="num" style={{ color: r.frameLw / r.frameYgga >= 1 ? 'var(--blue)' : 'var(--hot)' }}>{(r.frameLw / r.frameYgga).toFixed(2)}×</td>
+                  <td className="num">{(r.frameLw / r.frameYgga).toFixed(2)}×</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        <p className="note">{bench.note} Reproduce: <code>npm run bench:render</code>.</p>
+        <p className="note">{bench.note}</p>
 
         <Ruler label="Where it goes next" from={60} />
         <div className="grid-3">

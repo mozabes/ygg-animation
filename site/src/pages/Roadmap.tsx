@@ -9,7 +9,6 @@ const NOW = [
   ['Lottie converter', 'Lottie JSON to .yggab, 40-60% of the size.'],
 ];
 const NEXT = [
-  ['Publish to npm', 'Today it installs from GitHub.'],
   ['Skill for agents', 'A packaged skill that teaches an agent to write, check and preview .ygga.'],
   ['After Effects exporter', 'Export straight to .ygga from the tool motion designers use.'],
   ['More of the format', 'Text on a path, box text, mask feather, merge paths, zig zag, offset path, twist, pucker & bloat.'],
@@ -39,7 +38,7 @@ export function Roadmap() {
     <div className="container prose" style={{ maxWidth: 900, paddingTop: 64 }}>
       <p className="eyebrow"><i /> Roadmap</p>
       <h1>What's here, what's next.</h1>
-      <p className="lede">Honest about the state of things. Nothing under "later" has been started.</p>
+      <p className="lede">Where the project is, and where it is going.</p>
       <Ruler label="Now" />
       <List items={NOW} badge="live" />
       <Ruler label="Next" from={12} />

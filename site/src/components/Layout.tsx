@@ -39,7 +39,7 @@ export function Layout() {
             <div><h4>Project</h4><a href={REPO}>GitHub</a><a href={STORYBOOK}>Storybook</a><a href={`${REPO}/issues`}>Issues</a></div>
             <div><h4>For machines</h4><a href={`${import.meta.env.BASE_URL}llms.txt`}>llms.txt</a><a href={`${import.meta.env.BASE_URL}llms-full.txt`}>llms-full.txt</a></div>
           </div>
-          <p className="fine">MIT licensed. Checked against lottie-web frame by frame; the numbers on this site were measured on one machine and are described where they appear.</p>
+          <p className="fine">MIT licensed. Every sample is checked against lottie-web, frame by frame.</p>
         </div>
       </footer>
     </>

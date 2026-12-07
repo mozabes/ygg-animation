@@ -25,8 +25,8 @@ const BROKEN = `{
 
 const PROMPT = `You are making a vector animation. Read https://mozabes.github.io/ygg-animation/llms-full.txt first.
 Write it as anim.ygga (JSON). Then run:
-  ygga --check anim.ygga     # fix every reported problem
-  ygga anim.ygga             # builds anim.yggab`;
+  npx ygga --check anim.ygga     # fix every reported problem
+  npx ygga anim.ygga             # builds anim.yggab`;
 
 function Card({ name, title, shows }: { name: string; title: string; shows: string }) {
   const anim = useMemo(() => parseYgga(example(name)), [name]);
@@ -62,8 +62,8 @@ export function Agents() {
       <Ruler label="The loop" />
       <div className="grid-3">
         <div className="card"><span className="num mono">01 WRITE</span><h3>Text, not tool output</h3><p>An animation is a JSON file with the schema's own camelCase names. Values read the way you would say them: <code>[100, 100]</code>, <code>"#e8452c"</code>, <code>"easeInOut"</code>.</p></div>
-        <div className="card"><span className="num mono">02 CHECK</span><h3>Every problem at once</h3><p><code>ygga --check</code> lists all errors with a path and a "did you mean", so one pass fixes a draft.</p></div>
-        <div className="card"><span className="num mono">03 SHIP</span><h3>Binary when done</h3><p><code>ygga anim.ygga</code> compiles to a compact <code>.yggab</code> that plays in the browser, with expressions, overrides and caching.</p></div>
+        <div className="card"><span className="num mono">02 CHECK</span><h3>Every problem at once</h3><p><code>npx ygga --check</code> lists all errors with a path and a "did you mean", so one pass fixes a draft.</p></div>
+        <div className="card"><span className="num mono">03 SHIP</span><h3>Binary when done</h3><p><code>npx ygga anim.ygga</code> compiles to a compact <code>.yggab</code> that plays in the browser, with expressions, overrides and caching.</p></div>
       </div>
 
       <Ruler label="Errors an agent can act on" from={12} />

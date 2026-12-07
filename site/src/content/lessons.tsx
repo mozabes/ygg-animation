@@ -350,7 +350,7 @@ export const lessons: Lesson[] = [
           value[1] + Math.sin(time * 8) * 30];`} />
         <p>The result goes in <code>$bm_rt</code>. You can read other layers too: <code>thisComp.layer("sun").transform.position</code> follows another layer's position, live.</p>
         <Callout kind="trap" title="Only for files you trust">
-          <p>Expressions are JavaScript. Run them only for files you wrote or trust. Players accept <code>expressions: false</code> to skip them, and <code>ygga --bake</code> converts expressions to plain keyframes so the file runs no code at all.</p>
+          <p>Expressions are JavaScript. Run them only for files you wrote or trust. Players accept <code>expressions: false</code> to skip them, and <code>npx ygga --bake</code> converts expressions to plain keyframes so the file runs no code at all.</p>
         </Callout>
         <Callout kind="agent">
           <p><code>{'expressions: [{ path, source }]'}</code> on a layer. <code>path</code> is a property path such as <code>transform.position</code>, <code>transform.rotation</code>, <code>shapes/#0/#1.color</code>. The dialect is After Effects' (as exported by Lottie): assign <code>$bm_rt</code>; <code>value</code>, <code>time</code>, <code>thisComp</code>, <code>thisLayer</code>, <code>effect()</code>, <code>wiggle()</code>, <code>loopOut()</code>, <code>valueAtTime()</code>.</p>
@@ -396,7 +396,7 @@ export const lessons: Lesson[] = [
         <h2>Static layers are drawn once</h2>
         <p>Often most of a scene doesn't move: a background, a logo, a frame. The player works out which layers are static, and, using a measured cost for each (not a guess), decides whether it's cheaper to redraw them or to keep a picture of them and reuse it. A background that never changes costs almost nothing after the first frame.</p>
         <h2>Expressions can be baked</h2>
-        <p>Expressions are flexible but run code every frame. Run <code>ygga --bake anim.ygga</code> and each one is sampled into plain keyframes: slightly bigger file, zero code at runtime. Run live, the expression-heavy files we benchmark take about the same frame time as lottie-web's.</p>
+        <p>Expressions are flexible but run code every frame. Run <code>npx ygga --bake anim.ygga</code> and each one is sampled into plain keyframes: slightly bigger file, zero code at runtime. Run live, the expression-heavy files we benchmark take about the same frame time as lottie-web's.</p>
         <h2>Three file formats</h2>
         <div className="table-wrap"><table>
           <thead><tr><th>Format</th><th>What it is</th><th>Use it for</th></tr></thead>
@@ -407,7 +407,7 @@ export const lessons: Lesson[] = [
           </tbody>
         </table></div>
         <Callout kind="agent">
-          <p>Author in <code>.ygga</code>, ship <code>.yggab</code>. <code>ygga --check file.ygga</code> validates; <code>ygga file.ygga</code> builds the binary; <code>ygga --text file.yggab</code> goes back. Player options: <code>cache</code> (<code>'exact'</code> default, <code>'fast'</code>, <code>false</code>), <code>subframes</code>, <code>dpr</code>.</p>
+          <p>Author in <code>.ygga</code>, ship <code>.yggab</code>. <code>npx ygga --check file.ygga</code> validates; <code>npx ygga file.ygga</code> builds the binary; <code>npx ygga --text file.yggab</code> goes back. Player options: <code>cache</code> (<code>'exact'</code> default, <code>'fast'</code>, <code>false</code>), <code>subframes</code>, <code>dpr</code>.</p>
         </Callout>
       </>
     ),

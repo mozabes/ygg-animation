@@ -20,12 +20,12 @@ const short = `# ygg-animation
 - [Learn](${BASE}/learn): the concepts, one lesson each, with live examples
 - [Source](https://github.com/mozabes/ygg-animation)
 
-Workflow: write anim.ygga, run \`ygga --check anim.ygga\` (every problem with its path and a "did you mean"), \`ygga anim.ygga\` to build anim.yggab, play it with createPlayer().
+Workflow: write anim.ygga, run \`npx ygga --check anim.ygga\` (every problem with its path and a "did you mean"), \`npx ygga anim.ygga\` to build anim.yggab, play it with createPlayer().
 `;
 
 const out: string[] = [];
 out.push('# Writing .ygga (ygg-animation)\n');
-out.push('A .ygga file is JSON describing an animation. Write it, check it with `ygga --check file.ygga`, build it with `ygga file.ygga` (makes file.yggab), play it with `createPlayer(canvas, bytes)` or `createPlayerFromAnimation(canvas, parseYgga(text))`.\n');
+out.push('A .ygga file is JSON describing an animation. Write it, check it with `npx ygga --check file.ygga`, build it with `npx ygga file.ygga` (makes file.yggab), play it with `createPlayer(canvas, bytes)` or `createPlayerFromAnimation(canvas, parseYgga(text))`.\n');
 out.push('## Rules\n');
 for (const r of rules) out.push(`- ${r}`);
 out.push('\n## Value forms\n');
@@ -45,7 +45,7 @@ for (const c of catalog) {
   out.push('```json\n' + example(c.name) + '\n```\n');
 }
 out.push('## Errors\n');
-out.push('`ygga --check` and `parseYgga` report every problem at once as `path: message`, for example:\n');
+out.push('`npx ygga --check` and `parseYgga` report every problem at once as `path: message`, for example:\n');
 out.push('```\nlayers[0].shapes[0].type: unknown shape type "elipse"; did you mean "ellipse"?\nlayers[0].shapes[1].color: expected a color like "#3373f2" or [r, g, b], got "blue-ish"\nlayers[1].parent: no layer named "nobody" (layers: ball, mover)\n```\n');
 
 writeFileSync('public/llms.txt', short);

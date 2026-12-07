@@ -14,16 +14,15 @@ Lives at `~/Yggdrasil/Projects/ygg-animation`, public repo
 ## Install and use
 
 ```bash
-npm install
-npm run build        # dist/ (library + types)
-npm run build:cli    # dist-cli/ (the ygga converter)
+npm install ygg-animation
 ```
 
-Convert Lottie JSON (writes `<name>.yggab` next to each file; images that aren't embedded
-are read from beside the JSON, and kept as references if they are not there):
+Build a `.yggab` from `.ygga` text or from Lottie JSON (writes `<name>.yggab` next to each file;
+images that aren't embedded are read from beside the JSON, and kept as references if they are not
+there):
 
 ```bash
-node bin/ygga.js path/to/anim.json [more.json ...]
+npx ygga anim.ygga                  # or: npx ygga path/to/anim.json [more.json ...]
 ```
 
 Play it:
@@ -102,7 +101,7 @@ After Effects expressions run (they are what bodymovin exports: plain JavaScript
 
 Expressions are JavaScript run with `new Function`. They are on by default, like lottie-web; turn them
 off with `expressions: false`, and don't run files you don't trust. To ship a file that runs no code,
-bake it: `ygga --bake file.json` (or `bakeExpressions(anim)`) samples every expression into keyframes
+bake it: `npx ygga --bake file.json` (or `bakeExpressions(anim)`) samples every expression into keyframes
 (every frame, then thinned to within 0.01). A baked file is larger than the expressions it replaced
 (starfish: 24 KB of JSON becomes about 116 KB) but plays at full speed and cannot read live input.
 
@@ -180,9 +179,9 @@ pucker & bloat, zig zag, offset path, twist, mask feather, and 3D (3D layers pla
 
 | Extension | What | Lottie equivalent |
 |---|---|---|
-| `.ygga` | text you write and read: JSON with friendly values (`parseYgga`, `stringifyYgga`, `ygga --text`) | `.json` |
+| `.ygga` | text you write and read: JSON with friendly values (`parseYgga`, `stringifyYgga`, `npx ygga --text`) | `.json` |
 | `.yggab` | FlatBuffers binary | none (zero-copy, uncompressed) |
-| `.yggabz` | `.yggab` in gzip (`deflate` / `inflate` / `decode` in the library, `ygga --z`) | `.lottie` (dotLottie, zipped JSON) |
+| `.yggabz` | `.yggab` in gzip (`deflate` / `inflate` / `decode` in the library, `npx ygga --z`) | `.lottie` (dotLottie, zipped JSON) |
 
 Compared like for like (`bench/size.ts`, `bench/parse.ts`; corpus: the 11 real After Effects
 exports in lottie-web's `test/animations`, 10 MB of JSON, up to 96 layers; Lottie JSON minified):
@@ -257,9 +256,9 @@ schema's camelCase field name (`inPoint`, `blendMode`, `isMatteSource`, ...) and
 their names (`"multiply"`, `"alpha"`).
 
 ```bash
-ygga ball.ygga          # -> ball.yggab
-ygga --check ball.ygga  # every problem, with its path and a "did you mean"
-ygga --text anim.json   # Lottie (or .yggab) -> readable anim.ygga
+npx ygga ball.ygga          # -> ball.yggab
+npx ygga --check ball.ygga  # every problem, with its path and a "did you mean"
+npx ygga --text anim.json   # Lottie (or .yggab) -> readable anim.ygga
 ```
 
 ```ts
@@ -274,7 +273,8 @@ keeps the syntax complete.
 ## Development
 
 ```bash
-npx vitest run           # converter, geometry and keyframe tests (64)
+npm install              # also builds dist/ and dist-cli/ (the `prepare` script)
+npx vitest run           # converter, geometry, keyframe and .ygga tests
 npx tsc --noEmit         # typecheck
 npm run dev              # comparison harness at http://localhost:5186
 npm run compare          # needs `npm run dev`: pixel-compare every sample with lottie-web
