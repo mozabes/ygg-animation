@@ -11,7 +11,15 @@ import { bakeExpressions, convertLottie, createPlayer, packAnimation } from '../
 interface Lottie { w: number; h: number; ip: number; op: number }
 const CACHE = ((new URLSearchParams(location.search).get('cache') ?? 'exact') === 'off' ? false : (new URLSearchParams(location.search).get('cache') ?? 'exact')) as 'exact' | 'fast' | false;
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
-const flush = (c: HTMLCanvasElement) => c.getContext('2d')!.getImageData(0, 0, 1, 1);
+// getImageData on the canvas under test moves Chromium onto its CPU canvas path. With ?flush=gpu the
+// pixel is read through a second, CPU canvas instead, so the measured one stays GPU accelerated.
+const GPU = new URLSearchParams(location.search).get('flush') === 'gpu';
+const sink = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!;
+const flush = (c: HTMLCanvasElement) => {
+  if (!GPU) return void c.getContext('2d')!.getImageData(0, 0, 1, 1);
+  sink.drawImage(c, 0, 0, 1, 1, 0, 0, 1, 1);
+  sink.getImageData(0, 0, 1, 1);
+};
 const inkPct = (c: HTMLCanvasElement) => {
   const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
   let n = 0;

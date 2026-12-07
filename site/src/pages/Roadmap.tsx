@@ -2,7 +2,7 @@ import { Ruler } from '../components/Ruler';
 
 const NOW = [
   ['.ygga text format', 'Friendly JSON with a validator that names the path and the fix. Round-trips every file. Layers are typed, assets are referenced by id, and files carry a format version.'],
-  ['Binary formats', '.yggab (FlatBuffers) and .yggabz (gzip). Compressed, about half the size of a .lottie file on real files, and about five times faster to load.'],
+  ['Binary formats', '.yggab (FlatBuffers) and .yggabz (gzip). Compressed, about half the size of a .lottie file on real files.'],
   ['Canvas 2D player', 'Layers, shapes, masks, mattes, blend modes, precomps, gradients, trim, repeater, text, images, markers.'],
   ['Expressions', 'After Effects expressions, run compiled; or baked into keyframes so a file ships no code.'],
   ['Property overrides', 'Drive any property from code, live.'],

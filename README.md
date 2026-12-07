@@ -4,8 +4,7 @@
 
 A vector animation format: readable text (`.ygga`) for authoring, a compact binary (`.yggab`,
 FlatBuffers) for shipping, a Canvas 2D player with React bindings, and a converter from Lottie JSON.
-Gzipped (`.yggabz`) a file is about half the size of the equivalent `.lottie` and loads about five
-times faster (numbers below), and the schema is read unchanged by a Rust runtime (in progress) that draws on the CPU and the GPU.
+Gzipped (`.yggabz`) a file is about half the size of the equivalent `.lottie` (numbers below), and the schema is read unchanged by a Rust runtime (in progress) that draws on the CPU and the GPU.
 
 The player is checked frame by frame against lottie-web, the reference Lottie player
 (`npm run compare`). Every sample matches it to within edge anti-aliasing, except three
@@ -209,9 +208,6 @@ exports in lottie-web's `test/animations`, 10 MB of JSON, up to 96 layers; Lotti
   most 0.008) and written as 16-bit steps from the previous vertex; float32 coordinates carry noise that
   no compressor can remove, and this one change took the whole corpus from 0.88x to 0.56x of `.lottie`.
   Paths that don't fit stay float32. Ids (`uid`) are not written unless a tool assigns them.
-- **Load (bytes to object tree, node):** `.yggab` is 4.8x faster than `JSON.parse`; `.yggabz` is 5.0x faster
-  than `.lottie`, up to 7.1x on the 4.6 MB file. `deserialize` unpacks the whole tree, so this is not
-  yet the zero-copy path.
 
 Render time against lottie-web's canvas renderer (`bench/render.mjs`; headless Chromium, 1x, each
 composition at its own size, every frame followed by a 1-pixel readback so deferred canvas work is
