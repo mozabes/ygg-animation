@@ -1,0 +1,70 @@
+# ygg-animation — Claude Code context
+
+Vector animation format (`.yggab`, FlatBuffers), Lottie → ygga converter, Canvas 2D
+player, React bindings. Read `README.md` for what's supported and how to run things.
+
+## The reference is lottie-web
+
+Behavior is defined by lottie-web (in `node_modules/lottie-web/build/player/lottie.js`), with
+After Effects semantics where lottie-web is wrong. When changing rendering or conversion:
+
+1. Find the matching code in lottie-web and follow it (shape outlines, keyframe rules,
+   transform order, trim / round corners / repeater, style stacking, mattes).
+2. Add or extend a sample in `src/testdata/generate-feature-samples.ts`.
+3. `npm run dev`, then `npm run compare` must exit 0. A new difference is a bug until proven
+   otherwise: bisect it (`scripts/bisect.mjs`, `scripts/try-json.mjs`) and compare numbers
+   (`scripts/lottie-pos.mjs`). Edge anti-aliasing (< ~1% of pixels) is noise; anything else
+   was a real bug every time so far (e.g. motion-path tangents).
+4. Only add to `KNOWN` in `scripts/compare.mjs` with lottie-web's source as evidence.
+
+Lottie JSON quirks worth knowing: a keyframe's `to` and `ti` both belong to the segment that
+starts at that keyframe; lottie-web needs `nm` and `ix` on stroke dash entries or it silently
+builds nothing; lottie-web bakes the page URL into mask references (the harness uses a query
+string, never a hash, and sets it before loading).
+
+## Rules
+
+- **`schema/animation.fbs` is the source of truth.** `src/schema/` is `flatc` output
+  (`npm run generate:schema`). Never hand-edit it.
+- **Append-only schema.** Add fields at the end of tables and values at the end of enums and
+  unions; never reorder, remove or renumber. `src/__tests__/fixtures/legacy-*.yggab` must
+  keep decoding.
+- **Portable names.** The format and concept names stay 1:1 with a planned Rust port (see
+  `../ygg-games/CLAUDE.md`). No TS-only encodings.
+- Library entry points are `src/index.ts` and `src/react.ts`. lottie-web is a dev dependency:
+  never import it outside `src/player/story-helpers.tsx` and `harness/`.
+
+## Layout
+
+- `src/convert/lottie-converter.ts`: Lottie JSON → object tree (`convertLottie`) → bytes
+  (`packAnimation`). Resolves keyframe values (including the legacy `s` / `e` format), holds,
+  per-axis easing, motion-path tangents, raw gradient stops, embedded images. Stores
+  default-valued static transform props as absent.
+- `src/player/properties.ts`: keyframe evaluation (lottie-web's interpolateValue semantics).
+- `src/player/geometry.ts`: Lottie's rect / ellipse / star outlines, exact bezier arc length
+  and splitting (Gauss-Legendre), trim paths, round corners.
+- `src/player/render.ts`: the frame renderer. Shapes: bottom-up walk; styles collect the shapes
+  above them; modifiers apply top-down; styles draw bottom-up in their own group's space.
+  Layers: parenting, timing, masks, mattes, isolation, precomps, solids, images.
+- `src/player/player.ts`: playback (DPR, fit, loop, segments, direction, events).
+- `src/player/text.ts`: text layers (layout, animators). `bindings.ts`: property slots, overrides.
+  `expressions.ts`: AE expression runtime. `bake.ts`: expressions to keyframes.
+  `analysis.ts`: static-layer analysis and cost model; `render.ts` `drawCached` uses it.
+  `images.ts`: image assets (embedded, external, replaced at run time, shrunk copies).
+- `src/player/matrix.ts`: canvas-convention 2D matrix.
+- `harness/` + `index.html`: the comparison page `npm run dev` serves (port 5186).
+
+## Commands
+
+```bash
+npm install
+npx vitest run
+npx tsc --noEmit
+npm run build && npm run build:cli
+npm run dev          # harness :5186
+npm run compare      # with dev running
+npm run storybook    # :6006
+npm run generate:samples
+```
+
+Uses npm (not Yarn). Storybook packages are pinned to one exact version; keep them in step.
