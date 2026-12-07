@@ -51,9 +51,10 @@ for (const file of files) {
       continue;
     }
     const issues = checkYgga(readFileSync(file, 'utf-8'));
-    if (!issues.length) console.log(`${name}: ok`);
-    for (const i of issues) console.error(`${name}: ${i.path || '(root)'}: ${i.message}`);
-    if (issues.length) failed = true;
+    const errors = issues.filter((i) => i.severity !== 'warning');
+    if (!errors.length) console.log(`${name}: ok${issues.length ? ` (${issues.length} warning${issues.length === 1 ? '' : 's'})` : ''}`);
+    for (const i of issues) console.error(`${name}: ${i.severity === 'warning' ? 'warning: ' : ''}${i.path || '(root)'}: ${i.message}`);
+    if (errors.length) failed = true;
     continue;
   }
 
@@ -64,6 +65,7 @@ for (const file of files) {
     inputBytes = Buffer.byteLength(raw, 'utf-8');
     try {
       tree = parseYgga(raw);
+      for (const i of checkYgga(raw)) console.warn(`${name}: warning: ${i.path || '(root)'}: ${i.message}`);
     } catch (e) {
       console.error(`${name}: ${(e as Error).message}`);
       failed = true;

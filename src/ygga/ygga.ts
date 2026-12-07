@@ -10,11 +10,14 @@ import {
   closest, formatColor, formatEase, fromBase64, norm, parseColorValue, parseEase, shortFloat as sf, shorts, toBase64,
 } from './values.js';
 import { stringifyCompact } from './pretty.js';
+import { validateAnimation } from './validate.js';
 
 export interface YggaIssue {
   /** Where, like `layers[0].shapes[1].fill`. */
   path: string;
   message: string;
+  /** `warning`: the file loads and draws, but probably not as intended. Absent means an error. */
+  severity?: 'warning';
 }
 
 export class YggaError extends Error {
@@ -58,14 +61,15 @@ export function parseYgga(input: string | object): S.AnimationT {
   }
   if (issues.length || !anim) throw new YggaError(issues.length ? issues : [{ path: '', message: 'expected an object' }]);
   if (!anim.version) anim.version = '5.7.0';
+  const semantic = validateAnimation(anim);
+  if (semantic.some((i) => i.severity !== 'warning')) throw new YggaError(semantic);
   return anim;
 }
 
-/** Problems with .ygga text, without throwing. */
+/** Problems with .ygga text, without throwing: errors, and warnings (`severity: 'warning'`) for a file that loads. */
 export function checkYgga(input: string | object): YggaIssue[] {
   try {
-    parseYgga(input);
-    return [];
+    return validateAnimation(parseYgga(input)).filter((i) => i.severity === 'warning');
   } catch (e) {
     if (e instanceof YggaError) return e.issues;
     throw e;

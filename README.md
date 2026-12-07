@@ -34,6 +34,7 @@ const bytes = new Uint8Array(await (await fetch('/anim.yggab')).arrayBuffer());
 const player = createPlayer(canvas, bytes, { autoplay: true, loop: true });
 player.onComplete = () => console.log('done');
 player.setSegment([30, 90]);
+player.playMarker('intro');   // named ranges from the file (Lottie markers); player.markers lists them
 player.seek(45);
 ```
 
@@ -257,7 +258,8 @@ their names (`"multiply"`, `"alpha"`).
 
 ```bash
 npx ygga ball.ygga          # -> ball.yggab
-npx ygga --check ball.ygga  # every problem, with its path and a "did you mean"
+npx ygga --check ball.ygga  # every problem, with its path and a "did you mean"; also broken parents,
+                            # missing precomps, precomp loops and keyframes out of order
 npx ygga --text anim.json   # Lottie (or .yggab) -> readable anim.ygga
 ```
 

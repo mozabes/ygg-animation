@@ -93,3 +93,32 @@ describe('.ygga reader', () => {
     expect(() => packAnimation(anim)).not.toThrow();
   });
 });
+
+describe('semantic validation', () => {
+  const base = { width: 100, height: 100, outPoint: 30 };
+  const layer = (o: object) => ({ type: 'null', ...o });
+  const msgs = (x: object) => { try { parseYgga({ ...base, ...x }); return []; } catch (e) { return (e as YggaError).issues.map((i) => i.message); } };
+
+  it('catches a missing parent and parenting loops', () => {
+    expect(msgs({ layers: [layer({ name: 'a', parent: 7 })] }).join()).toMatch(/no layer with index/);
+    expect(msgs({ layers: [layer({ name: 'a', parent: 'b' }), layer({ name: 'b', parent: 'a' })] }).join()).toMatch(/loops back/);
+  });
+
+  it('catches a precomp that does not exist or contains itself', () => {
+    expect(msgs({ layers: [layer({ type: 'precomp', refId: 'nope' })] }).join()).toMatch(/no precomp with id "nope"/);
+    const loop = { precomps: [{ id: 'a', layers: [layer({ type: 'precomp', refId: 'a' })] }], layers: [layer({ type: 'precomp', refId: 'a' })] };
+    expect(msgs(loop).join()).toMatch(/contain each other: a -> a/);
+  });
+
+  it('catches keyframes out of order and empty', () => {
+    const k = (keys: object[]) => ({ layers: [layer({ opacity: { keys } })] });
+    expect(msgs(k([{ t: 10, v: 0 }, { t: 5, v: 1 }])).join()).toMatch(/times must increase/);
+    expect(msgs(k([])).join()).toMatch(/non-empty list of keyframes/);
+  });
+
+  it('warns, without failing, about a matte source that is also drawn', () => {
+    const doc = { ...base, layers: [layer({ name: 'src' }), layer({ name: 'tgt', matteType: 'alpha' })] };
+    expect(() => parseYgga(doc)).not.toThrow();
+    expect(checkYgga(doc).map((i) => i.severity)).toEqual(['warning']);
+  });
+});
