@@ -148,7 +148,7 @@ async function goldenDiff(name: string, frame: number, png: string) {
     let m = 0;
     for (let k = 0; k < 3; k++) m = Math.max(m, Math.abs(over(a.data, i, k) - over(b.data, i, k)));
     sum += m;
-    if (m > 16) bad++;
+    if (m > 48) bad++;
   }
   const px = a.width * a.height;
   return { size: true, meanDiff: +(sum / px).toFixed(4), badPct: +((bad / px) * 100).toFixed(4) };

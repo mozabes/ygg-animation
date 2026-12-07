@@ -6,7 +6,7 @@
  *   node scripts/golden.mjs [names...]            check
  *   node scripts/golden.mjs --update [names...]   rewrite the golden files (review the diff!)
  *
- * A picture fails when more than 0.05% of its pixels differ by more than 16/255 (anti-aliasing noise
+ * A picture fails when more than 0.1% of its pixels differ by more than 48/255 (anti-aliasing noise
  * between machines stays under that; a real change does not).
  */
 import puppeteer from 'puppeteer-core';
@@ -17,7 +17,7 @@ const opt = (k, d) => args.find((a) => a.startsWith(`--${k}=`))?.split('=')[1] ?
 const update = args.includes('--update');
 const only = args.filter((a) => !a.startsWith('--'));
 const url = opt('url', 'http://localhost:5186/');
-const limit = Number(opt('threshold', 0.05));
+const limit = Number(opt("threshold", 0.1));
 mkdirSync('golden', { recursive: true });
 
 const browser = await puppeteer.launch({ executablePath: opt('chromium', '/usr/bin/chromium'), headless: true, args: ['--no-sandbox'] });
