@@ -34,7 +34,7 @@ function registerFont(f: FontT) {
     weight: /bold/i.test(String(f.style)) ? 'bold' : 'normal',
     style: /italic|oblique/i.test(String(f.style)) ? 'italic' : 'normal',
   });
-  face.load().then(() => document.fonts.add(face), () => registered.delete(key));
+  face.load().then(() => (document.fonts as unknown as { add(f: FontFace): void }).add(face), () => registered.delete(key));
 }
 
 function library(anim: AnimationT): Library {
