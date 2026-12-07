@@ -1,6 +1,6 @@
 /**
- * File-level facts every producer fills in the same way: ids, the format revision and the features
- * a file needs. The Lottie converter, the `.ygga` reader and the baker all end by calling this.
+ * File-level facts every producer fills in the same way: the format revision and the features a
+ * file needs, plus the helpers for ids and for rounding paths. The Lottie converter, the `.ygga` reader and the baker all end by calling this.
  */
 import { shapesOf } from './layers.js';
 import { Feature, LayerContent, ShapeItem, type AnimationT, type LayerT, type ShapeT } from './schema/ygg-animation.js';
@@ -24,9 +24,10 @@ function eachShape(shapes: ShapeT[], visit: (s: ShapeT) => void) {
 
 /**
  * Give every layer, shape and mask a `uid` (in document order, starting at 1, keeping any that are
- * already set), and set the format version, the required features and `expressionsBaked`.
+ * already set). Nothing in the player reads them and they cost about a tenth of a compressed file,
+ * so producers don't call this: a tool that wants stable identities does, before it saves.
  */
-export function finalizeAnimation(anim: AnimationT): AnimationT {
+export function assignUids(anim: AnimationT): AnimationT {
   let next = 1;
   const taken = new Set<number>();
   const layers = eachLayer(anim);
@@ -47,7 +48,40 @@ export function finalizeAnimation(anim: AnimationT): AnimationT {
     o.uid = next;
     taken.add(next);
   }
+  return anim;
+}
 
+/** Path coordinates are stored in steps of 1/PATH_STEPS of a unit (an error of at most 0.008). */
+export const PATH_STEPS = 64;
+
+/**
+ * Round every path coordinate (vertices and tangents) to 1/64. Imported data carries noise below
+ * any visible size; as float32 that noise is incompressible, and rounding it away makes path-heavy
+ * files 15-30% smaller after compression.
+ */
+export function quantizePaths(anim: AnimationT): AnimationT {
+  const seen = new Set<object>();
+  const visit = (o: unknown) => {
+    if (!o || typeof o !== 'object' || ArrayBuffer.isView(o) || seen.has(o)) return;
+    seen.add(o);
+    if (Array.isArray(o)) {
+      if (typeof o[0] !== 'number') for (const x of o) visit(x);
+      return;
+    }
+    const v = (o as { vertices?: unknown }).vertices;
+    if (Array.isArray(v)) for (let i = 0; i < v.length; i++) v[i] = Math.round(v[i] * PATH_STEPS) / PATH_STEPS;
+    for (const x of Object.values(o)) visit(x);
+  };
+  visit(anim);
+  return anim;
+}
+
+/**
+ * Set the format version, the required features and `expressionsBaked`. The Lottie converter, the
+ * `.ygga` reader and the baker all end by calling this.
+ */
+export function finalizeAnimation(anim: AnimationT): AnimationT {
+  const layers = eachLayer(anim);
   const features = new Set<Feature>();
   if (layers.some((l) => l.expressions.length > 0)) features.add(Feature.Expressions);
   if (layers.some((l) => l.contentType === LayerContent.TextLayer)) features.add(Feature.Text);

@@ -4,8 +4,8 @@
 
 A vector animation format: readable text (`.ygga`) for authoring, a compact binary (`.yggab`,
 FlatBuffers) for shipping, a Canvas 2D player with React bindings, and a converter from Lottie JSON.
-Gzipped (`.yggabz`) a file is about the size of the equivalent `.lottie` and loads several times
-faster (numbers below), and the schema can be read unchanged by a planned Rust port.
+Gzipped (`.yggabz`) a file is about half the size of the equivalent `.lottie` and loads about five
+times faster (numbers below), and the schema can be read unchanged by a planned Rust port.
 
 The player is checked frame by frame against lottie-web, the reference Lottie player
 (`npm run compare`). Every sample matches it to within edge anti-aliasing, except three
@@ -192,13 +192,18 @@ pucker & bloat, zig zag, offset path, twist, mask feather, and 3D (3D layers pla
 Compared like for like (`bench/size.ts`, `bench/parse.ts`; corpus: the 11 real After Effects
 exports in lottie-web's `test/animations`, 10 MB of JSON, up to 96 layers; Lottie JSON minified):
 
-- **Text:** `.ygga` is 0.64x the size of the Lottie `.json` in total (0.4x to 0.96x per file).
-- **Binary:** `.yggabz` is 0.86x the size of `.lottie` in total and smaller on 7 of 11 files. It loses on
-  path-heavy files (1.2x to 1.4x), probably because float32 compresses worse than decimal text.
-  Raw `.yggab` is about 2.1x `.lottie`; compare it after gzip or brotli, not as stored.
-- **Brotli at transfer:** brotli of the Lottie JSON beats brotli of `.yggab` by about 16% in total.
-- **Load (bytes to object tree, node):** `.yggab` is 4.5x faster than `JSON.parse`; `.yggabz` is 4.2x faster
-  than `.lottie`, up to 6.6x on the 4.6 MB file. `deserialize` unpacks the whole tree, so this is not
+- **Text:** `.ygga` is 0.56x the size of the Lottie `.json` in total (0.47x to 1.15x per file).
+- **Binary:** `.yggabz` is 0.56x the size of `.lottie` in total, and 0.45x to 0.55x on the three
+  largest files. It is smaller on 5 of 11 files and larger on the small ones (1.05x to 1.27x, a few KB
+  each). Raw `.yggab` is about 1.7x `.lottie`; compare it after gzip or brotli, not as stored.
+- **Brotli at transfer:** `.yggab` compresses to 0.79x of the brotli'd Lottie JSON in total (smaller on
+  4 of 11 files, 0.65x on the largest).
+- **How paths are stored:** path coordinates are rounded to 1/64 of a unit on import (an error of at
+  most 0.008) and written as 16-bit steps from the previous vertex; float32 coordinates carry noise that
+  no compressor can remove, and this one change took the whole corpus from 0.88x to 0.56x of `.lottie`.
+  Paths that don't fit stay float32. Ids (`uid`) are not written unless a tool assigns them.
+- **Load (bytes to object tree, node):** `.yggab` is 4.8x faster than `JSON.parse`; `.yggabz` is 5.0x faster
+  than `.lottie`, up to 7.1x on the 4.6 MB file. `deserialize` unpacks the whole tree, so this is not
   yet the zero-copy path.
 
 Render time against lottie-web's canvas renderer (`bench/render.mjs`; headless Chromium, 1x, each

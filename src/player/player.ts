@@ -1,4 +1,5 @@
 import { checkSupported } from '../format.js';
+import '../pathcodec.js';
 import * as flatbuffers from 'flatbuffers';
 import { inflate, isGzip } from '../codec.js';
 import { Animation } from '../schema/ygg-animation/animation.js';

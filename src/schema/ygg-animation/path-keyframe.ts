@@ -64,8 +64,36 @@ hold():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+/**
+ * Fixed-point form of `vertices`, as in StaticPath.
+ */
+packed(index: number):number|null {
+  const offset = this.bb!.__offset(this.bb_pos, 14);
+  return offset ? this.bb!.readInt16(this.bb!.__vector(this.bb_pos + offset) + index * 2) : 0;
+}
+
+packedLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 14);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+packedArray():Int16Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 14);
+  return offset ? new Int16Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+}
+
+originX():number {
+  const offset = this.bb!.__offset(this.bb_pos, 16);
+  return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
+}
+
+originY():number {
+  const offset = this.bb!.__offset(this.bb_pos, 18);
+  return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
+}
+
 static startPathKeyframe(builder:flatbuffers.Builder) {
-  builder.startObject(5);
+  builder.startObject(8);
 }
 
 static addTime(builder:flatbuffers.Builder, time:number) {
@@ -105,6 +133,35 @@ static addHold(builder:flatbuffers.Builder, hold:boolean) {
   builder.addFieldInt8(4, +hold, +false);
 }
 
+static addPacked(builder:flatbuffers.Builder, packedOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(5, packedOffset, 0);
+}
+
+static createPackedVector(builder:flatbuffers.Builder, data:number[]|Int16Array):flatbuffers.Offset;
+/**
+ * @deprecated This Uint8Array overload will be removed in the future.
+ */
+static createPackedVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
+static createPackedVector(builder:flatbuffers.Builder, data:number[]|Int16Array|Uint8Array):flatbuffers.Offset {
+  builder.startVector(2, data.length, 2);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addInt16(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startPackedVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(2, numElems, 2);
+}
+
+static addOriginX(builder:flatbuffers.Builder, originX:number) {
+  builder.addFieldInt32(6, originX, 0);
+}
+
+static addOriginY(builder:flatbuffers.Builder, originY:number) {
+  builder.addFieldInt32(7, originY, 0);
+}
+
 static endPathKeyframe(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -117,7 +174,10 @@ unpack(): PathKeyframeT {
     this.bb!.createScalarList<number>(this.vertices.bind(this), this.verticesLength()),
     this.closed(),
     (this.easing() !== null ? this.easing()!.unpack() : null),
-    this.hold()
+    this.hold(),
+    this.bb!.createScalarList<number>(this.packed.bind(this), this.packedLength()),
+    this.originX(),
+    this.originY()
   );
 }
 
@@ -128,6 +188,9 @@ unpackTo(_o: PathKeyframeT): void {
   _o.closed = this.closed();
   _o.easing = (this.easing() !== null ? this.easing()!.unpack() : null);
   _o.hold = this.hold();
+  _o.packed = this.bb!.createScalarList<number>(this.packed.bind(this), this.packedLength());
+  _o.originX = this.originX();
+  _o.originY = this.originY();
 }
 }
 
@@ -137,12 +200,16 @@ constructor(
   public vertices: (number)[] = [],
   public closed: boolean = false,
   public easing: BezierHandleT|null = null,
-  public hold: boolean = false
+  public hold: boolean = false,
+  public packed: (number)[] = [],
+  public originX: number = 0,
+  public originY: number = 0
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const vertices = PathKeyframe.createVerticesVector(builder, this.vertices);
+  const packed = PathKeyframe.createPackedVector(builder, this.packed);
 
   PathKeyframe.startPathKeyframe(builder);
   PathKeyframe.addTime(builder, this.time);
@@ -150,6 +217,9 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   PathKeyframe.addClosed(builder, this.closed);
   PathKeyframe.addEasing(builder, (this.easing !== null ? this.easing!.pack(builder) : 0));
   PathKeyframe.addHold(builder, this.hold);
+  PathKeyframe.addPacked(builder, packed);
+  PathKeyframe.addOriginX(builder, this.originX);
+  PathKeyframe.addOriginY(builder, this.originY);
 
   return PathKeyframe.endPathKeyframe(builder);
 }

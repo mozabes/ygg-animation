@@ -160,6 +160,10 @@ table PathKeyframe {
   closed: bool;
   easing: BezierHandle;
   hold: bool = false;
+  /// Fixed-point form of `vertices`, as in StaticPath.
+  packed: [short];
+  origin_x: int;
+  origin_y: int;
 }
 
 table ColorKeyframe {
@@ -233,6 +237,13 @@ table StaticPath {
   /// are offsets from the vertex (a corner has 0, 0).
   vertices: [float];
   closed: bool;
+  /// The same vertices in fixed point, used instead of `vertices` when it is not empty (readers
+  /// give back the float form). Units are 1/64. Six numbers per vertex, in the same order: the
+  /// position is the step from the previous vertex's position (the first from `origin`), the
+  /// tangents are as they are. Producers use it for paths that fit; the rest stay in `vertices`.
+  packed: [short];
+  origin_x: int;
+  origin_y: int;
 }
 
 table AnimatedPath {

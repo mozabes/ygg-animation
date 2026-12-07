@@ -40,7 +40,8 @@ import {
   GradientStopsT,
 } from '../schema/ygg-animation.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
-import { finalizeAnimation } from '../format.js';
+import { finalizeAnimation, quantizePaths } from '../format.js';
+import '../pathcodec.js';
 
 // ─── Lottie JSON types (minimal, just what we read) ────────────────────
 
@@ -913,7 +914,7 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
     precomp: new Map(precompAssets.map((a, i) => [String(a.id), i])),
     image: new Map(images.map((im, i) => [String(im.id), i])),
   };
-  return finalizeAnimation(make(AnimationT, {
+  return finalizeAnimation(quantizePaths(make(AnimationT, {
     version: json.v ?? '0.0.0',
     name: json.nm ?? null,
     width: json.w,
@@ -927,7 +928,7 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
     fonts: convertFonts(json),
     glyphs: convertGlyphs(json, opts),
     markers: (json.markers ?? []).map((m) => make(MarkerT, { name: m.cm ?? '', time: m.tm ?? 0, duration: m.dr ?? 0 })),
-  }));
+  })));
 }
 
 /** Pack an object tree into .yggab bytes. */

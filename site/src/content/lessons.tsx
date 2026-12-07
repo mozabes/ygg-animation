@@ -402,8 +402,8 @@ export const lessons: Lesson[] = [
           <thead><tr><th>Format</th><th>What it is</th><th>Use it for</th></tr></thead>
           <tbody>
             <tr><td><code>.ygga</code></td><td>text, written and read by people and agents</td><td>authoring, reviewing diffs, sharing</td></tr>
-            <tr><td><code>.yggab</code></td><td>compact binary (FlatBuffers)</td><td>shipping; about a third of the equivalent Lottie JSON's bytes before compression</td></tr>
-            <tr><td><code>.yggabz</code></td><td>the binary, gzipped</td><td>serving over a network; across a set of real files, about the size of the equivalent <code>.lottie</code> (smaller on the largest files, larger on small ones)</td></tr>
+            <tr><td><code>.yggab</code></td><td>compact binary (FlatBuffers)</td><td>shipping; about a quarter of the equivalent Lottie JSON's bytes before compression</td></tr>
+            <tr><td><code>.yggabz</code></td><td>the binary, gzipped</td><td>serving over a network; across a set of real files, about half the size of the equivalent <code>.lottie</code> (under half on the largest files, a few KB larger on the smallest)</td></tr>
           </tbody>
         </table></div>
         <Callout kind="agent">

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { shapesOf } from '../layers.js';
 import { convertLottie } from '../convert/lottie-converter.js';
 import { Feature } from '../schema/ygg-animation.js';
-import { checkSupported, FORMAT_VERSION } from '../format.js';
+import { assignUids, checkSupported, FORMAT_VERSION, quantizePaths } from '../format.js';
 import { parseYgga } from '../ygga/index.js';
 import { bakeExpressions } from '../player/bake.js';
 
@@ -14,9 +14,24 @@ const doc = {
   ],
 };
 
+describe('path precision', () => {
+  it('rounds coordinates to 1/64 and leaves everything else alone', () => {
+    const a = parseYgga({ width: 9, height: 9, outPoint: 9, layers: [{ type: 'null', masks: [{ path: { closed: true, points: [[0.1, 1.3333], [2, 3], [4, 5]] } }] }] });
+    quantizePaths(a);
+    const v = (a.layers[0].masks[0].path as any).vertices as number[];
+    expect(v[0]).toBe(Math.round(0.1 * 64) / 64);
+    expect(v[1]).toBe(Math.round(1.3333 * 64) / 64);
+    expect(v[6]).toBe(2);
+  });
+});
+
 describe('file facts', () => {
+  it('leaves ids unset until a tool asks for them', () => {
+    expect(parseYgga(doc).layers[0].uid).toBe(0);
+  });
+
   it('gives every layer, mask and shape a unique id, in document order', () => {
-    const a = parseYgga(doc);
+    const a = assignUids(parseYgga(doc));
     const g = shapesOf(a.layers[0])[0];
     const inner = (g.item as unknown as { shapes: { uid: number }[] }).shapes;
     const ids = [a.layers[0].uid, a.layers[0].masks[0].uid, g.uid, inner[0].uid, inner[1].uid, a.layers[1].uid];
@@ -28,6 +43,7 @@ describe('file facts', () => {
   it('keeps ids that are already set and unique', () => {
     const a = parseYgga(doc);
     a.layers[1].uid = 99;
+    assignUids(a);
     const again = convertLottie({ w: 1, h: 1, fr: 30, ip: 0, op: 1, layers: [] });
     expect(again.formatVersion).toBe(FORMAT_VERSION);
     expect(a.layers[1].uid).toBe(99);

@@ -46,7 +46,12 @@ string, never a hash, and sets it before loading).
 - `src/layers.ts`: a layer's content is a union (`shapeLayer`, `solidLayer`, `imageLayer`, `precompLayer`,
   `textLayer`, `nullLayer`); `shapesOf`, `precompOf`... read it, `drawnMasks` skips masks set to none. Precomp
   and image layers refer to `Animation.precomps` / `images` by index; `.ygga` writes the id (`refId`).
-- `src/format.ts`: `finalizeAnimation` (uids, format version, required features) and `checkSupported`.
+- `src/format.ts`: `finalizeAnimation` (format version, required features), `checkSupported`, `quantizePaths`
+  (path coordinates to 1/64, done on import and bake) and `assignUids` (not called by producers: uids cost ~10% of a
+  compressed file and nothing reads them).
+- `src/pathcodec.ts`: the binary stores a path as 16-bit steps in 1/64 units (`packed`, `originX/Y`) when that is
+  lossless, else as float32 `vertices`; the object tree always has `vertices`. Size changes are judged on
+  *compressed* bytes (`npm run bench:size`), never raw: float32 noise doesn't compress.
 - `src/ygga/`: the `.ygga` text format. `spec.ts` is a table of the schema's tables (also the source of the
   site's reference), `ygga.ts` reads and writes it, `validate.ts` checks references and keyframes.
 - `src/player/properties.ts`: keyframe evaluation (lottie-web's interpolateValue semantics).

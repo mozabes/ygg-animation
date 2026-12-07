@@ -19,7 +19,7 @@ import { ColorValue, PathValue, ScalarValue, VectorValue } from '../schema/ygg-a
 import { Bindings, kindOf, locate, toNumber } from './bindings.js';
 import { installExpressions, type ExpressionOptions } from './expressions.js';
 import type { SubPath } from './geometry.js';
-import { finalizeAnimation } from '../format.js';
+import { finalizeAnimation, quantizePaths } from '../format.js';
 
 export interface BakeOptions extends ExpressionOptions {
   /** Frames between samples. Default 1 (every frame). */
@@ -120,7 +120,10 @@ export function bakeExpressions(anim: AnimationT, options: BakeOptions = {}): nu
     }
     layer.expressions = [];
   }
-  if (baked > 0) anim.expressionsBaked = true;
+  if (baked > 0) {
+    anim.expressionsBaked = true;
+    quantizePaths(anim); // sampled paths carry float noise
+  }
   finalizeAnimation(anim);
   return baked;
 }

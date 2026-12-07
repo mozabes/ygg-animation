@@ -48,8 +48,39 @@ closed():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+/**
+ * The same vertices in fixed point, used instead of `vertices` when it is not empty (readers
+ * give back the float form). Units are 1/64. Six numbers per vertex, in the same order: the
+ * position is the step from the previous vertex's position (the first from `origin`), the
+ * tangents are as they are. Producers use it for paths that fit; the rest stay in `vertices`.
+ */
+packed(index: number):number|null {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? this.bb!.readInt16(this.bb!.__vector(this.bb_pos + offset) + index * 2) : 0;
+}
+
+packedLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+packedArray():Int16Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? new Int16Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+}
+
+originX():number {
+  const offset = this.bb!.__offset(this.bb_pos, 10);
+  return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
+}
+
+originY():number {
+  const offset = this.bb!.__offset(this.bb_pos, 12);
+  return offset ? this.bb!.readInt32(this.bb_pos + offset) : 0;
+}
+
 static startStaticPath(builder:flatbuffers.Builder) {
-  builder.startObject(2);
+  builder.startObject(5);
 }
 
 static addVertices(builder:flatbuffers.Builder, verticesOffset:flatbuffers.Offset) {
@@ -77,22 +108,57 @@ static addClosed(builder:flatbuffers.Builder, closed:boolean) {
   builder.addFieldInt8(1, +closed, +false);
 }
 
+static addPacked(builder:flatbuffers.Builder, packedOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(2, packedOffset, 0);
+}
+
+static createPackedVector(builder:flatbuffers.Builder, data:number[]|Int16Array):flatbuffers.Offset;
+/**
+ * @deprecated This Uint8Array overload will be removed in the future.
+ */
+static createPackedVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset;
+static createPackedVector(builder:flatbuffers.Builder, data:number[]|Int16Array|Uint8Array):flatbuffers.Offset {
+  builder.startVector(2, data.length, 2);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addInt16(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startPackedVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(2, numElems, 2);
+}
+
+static addOriginX(builder:flatbuffers.Builder, originX:number) {
+  builder.addFieldInt32(3, originX, 0);
+}
+
+static addOriginY(builder:flatbuffers.Builder, originY:number) {
+  builder.addFieldInt32(4, originY, 0);
+}
+
 static endStaticPath(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createStaticPath(builder:flatbuffers.Builder, verticesOffset:flatbuffers.Offset, closed:boolean):flatbuffers.Offset {
+static createStaticPath(builder:flatbuffers.Builder, verticesOffset:flatbuffers.Offset, closed:boolean, packedOffset:flatbuffers.Offset, originX:number, originY:number):flatbuffers.Offset {
   StaticPath.startStaticPath(builder);
   StaticPath.addVertices(builder, verticesOffset);
   StaticPath.addClosed(builder, closed);
+  StaticPath.addPacked(builder, packedOffset);
+  StaticPath.addOriginX(builder, originX);
+  StaticPath.addOriginY(builder, originY);
   return StaticPath.endStaticPath(builder);
 }
 
 unpack(): StaticPathT {
   return new StaticPathT(
     this.bb!.createScalarList<number>(this.vertices.bind(this), this.verticesLength()),
-    this.closed()
+    this.closed(),
+    this.bb!.createScalarList<number>(this.packed.bind(this), this.packedLength()),
+    this.originX(),
+    this.originY()
   );
 }
 
@@ -100,22 +166,32 @@ unpack(): StaticPathT {
 unpackTo(_o: StaticPathT): void {
   _o.vertices = this.bb!.createScalarList<number>(this.vertices.bind(this), this.verticesLength());
   _o.closed = this.closed();
+  _o.packed = this.bb!.createScalarList<number>(this.packed.bind(this), this.packedLength());
+  _o.originX = this.originX();
+  _o.originY = this.originY();
 }
 }
 
 export class StaticPathT implements flatbuffers.IGeneratedObject {
 constructor(
   public vertices: (number)[] = [],
-  public closed: boolean = false
+  public closed: boolean = false,
+  public packed: (number)[] = [],
+  public originX: number = 0,
+  public originY: number = 0
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const vertices = StaticPath.createVerticesVector(builder, this.vertices);
+  const packed = StaticPath.createPackedVector(builder, this.packed);
 
   return StaticPath.createStaticPath(builder,
     vertices,
-    this.closed
+    this.closed,
+    packed,
+    this.originX,
+    this.originY
   );
 }
 }

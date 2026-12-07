@@ -83,7 +83,7 @@ export function Home() {
     <>
       <div className="container">
         <section className="hero">
-          <h1>Animation you can <em>write</em>, <em>read</em> and ship.</h1>
+          <h1>Animations you, and your agent, can <em>write</em>, <em>read</em> and ship.</h1>
           <p className="lede">
             ygg-animation is a vector animation format with two forms: readable text that people and agents write, and a compact binary you ship. Every error names its path and the fix, so an agent can get it right. Small files in, beautiful animation out.
           </p>
@@ -144,7 +144,7 @@ export function Home() {
         <Ruler label="Benchmarks" from={48} />
         <div className="grid-3" style={{ marginBottom: 28 }}>
           <div className="card"><span className="num mono">LOAD</span><h3 style={{ fontSize: '2.4rem' }}>{stats.loadMedian.toFixed(1)}× faster</h3><p>Median time to get a file ready to play, up to {stats.maxLoad.toFixed(1)}× on the lightest.</p></div>
-          <div className="card"><span className="num mono">PICTURES</span><h3 style={{ fontSize: '2.4rem' }}>matching</h3><p>Every scene draws the same picture as the reference renderer, checked frame by frame, so the timings compare like with like.</p></div>
+          <div className="card"><span className="num mono">FILE SIZE</span><h3 style={{ fontSize: '2.4rem' }}>half the bytes</h3><p>Compressed, against the equivalent <code>.lottie</code>, across eleven real production files. Under half on the largest.</p></div>
           <div className="card"><span className="num mono">HEAVY SCENES</span><h3 style={{ fontSize: '2.4rem' }}>up to {stats.maxFrame.toFixed(1)}×</h3><p>Hundreds of moving shapes is where the frame budget goes, and where this player pulls ahead.</p></div>
         </div>
         <p className="section-lede" style={{ marginBottom: 16 }}>Compared with lottie-web's canvas renderer, the most widely used player, drawing the same pictures. Lower is better; the last column is how many times faster per frame.</p>
