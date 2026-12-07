@@ -36,7 +36,8 @@
     "check:overrides": "node scripts/check-overrides.mjs",
     "check:cache": "node scripts/check-cache.mjs",
     "check:images": "node scripts/check-images.mjs",
-    "bench:render": "node bench/render.mjs samples/real"
+    "bench:render": "node bench/render.mjs samples/real",
+    "prepare": "npm run build && npm run build:cli"
   },
   "dependencies": {
     "flatbuffers": "^24.3.25"
@@ -70,12 +71,25 @@
     "vite": "^6.0.0",
     "vitest": "^3.0.0"
   },
-  "description": "Compact binary vector animation format (.yggab), Lottie converter and Canvas 2D player",
+  "description": "Vector animation as text: the .ygga format, a Canvas 2D player faster than lottie-web, and a Lottie converter.",
   "files": [
     "dist",
     "dist-cli",
     "bin",
     "schema"
   ],
-  "sideEffects": false
+  "sideEffects": false,
+  "homepage": "https://mozabes.github.io/ygg-animation/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mozabes/ygg-animation.git"
+  },
+  "keywords": [
+    "animation",
+    "vector",
+    "lottie",
+    "canvas",
+    "ygga",
+    "agents"
+  ]
 }

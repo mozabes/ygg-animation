@@ -1,0 +1,21 @@
+{
+  "name": "easing",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 75,
+  "layers": [
+    {
+      "type": "shape", "name": "linear",
+      "position": { "keys": [{ "t": 0, "v": [30, 45], "ease": "linear" }, { "t": 45, "v": [170, 45] }] },
+      "shapes": [{ "type": "ellipse", "size": [28, 28] }, { "type": "fill", "color": "#17140f" }]
+    },
+    {
+      "type": "shape", "name": "easeInOut",
+      "position": { "keys": [{ "t": 0, "v": [30, 100], "ease": "easeInOut" }, { "t": 45, "v": [170, 100] }] },
+      "shapes": [{ "type": "ellipse", "size": [28, 28] }, { "type": "fill", "color": "#2748d6" }]
+    },
+    {
+      "type": "shape", "name": "overshoot",
+      "position": { "keys": [{ "t": 0, "v": [30, 155], "ease": [0.34, 1.56, 0.64, 1] }, { "t": 45, "v": [170, 155] }] },
+      "shapes": [{ "type": "ellipse", "size": [28, 28] }, { "type": "fill", "color": "#e8452c" }]
+    }
+  ]
+}

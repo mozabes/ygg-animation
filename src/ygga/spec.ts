@@ -51,6 +51,8 @@ export interface Spec {
 
 export interface ReadCtx {
   err(path: string, message: string): void;
+  /** The animation's outPoint: a layer that doesn't say when it ends lasts as long as the animation. */
+  defaultOut?: number;
   readonly pending: { layer: any; key: 'parentIndex' | 'matteParent'; name: string; path: string }[];
 }
 
@@ -241,5 +243,11 @@ export const ANIMATION: Spec = {
     layers: list(() => LAYER), precomps: list(() => PRECOMP), images: list(() => IMAGE), fonts: list(() => FONT), glyphs: list(() => GLYPH),
   },
 };
+
+/** Every table spec, for generating the reference docs from the same data the reader uses. */
+export const ALL_SPECS: Spec[] = [
+  ANIMATION, LAYER, TRANSFORM, MASK, ...SHAPE_KINDS.map((k) => k.spec), DASH, PRECOMP, IMAGE, FONT, GLYPH,
+  TEXT_DOCUMENT, TEXT_ANIMATOR, EFFECT, EFFECT_CONTROL, EXPRESSION,
+];
 
 export { fromBase64, toBase64 };

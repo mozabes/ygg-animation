@@ -1,0 +1,24 @@
+{
+  "name": "anchor",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "pivots at the left end",
+      "position": [100, 150], "anchor": [-40, 0],
+      "rotation": { "keys": [{ "t": 0, "v": -40, "ease": "easeInOut" }, { "t": 45, "v": 40, "ease": "easeInOut" }, { "t": 89, "v": -40 }] },
+      "shapes": [
+        { "type": "rect", "size": [80, 18] },
+        { "type": "fill", "color": "#e8452c" }
+      ]
+    },
+    {
+      "type": "shape", "name": "pivots at its middle",
+      "position": [100, 50],
+      "rotation": { "keys": [{ "t": 0, "v": 0 }, { "t": 89, "v": 360 }] },
+      "shapes": [
+        { "type": "rect", "size": [80, 18] },
+        { "type": "fill", "color": "#2748d6" }
+      ]
+    }
+  ]
+}

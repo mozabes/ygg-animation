@@ -1,0 +1,27 @@
+{
+  "name": "parenting",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 120,
+  "layers": [
+    {
+      "type": "shape", "name": "moon", "parent": "planet",
+      "position": [34, 0],
+      "shapes": [{ "type": "ellipse", "size": [14, 14] }, { "type": "fill", "color": "#17140f" }]
+    },
+    {
+      "type": "shape", "name": "planet", "parent": "sun-pivot",
+      "position": [62, 0],
+      "rotation": { "keys": [{ "t": 0, "v": 0 }, { "t": 119, "v": 720 }] },
+      "shapes": [{ "type": "ellipse", "size": [26, 26] }, { "type": "fill", "color": "#2748d6" }]
+    },
+    {
+      "type": "null", "name": "sun-pivot",
+      "position": [100, 100],
+      "rotation": { "keys": [{ "t": 0, "v": 0 }, { "t": 119, "v": 360 }] }
+    },
+    {
+      "type": "shape", "name": "sun",
+      "position": [100, 100],
+      "shapes": [{ "type": "ellipse", "size": [40, 40] }, { "type": "fill", "color": "#f2b632" }]
+    }
+  ]
+}

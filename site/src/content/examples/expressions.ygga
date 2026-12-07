@@ -1,0 +1,14 @@
+{
+  "name": "expressions",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "bobber",
+      "position": [100, 100],
+      "expressions": [
+        { "path": "transform.position", "source": "$bm_rt = [value[0] + Math.cos(time * 4) * 50, value[1] + Math.sin(time * 8) * 30];" }
+      ],
+      "shapes": [{ "type": "ellipse", "size": [30, 30] }, { "type": "fill", "color": "#2748d6" }]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "masks",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "stripes",
+      "position": [100, 100],
+      "masks": [
+        {
+          "mode": "add",
+          "path": { "closed": true, "points": [
+            { "p": [0, -30], "in": [-16.5, 0], "out": [16.5, 0] },
+            { "p": [30, 0], "in": [0, -16.5], "out": [0, 16.5] },
+            { "p": [0, 30], "in": [16.5, 0], "out": [-16.5, 0] },
+            { "p": [-30, 0], "in": [0, 16.5], "out": [0, -16.5] }
+          ] },
+          "expansion": { "keys": [{ "t": 0, "v": 0, "ease": "easeInOut" }, { "t": 45, "v": 40, "ease": "easeInOut" }, { "t": 89, "v": 0 }] }
+        }
+      ],
+      "shapes": [
+        { "type": "group", "position": [0, -60], "shapes": [{ "type": "rect", "size": [200, 36] }, { "type": "fill", "color": "#e8452c" }] },
+        { "type": "group", "position": [0, 0], "shapes": [{ "type": "rect", "size": [200, 36] }, { "type": "fill", "color": "#2748d6" }] },
+        { "type": "group", "position": [0, 60], "shapes": [{ "type": "rect", "size": [200, 36] }, { "type": "fill", "color": "#f2b632" }] }
+      ]
+    }
+  ]
+}

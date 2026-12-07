@@ -1,0 +1,20 @@
+{
+  "name": "first ball",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 60,
+  "layers": [
+    {
+      "type": "shape", "name": "ball",
+      "position": {
+        "keys": [
+          { "t": 0, "v": [40, 100], "ease": "easeInOut" },
+          { "t": 30, "v": [160, 100], "ease": "easeInOut" },
+          { "t": 59, "v": [40, 100] }
+        ]
+      },
+      "shapes": [
+        { "type": "ellipse", "size": [44, 44] },
+        { "type": "fill", "color": "#e8452c" }
+      ]
+    }
+  ]
+}

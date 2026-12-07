@@ -10,3 +10,9 @@ dist/
 .yarn/install-state.gz
 .yarn/unplugged/
 dist-cli/
+
+# The site (site/): build output, installs and the generated llms files.
+site/node_modules/
+site/dist/
+site/public/llms.txt
+site/public/llms-full.txt

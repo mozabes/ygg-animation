@@ -1,4 +1,4 @@
-name: ygg-animation Storybook (GitHub Pages)
+name: ygg-animation site + Storybook (GitHub Pages)
 
 on:
   push:
@@ -23,13 +23,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Build Storybook
-        working-directory: .
-        run: npm ci && npx storybook build -o storybook-static
+      - name: Install (also builds the library, via `prepare`)
+        run: npm ci
+      - name: Build the site (Vite + React, served at /)
+        working-directory: site
+        run: npm ci && npm run build
+      - name: Build Storybook into the site (served at /storybook/)
+        run: npx storybook build -o site/dist/storybook
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: storybook-static
+          path: site/dist
 
   deploy:
     needs: build

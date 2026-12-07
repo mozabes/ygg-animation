@@ -1,0 +1,22 @@
+{
+  "name": "trim",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "squiggle",
+      "position": [100, 100],
+      "shapes": [
+        {
+          "type": "path",
+          "path": { "points": [
+            { "p": [-70, 30], "out": [20, -70] },
+            { "p": [0, 0], "in": [-30, 40], "out": [30, -40] },
+            { "p": [70, -30], "in": [-20, 70] }
+          ] }
+        },
+        { "type": "trim", "end": { "keys": [{ "t": 0, "v": 0, "ease": "easeInOut" }, { "t": 60, "v": 100 }] } },
+        { "type": "stroke", "color": "#e8452c", "width": 10, "lineCap": "round" }
+      ]
+    }
+  ]
+}

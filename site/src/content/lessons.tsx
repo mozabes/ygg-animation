@@ -1,0 +1,417 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { parseYgga } from 'ygg-animation';
+import { Anim } from '../components/Anim';
+import { Callout } from '../components/Callout';
+import { Code } from '../components/Code';
+import { Playground } from '../components/Playground';
+import { example } from './examples';
+
+export interface Lesson {
+  slug: string;
+  title: string;
+  group: string;
+  blurb: string;
+  body: () => ReactNode;
+}
+
+const P = ({ name, label, rows }: { name: string; label: string; rows?: number }) => <Playground code={example(name)} label={label} rows={rows} />;
+
+/** The overrides lesson: a real slider driving real properties. */
+function Knobs() {
+  const [spin, setSpin] = useState(0);
+  const [reach, setReach] = useState(62);
+  const [hue, setHue] = useState(220);
+  const anim = useMemo(() => parseYgga(example('parenting')), []);
+  // Overrides take colors as hex or [r, g, b]: let a canvas turn hsl() into hex.
+  const moon = useMemo(() => {
+    const c = document.createElement('canvas').getContext('2d')!;
+    c.fillStyle = `hsl(${hue} 80% 45%)`;
+    return c.fillStyle as string;
+  }, [hue]);
+  const overrides = useMemo(
+    () => ({
+      'sun-pivot': { 'transform.rotation': spin },
+      planet: { 'transform.position': [reach, 0] as number[] },
+      moon: { 'shapes/#1.color': moon },
+    }),
+    [spin, reach, moon],
+  );
+  return (
+    <div className="two">
+      <div>
+        <Anim anim={anim} overrides={overrides} controls={false} paused label="Planet and moon orbiting a sun, driven by sliders" />
+      </div>
+      <div className="knobs">
+        <label className="knob">sun rotation<input type="range" min={0} max={360} value={spin} onChange={(e) => setSpin(+e.target.value)} /><output>{spin}°</output></label>
+        <label className="knob">planet reach<input type="range" min={20} max={80} value={reach} onChange={(e) => setReach(+e.target.value)} /><output>{reach}</output></label>
+        <label className="knob">moon hue<input type="range" min={0} max={360} value={hue} onChange={(e) => setHue(+e.target.value)} /><output>{hue}</output></label>
+        <p className="note">The planet and moon still follow the sun-pivot (parenting), so turning one slider moves everything attached to it.</p>
+      </div>
+    </div>
+  );
+}
+
+export const lessons: Lesson[] = [
+  {
+    slug: 'what-is-an-animation',
+    title: 'What an animation file is',
+    group: 'Basics',
+    blurb: 'Frames, frame rate, the canvas, and layers. Start here.',
+    body: () => (
+      <>
+        <p className="lede">An animation file is a recipe: a list of things to draw, and how each one changes over time. The player follows the recipe, one picture at a time.</p>
+        <h2>Pictures per second</h2>
+        <p>A film is a stack of still pictures shown quickly. Each picture is a <b>frame</b>. How many show per second is the <b>frame rate</b>: <code>frameRate: 30</code> means thirty a second, so <code>outPoint: 60</code> is a two-second animation.</p>
+        <p>Frames are just counted from 0. Everything in the file that mentions time ("at frame 30, be over here") uses these counts, not seconds.</p>
+        <h2>The canvas</h2>
+        <p><code>width</code> and <code>height</code> are the size of the picture in pixels, <em>before</em> it is scaled to fit wherever it is shown. Drawing at 200×200 and showing at 800×800 stays sharp, because this is vector art: shapes described by math, not a grid of pixels.</p>
+        <h2>Layers</h2>
+        <p>A layer is one thing on the canvas: a shape, a picture, a solid color, a group of other layers. Layers stack like sheets of glass. <b>The first layer in the list is on top.</b></p>
+        <p>Here is the smallest useful animation: one layer, holding one circle, with <b>position</b> changing between three moments. Edit anything. Break it on purpose; the error appears under the text and the last good version keeps playing.</p>
+        <P name="first-ball" label="A red ball sliding right and back" />
+        <Callout kind="idea">
+          <p>Change <code>"color"</code> to <code>"#2748d6"</code>. Change the second keyframe's <code>t</code> from 30 to 15 and watch the ball speed up on the way out. Try deleting a comma.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p>A <code>.ygga</code> file is JSON. Required at the top level: <code>width</code>, <code>height</code>, <code>outPoint</code> (frames). <code>frameRate</code> defaults to 30. A layer with no <code>outPoint</code> lasts as long as the animation. See the <Link to="/agents/reference">reference</Link>.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'shapes',
+    title: 'Shapes, fills and strokes',
+    group: 'Basics',
+    blurb: 'Rectangles, ellipses, stars and paths; how paint is applied.',
+    body: () => (
+      <>
+        <p className="lede">A shape is an outline. On its own it draws nothing. To see it, you add paint: a <b>fill</b> colors the inside, a <b>stroke</b> draws along the edge.</p>
+        <h2>Outlines</h2>
+        <ul>
+          <li><code>rect</code>: a rectangle with a <code>size</code> and optional <code>roundness</code> for soft corners.</li>
+          <li><code>ellipse</code>: a circle or oval, by <code>size</code>.</li>
+          <li><code>polystar</code>: a star (<code>starType: "star"</code>) or a regular polygon, with <code>points</code> and radii.</li>
+          <li><code>path</code>: any outline, point by point. <Link to="/learn/paths">Its own lesson</Link>.</li>
+        </ul>
+        <h2>Paint</h2>
+        <p>A <code>fill</code> and <code>stroke</code> apply to the shapes <b>above them</b> in the same list. That sounds backwards until you see it: the list reads "here is a circle, and here is how to paint it".</p>
+        <h2>Groups</h2>
+        <p>A <code>group</code> bundles shapes with their paint, and gives the bundle its own position, rotation and scale. Below, four groups on one layer: each sits in its own corner, and each is painted differently. Rounded corners, stroke joins and a star all come from a few fields.</p>
+        <P name="shapes" label="A blue rounded square, a red oval, a yellow star and an outlined triangle" />
+        <Callout kind="trap">
+          <p>Shapes are positioned <em>relative to their layer or group</em>. A <code>position: [52, 52]</code> on a group puts that group's own origin at (52, 52) of the layer. The point (0, 0) of a shape is its center.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p>Shape types: <code>group rect ellipse path fill stroke gradientFill gradientStroke trim transform polystar roundedCorners repeater</code>. A <code>fill</code> and <code>stroke</code> style every shape above them in the same list, including shapes in nested groups. Colors: <code>"#rrggbb"</code> or <code>[r, g, b]</code> in 0..1.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'transforms',
+    title: 'Position, anchor, scale, rotation',
+    group: 'Basics',
+    blurb: 'Moving, turning and sizing a layer, and the one concept everyone trips on: the anchor.',
+    body: () => (
+      <>
+        <p className="lede">Every layer can be moved, scaled, rotated and faded. Those five controls are its <b>transform</b>.</p>
+        <ul>
+          <li><b>position</b> <code>[x, y]</code>: where the layer's anchor lands on the canvas. (0, 0) is the top-left corner; y grows downward.</li>
+          <li><b>scale</b> <code>[x, y]</code>: in <em>percent</em>. <code>[100, 100]</code> is normal; <code>[200, 200]</code> twice as big.</li>
+          <li><b>rotation</b>: degrees, clockwise.</li>
+          <li><b>opacity</b>: 0 to 100.</li>
+          <li><b>anchor</b> <code>[x, y]</code>: the point <em>on the layer</em> that rotation and scaling happen around, and that <code>position</code> places.</li>
+        </ul>
+        <h2>The anchor</h2>
+        <p>A door swings around its hinge, not its middle. The anchor is the hinge. In the demo, both bars rotate by the same keyframes. The blue one has the default anchor (its own center). The red one has <code>anchor: [-40, 0]</code>, which is the left end of an 80-pixel bar.</p>
+        <P name="anchor" label="Two bars rotating: one around its middle, one around its left end" />
+        <Callout kind="trap">
+          <p>Changing the anchor changes where the layer <em>appears</em>, because <code>position</code> places the anchor. Set the anchor first, then fix the position.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p>On a layer or group, write the transform fields directly: <code>position anchor scale rotation opacity skew</code>. All are scalar/vector values, so each can be a constant or <code>{'{ keys: [...] }'}</code>.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'keyframes',
+    title: 'Keyframes and easing',
+    group: 'Basics',
+    blurb: 'How motion is described: a few moments, and the feel between them.',
+    body: () => (
+      <>
+        <p className="lede">You never write every frame. You write a few <b>keyframes</b>: "at frame 0, be here. At frame 30, be there." The player fills in everything between.</p>
+        <p>A keyframe is <code>{'{ "t": frame, "v": value }'}</code>. Any value can be animated: numbers, positions, colors, even paths.</p>
+        <h2>Easing: the feel between the keys</h2>
+        <p>Without help, the in-between is a straight line: constant speed, which looks robotic. <b>Easing</b> changes the speed. Put <code>ease</code> on a keyframe to shape the journey <em>to the next one</em>:</p>
+        <ul>
+          <li><code>linear</code>: constant speed.</li>
+          <li><code>easeInOut</code>: slow start, fast middle, slow end. Natural for things that move and stop.</li>
+          <li><code>easeOut</code>: fast start, slow landing. <code>easeIn</code>: the reverse.</li>
+          <li><code>[0.34, 1.56, 0.64, 1]</code>: your own curve (the numbers CSS's <code>cubic-bezier()</code> takes). This one overshoots and settles back.</li>
+        </ul>
+        <P name="easing" label="Three balls crossing the screen with different easing" />
+        <Callout kind="idea">
+          <p>Make the middle ball's curve <code>[0.7, 0, 0.3, 1]</code>: a more dramatic ease. Then try <code>[0.2, -0.6, 0.8, 1.6]</code> for a wind-up.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p>Easing belongs to the keyframe it is written on and describes the segment leaving it. Add <code>"hold": true</code> to jump to the next value with no in-between. A vector key can also have <code>easeY</code> to ease the axes differently. Times are frame numbers, not seconds.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'parenting',
+    title: 'Parenting',
+    group: 'Structure',
+    blurb: 'Make one layer follow another, so a single change moves a whole family.',
+    body: () => (
+      <>
+        <p className="lede">A <b>parent</b> layer carries its <b>children</b> with it. Move the parent and the children come along; rotate it and they swing around it.</p>
+        <p>This is how arms attach to bodies, wheels to cars, and moons to planets. A child's position is measured <em>from its parent</em>, not from the corner of the canvas.</p>
+        <p>Below: a sun, a hidden <code>null</code> layer at its center that just spins (<b>a null layer is an invisible handle</b>), a planet parented to the null, and a moon parented to the planet. Only the null and the planet have rotation keyframes, yet the moon traces a loop within a loop.</p>
+        <P name="parenting" label="A moon orbiting a planet orbiting a sun" />
+        <Callout kind="idea">
+          <p>Change the planet's <code>position</code> from <code>[62, 0]</code> to <code>[30, 0]</code> and the whole orbit shrinks, moon included. That's the point of parenting: one number, a whole family.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p><code>"parent": "name"</code> (or an index) takes the layer's name; the file stores the index. Names must be unique among layers that are referenced. <code>"type": "null"</code> layers have a transform and no content.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'paths',
+    title: 'Paths and curves',
+    group: 'Structure',
+    blurb: 'Draw any outline with points and handles, then morph it.',
+    body: () => (
+      <>
+        <p className="lede">A <b>path</b> is a connect-the-dots outline, but the lines between dots can curve.</p>
+        <p>Each point can have two <b>handles</b>: <code>in</code> (how the curve arrives) and <code>out</code> (how it leaves). They are little levers. Longer handles make rounder, more committed curves; zero-length handles make a sharp corner. In <code>.ygga</code>, handles are offsets from their point.</p>
+        <Code lang="json" code={`{ "closed": true, "points": [
+  [0, -34],                                  // a corner: no handles
+  { "p": [34, 0], "in": [0, -19], "out": [0, 19] }   // a smooth point
+] }`} />
+        <p>The demo morphs one path into another. That works because both have <b>the same number of points</b>: the player slides each point and each handle to its partner.</p>
+        <P name="paths" label="A circle relaxing into a diamond and back" rows={14} />
+        <Callout kind="trap">
+          <p>To morph a path, both keyframes need the same number of points, listed in the same order. Otherwise there is no way to say which point goes where.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p>Points: <code>[x, y]</code> or <code>{'{ p, in, out }'}</code>; <code>in</code>/<code>out</code> are offsets, default <code>[0, 0]</code>. A circle of radius r from four smooth points uses handles of length <code>0.5523 * r</code>. <code>closed: true</code> joins the last point to the first.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'precomps',
+    title: 'Precomps',
+    group: 'Structure',
+    blurb: 'A whole animation, used as one layer. Build once, reuse everywhere.',
+    body: () => (
+      <>
+        <p className="lede">A <b>precomp</b> (short for "pre-composition") is a small animation stored once and placed as a layer, as many times as you like.</p>
+        <p>It's a function call for animation. Define the spinner once under <code>precomps</code> with an <code>id</code>. Then any layer with <code>"type": "precomp"</code> and a matching <code>refId</code> plays it. Each use gets its own position, scale and timing.</p>
+        <P name="precomps" label="The same spinner at three sizes and speeds" rows={20} />
+        <p>The slow one has <code>timeStretch: 3</code>: its inner clock runs three times slower. Changing the spinner once, inside the precomp, changes all three.</p>
+        <Callout kind="agent">
+          <p>Layers in a precomp live in the precomp's own time, which starts at 0 and is mapped through the precomp layer's <code>startTime</code>, <code>timeStretch</code> and optional <code>timeRemap</code>. Set <code>precompWidth</code>/<code>precompHeight</code> to clip to a box; leave them out for no clipping.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'masks',
+    title: 'Masks',
+    group: 'Compositing',
+    blurb: 'Cut a layer to a shape, like a stencil held against it.',
+    body: () => (
+      <>
+        <p className="lede">A <b>mask</b> is a cut-out. Draw a path on a layer; only the part of the layer inside the path stays visible.</p>
+        <p>The mask belongs to the layer it is on and affects only that layer. Below, a layer of three stripes is masked by a circle. The mask's <code>expansion</code> grows the cutout outward by that many pixels, so it breathes.</p>
+        <P name="masks" label="Stripes seen through a breathing circular mask" rows={22} />
+        <h3>Mask modes</h3>
+        <ul>
+          <li><code>add</code>: show what is inside this mask (the default).</li>
+          <li><code>subtract</code>: hide what is inside, show the rest.</li>
+          <li><code>intersect</code> and <code>difference</code>: combine with the masks before it.</li>
+        </ul>
+        <p>Set <code>"inverted": true</code> to flip any mask, and <code>opacity</code> to make it partial.</p>
+        <Callout kind="agent">
+          <p><code>masks: [{'{ path, mode, inverted, opacity, expansion }'}]</code>. <code>path</code> is a path value in the layer's own coordinates (the layer's anchor and transform apply). Mask feathering isn't supported yet.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'mattes',
+    title: 'Mattes (and how they differ from masks)',
+    group: 'Compositing',
+    blurb: 'Use one layer as the stencil for another.',
+    body: () => (
+      <>
+        <p className="lede">A <b>matte</b> is a mask that comes from <em>another layer</em>. The layer above acts as the stencil; the layer below shows only through it.</p>
+        <p>The difference, in one line: <b>a mask is a path drawn on a layer; a matte is a whole layer used as a mask.</b> Use a matte when the stencil is itself an animated shape, text, or a picture.</p>
+        <p>Two pieces: the stencil layer says <code>"isMatteSource": true</code> (it is no longer drawn itself), and the layer below it says <code>"matteType": "alpha"</code>. Here the stripes slide while the star stays put:</p>
+        <P name="mattes" label="Sliding stripes seen through a star-shaped matte" rows={22} />
+        <h3>Matte types</h3>
+        <ul>
+          <li><code>alpha</code>: show where the stencil is opaque.</li>
+          <li><code>invertedAlpha</code>: show where the stencil is <em>not</em>.</li>
+          <li><code>luma</code> / <code>invertedLuma</code>: use the stencil's brightness instead of its opacity (white shows, black hides).</li>
+        </ul>
+        <Callout kind="agent">
+          <p>The matte source is the layer directly above the matted layer unless <code>matteParent</code> (index or name) says otherwise. Layers are listed top first, so the source comes <em>before</em> the matted layer in <code>layers</code>.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'blend-modes',
+    title: 'Blend modes',
+    group: 'Compositing',
+    blurb: 'How a layer mixes with what is beneath it.',
+    body: () => (
+      <>
+        <p className="lede">Normally a layer just covers what is below it. A <b>blend mode</b> changes the arithmetic so it mixes instead.</p>
+        <p><code>multiply</code> multiplies the colors: result is never lighter, like stacking two sheets of tinted glass. Where the yellow overlaps the blue, you get a dark green. <code>screen</code> does the opposite and only brightens.</p>
+        <P name="blend" label="A yellow circle multiplying with a blue one" rows={20} />
+        <p>The available modes: <code>normal multiply screen overlay darken lighten colorDodge colorBurn hardLight softLight difference exclusion hue saturation color luminosity</code>.</p>
+        <Callout kind="agent">
+          <p><code>blendMode</code> is per layer and blends that layer (with its masks, mattes and opacity applied) against everything composited beneath it.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'trim-paths',
+    title: 'Trim paths',
+    group: 'Effects',
+    blurb: 'Draw a line on, or wipe it off. The most-used trick in motion graphics.',
+    body: () => (
+      <>
+        <p className="lede"><b>Trim</b> shows only part of a path's length. Animate how much and the line draws itself.</p>
+        <p><code>start</code> and <code>end</code> are percentages along the path: 0 is the beginning, 100 the end. <code>{'{ "type": "trim", "end": 40 }'}</code> shows the first 40%. Animate <code>end</code> from 0 to 100 and you get the classic "line draws on".</p>
+        <P name="trim" label="A squiggle drawing itself on" rows={24} />
+        <p>Animate <code>start</code> as well to make a short stretch travel along the path like a comet. <code>offset</code> slides the window around, and wraps for closed shapes like circles.</p>
+        <Callout kind="trap">
+          <p>Put the <code>trim</code> <em>below</em> the path and <em>above</em> the stroke: it trims the shapes above it, and the stroke paints whatever is left. Round line ends need <code>"lineCap": "round"</code> on the stroke.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'gradients',
+    title: 'Gradients',
+    group: 'Effects',
+    blurb: 'Fades between colors, along a line or out from a point.',
+    body: () => (
+      <>
+        <p className="lede">A gradient is a fill that changes color across space.</p>
+        <p><code>linear</code> runs along the line from <code>startPoint</code> to <code>endPoint</code>. <code>radial</code> spreads out from <code>startPoint</code> in a circle that reaches full size at <code>endPoint</code>. Stops are <code>[position, color]</code>, with positions from 0 (start) to 1 (end).</p>
+        <P name="gradients" label="A linear and a radial gradient" rows={24} />
+        <p>Transparency has its own list. <code>alphaStops: [[0, 1], [1, 0]]</code> fades from opaque to clear, independently of the color stops.</p>
+        <Callout kind="agent">
+          <p>Points are in the shape group's coordinates. Animate stops with <code>{'"keys": [{ "t", "colorStops", "alphaStops?", "ease?" }]'}</code>. <code>gradientStroke</code> takes the same fields plus the stroke's width and caps.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'repeaters',
+    title: 'Repeaters',
+    group: 'Effects',
+    blurb: 'Copy a shape many times, each a little different.',
+    body: () => (
+      <>
+        <p className="lede">A <b>repeater</b> stamps copies of the shapes above it. Each copy gets one more dose of a transform than the one before.</p>
+        <p>One petal, twelve copies, each rotated 30° more than the last: a flower. Change <code>copies</code> to 6 and <code>rotation</code> to 60, or give the repeater a <code>position</code> to make a fan instead of a ring.</p>
+        <P name="repeater" label="A flower made from twelve rotated petals" rows={18} />
+        <Callout kind="agent">
+          <p>Repeater fields: <code>copies</code>, <code>offset</code>, <code>composite</code> (<code>above</code> | <code>below</code>), <code>startOpacity</code>, <code>endOpacity</code>, and transform fields (<code>position scale rotation anchor</code>) applied cumulatively per copy.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'expressions',
+    title: 'Expressions',
+    group: 'Dynamic',
+    blurb: 'A property computed by a little program, every frame.',
+    body: () => (
+      <>
+        <p className="lede">Keyframes say what to do at specific moments. An <b>expression</b> is a tiny program that decides a value at <em>every</em> moment.</p>
+        <p>The ball below has no keyframes at all. Its position comes from a formula: start from the resting <code>value</code>, then add waves driven by <code>time</code> (in seconds). Two different speeds (4 and 8) make a figure-eight.</p>
+        <P name="expressions" label="A ball tracing a figure eight from a formula" rows={18} />
+        <Code lang="ts" code={`$bm_rt = [value[0] + Math.cos(time * 4) * 50,
+          value[1] + Math.sin(time * 8) * 30];`} />
+        <p>The result goes in <code>$bm_rt</code>. You can read other layers too: <code>thisComp.layer("sun").transform.position</code> follows another layer's position, live.</p>
+        <Callout kind="trap" title="Only for files you trust">
+          <p>Expressions are JavaScript. Run them only for files you wrote or trust. Players accept <code>expressions: false</code> to skip them, and <code>ygga --bake</code> converts expressions to plain keyframes so the file runs no code at all.</p>
+        </Callout>
+        <Callout kind="agent">
+          <p><code>{'expressions: [{ path, source }]'}</code> on a layer. <code>path</code> is a property path such as <code>transform.position</code>, <code>transform.rotation</code>, <code>shapes/#0/#1.color</code>. The dialect is After Effects' (as exported by Lottie): assign <code>$bm_rt</code>; <code>value</code>, <code>time</code>, <code>thisComp</code>, <code>thisLayer</code>, <code>effect()</code>, <code>wiggle()</code>, <code>loopOut()</code>, <code>valueAtTime()</code>.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'overrides',
+    title: 'Controlling an animation from code',
+    group: 'Dynamic',
+    blurb: 'Sliders, state and data driving properties. Live.',
+    body: () => (
+      <>
+        <p className="lede">An animation doesn't have to play on its own. Your app can reach in and set any property: from a slider, from the weather, from a score.</p>
+        <p>These are <b>overrides</b>: a map of layer, then property path, then value. The sliders below drive the parenting example from the earlier lesson.</p>
+        <Knobs />
+        <Code
+          lang="ts"
+          code={`<PlayerProvider data={bytes} overrides={{
+  'sun-pivot': { 'transform.rotation': spin },
+  planet:      { 'transform.position': [reach, 0] },
+  moon:        { 'shapes/#1.color': '#2748d6' },
+}}>
+  <YggCanvas />
+</PlayerProvider>`}
+        />
+        <p>A value can also be a function of what the property would have been: <code>(base, {'{ frame, time }'}) =&gt; base + wobble</code>. An override wins over an expression, which wins over keyframes. Changing the object redraws immediately; nothing is rebuilt.</p>
+        <Callout kind="agent">
+          <p>Layers are addressed by <code>id</code> or <code>name</code>. Paths: <code>transform.position|anchor|scale|rotation|opacity|skew</code>, <code>shapes/#i/#j.color|opacity|size|position|path|width</code>, <code>masks/#i.path|opacity|expansion</code>, <code>text.text|size|fill</code>. The same API exists on the core player: <code>setOverrides()</code> and <code>read()</code>.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'performance',
+    title: 'Speed, caching and file size',
+    group: 'Dynamic',
+    blurb: 'Why it plays smoothly, and the knobs you have.',
+    body: () => (
+      <>
+        <p className="lede">An animation that stutters is worse than none. The player does a few things to stay smooth, and you can help it.</p>
+        <h2>Static layers are drawn once</h2>
+        <p>Often most of a scene doesn't move: a background, a logo, a frame. The player works out which layers are static, and, using a measured cost for each (not a guess), decides whether it's cheaper to redraw them or to keep a picture of them and reuse it. A background that never changes costs almost nothing after the first frame.</p>
+        <h2>Expressions can be baked</h2>
+        <p>Expressions are flexible but run code every frame. Run <code>ygga --bake anim.ygga</code> and each one is sampled into plain keyframes: slightly bigger file, zero code at runtime. Run live, the expression-heavy files we benchmark take about the same frame time as lottie-web's.</p>
+        <h2>Three file formats</h2>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Format</th><th>What it is</th><th>Use it for</th></tr></thead>
+          <tbody>
+            <tr><td><code>.ygga</code></td><td>text, written and read by people and agents</td><td>authoring, reviewing diffs, sharing</td></tr>
+            <tr><td><code>.yggab</code></td><td>compact binary (FlatBuffers)</td><td>shipping; typically 40-60% of the Lottie JSON's size</td></tr>
+            <tr><td><code>.yggabz</code></td><td>the binary, gzipped</td><td>serving over a network</td></tr>
+          </tbody>
+        </table></div>
+        <Callout kind="agent">
+          <p>Author in <code>.ygga</code>, ship <code>.yggab</code>. <code>ygga --check file.ygga</code> validates; <code>ygga file.ygga</code> builds the binary; <code>ygga --text file.yggab</code> goes back. Player options: <code>cache</code> (<code>'exact'</code> default, <code>'fast'</code>, <code>false</code>), <code>subframes</code>, <code>dpr</code>.</p>
+        </Callout>
+      </>
+    ),
+  },
+];
+
+export const lessonGroups = Array.from(new Set(lessons.map((l) => l.group)));

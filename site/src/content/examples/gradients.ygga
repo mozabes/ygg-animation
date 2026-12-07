@@ -1,0 +1,31 @@
+{
+  "name": "gradients",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "gradients",
+      "shapes": [
+        {
+          "type": "group", "position": [100, 55],
+          "shapes": [
+            { "type": "rect", "size": [160, 60], "roundness": 12 },
+            {
+              "type": "gradientFill", "gradientType": "linear", "startPoint": [-80, 0], "endPoint": [80, 0],
+              "colorStops": [[0, "#e8452c"], [0.5, "#f2b632"], [1, "#2748d6"]]
+            }
+          ]
+        },
+        {
+          "type": "group", "position": [100, 140],
+          "shapes": [
+            { "type": "ellipse", "size": [90, 90] },
+            {
+              "type": "gradientFill", "gradientType": "radial", "startPoint": [0, 0], "endPoint": [45, 0],
+              "colorStops": [[0, "#ffffff"], [0.55, "#2748d6"], [1, "#17140f"]]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

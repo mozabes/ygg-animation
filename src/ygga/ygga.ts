@@ -47,7 +47,15 @@ export function parseYgga(input: string | object): S.AnimationT {
   }
   const issues: YggaIssue[] = [];
   const c: ReadCtx = { err: (path, message) => issues.push({ path, message }), pending: [] };
+  if (isObj(value) && isNum(value.outPoint)) c.defaultOut = value.outPoint;
   const anim = readTable(ANIMATION, value, '', c) as S.AnimationT | null;
+  if (anim && isObj(value)) {
+    for (const k of ['width', 'height', 'outPoint'] as const) {
+      if (!(k in value)) c.err(k, k === 'outPoint' ? 'missing: the last frame (a number of frames, at frameRate per second)' : `missing: the composition ${k} in pixels`);
+      else if (isNum(value[k]) && value[k] <= 0) c.err(k, 'must be greater than 0');
+    }
+    if (!('frameRate' in value)) anim.frameRate = 30;
+  }
   if (issues.length || !anim) throw new YggaError(issues.length ? issues : [{ path: '', message: 'expected an object' }]);
   if (!anim.version) anim.version = '5.7.0';
   return anim;
@@ -208,6 +216,7 @@ function readLayers(v: unknown[], path: string, c: ReadCtx): S.LayerT[] {
     const l = readTable(LAYER, x, join(path, i), c) as S.LayerT | null;
     if (!l) return;
     if (!(isObj(x) && 'index' in x)) l.index = i + 1;
+    if (!(isObj(x) && 'outPoint' in x) && c.defaultOut !== undefined) l.outPoint = c.defaultOut;
     layers.push(l);
   });
   for (const p of c.pending.splice(0)) {
@@ -556,8 +565,11 @@ export function stringifyYgga(anim: S.AnimationT): string {
 
 /** An animation as a plain object in the .ygga shape. */
 export function writeYgga(anim: S.AnimationT): any {
+  animOut = anim.outPoint;
   return writeTable(ANIMATION, anim);
 }
+/** The animation being written: a layer that ends with it doesn't say so. */
+let animOut = NaN;
 
 function writeTable(spec: Spec, o: any): any {
   const out: any = {};
@@ -637,6 +649,7 @@ function writeLayer(l: any, i: number): any {
   // An index equal to the layer's position (1-based) is the default; leave it out.
   if (l.index === i + 1) delete out.index;
   else out.index = l.index;
+  if (l.outPoint === animOut) delete out.outPoint;
   return reorderLayer(out);
 }
 

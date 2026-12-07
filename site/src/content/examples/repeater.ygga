@@ -1,0 +1,15 @@
+{
+  "name": "repeater",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "flower",
+      "position": [100, 100],
+      "rotation": { "keys": [{ "t": 0, "v": 0 }, { "t": 89, "v": 30 }] },
+      "shapes": [
+        { "type": "group", "position": [0, -38], "shapes": [{ "type": "ellipse", "size": [26, 52] }, { "type": "fill", "color": "#e8452c" }] },
+        { "type": "repeater", "copies": 12, "rotation": 30 }
+      ]
+    }
+  ]
+}

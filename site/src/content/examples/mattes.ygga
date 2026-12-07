@@ -1,0 +1,24 @@
+{
+  "name": "mattes",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "stencil", "isMatteSource": true,
+      "position": [100, 100],
+      "shapes": [{ "type": "polystar", "starType": "star", "points": 5, "outerRadius": 78, "innerRadius": 34, "rotation": -18 }, { "type": "fill", "color": "#000000" }]
+    },
+    {
+      "type": "shape", "name": "stripes", "matteType": "alpha",
+      "position": { "keys": [{ "t": 0, "v": [0, 0] }, { "t": 89, "v": [0, 40] }] },
+      "shapes": [
+        { "type": "group", "position": [100, 20], "shapes": [{ "type": "rect", "size": [200, 40] }, { "type": "fill", "color": "#e8452c" }] },
+        { "type": "group", "position": [100, 60], "shapes": [{ "type": "rect", "size": [200, 40] }, { "type": "fill", "color": "#2748d6" }] },
+        { "type": "group", "position": [100, 100], "shapes": [{ "type": "rect", "size": [200, 40] }, { "type": "fill", "color": "#f2b632" }] },
+        { "type": "group", "position": [100, 140], "shapes": [{ "type": "rect", "size": [200, 40] }, { "type": "fill", "color": "#e8452c" }] },
+        { "type": "group", "position": [100, 180], "shapes": [{ "type": "rect", "size": [200, 40] }, { "type": "fill", "color": "#2748d6" }] },
+        { "type": "group", "position": [100, 220], "shapes": [{ "type": "rect", "size": [200, 40] }, { "type": "fill", "color": "#f2b632" }] },
+        { "type": "group", "position": [100, -20], "shapes": [{ "type": "rect", "size": [200, 40] }, { "type": "fill", "color": "#f2b632" }] }
+      ]
+    }
+  ]
+}

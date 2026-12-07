@@ -1,0 +1,24 @@
+{
+  "name": "precomps",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 60,
+  "precomps": [
+    {
+      "id": "spinner",
+      "layers": [
+        {
+          "type": "shape", "name": "arm",
+          "rotation": { "keys": [{ "t": 0, "v": 0 }, { "t": 59, "v": 360 }] },
+          "shapes": [
+            { "type": "group", "position": [22, 0], "shapes": [{ "type": "ellipse", "size": [16, 16] }, { "type": "fill", "color": "#e8452c" }] },
+            { "type": "group", "position": [-22, 0], "shapes": [{ "type": "ellipse", "size": [16, 16] }, { "type": "fill", "color": "#17140f" }] }
+          ]
+        }
+      ]
+    }
+  ],
+  "layers": [
+    { "type": "precomp", "name": "small", "refId": "spinner", "position": [50, 100], "scale": [100, 100] },
+    { "type": "precomp", "name": "big", "refId": "spinner", "position": [135, 100], "scale": [200, 200] },
+    { "type": "precomp", "name": "slow", "refId": "spinner", "position": [50, 165], "timeStretch": 3, "scale": [70, 70] }
+  ]
+}

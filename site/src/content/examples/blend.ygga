@@ -1,0 +1,16 @@
+{
+  "name": "blend",
+  "width": 200, "height": 200, "frameRate": 30, "outPoint": 90,
+  "layers": [
+    {
+      "type": "shape", "name": "yellow", "blendMode": "multiply",
+      "position": { "keys": [{ "t": 0, "v": [118, 100], "ease": "easeInOut" }, { "t": 45, "v": [82, 100], "ease": "easeInOut" }, { "t": 89, "v": [118, 100] }] },
+      "shapes": [{ "type": "ellipse", "size": [110, 110] }, { "type": "fill", "color": "#f2b632" }]
+    },
+    {
+      "type": "shape", "name": "blue",
+      "position": [82, 100],
+      "shapes": [{ "type": "ellipse", "size": [110, 110] }, { "type": "fill", "color": "#2748d6" }]
+    }
+  ]
+}
