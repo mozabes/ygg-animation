@@ -144,7 +144,8 @@ table VectorKeyframe {
 
 table PathKeyframe {
   time: float;
-  /// Interleaved: [x, y, inX, inY, outX, outY] per vertex, absolute coords
+  /// Interleaved: [x, y, inX, inY, outX, outY] per vertex. x, y are absolute; the in and out tangents
+  /// are offsets from the vertex (a corner has 0, 0).
   vertices: [float];
   closed: bool;
   easing: BezierHandle;
@@ -199,7 +200,8 @@ union VectorValue {
 }
 
 table StaticPath {
-  /// Interleaved: [x, y, inX, inY, outX, outY] per vertex, absolute coords
+  /// Interleaved: [x, y, inX, inY, outX, outY] per vertex. x, y are absolute; the in and out tangents
+  /// are offsets from the vertex (a corner has 0, 0).
   vertices: [float];
   closed: bool;
 }

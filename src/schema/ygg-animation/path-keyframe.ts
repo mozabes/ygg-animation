@@ -31,7 +31,8 @@ time():number {
 }
 
 /**
- * Interleaved: [x, y, inX, inY, outX, outY] per vertex, absolute coords
+ * Interleaved: [x, y, inX, inY, outX, outY] per vertex. x, y are absolute; the in and out tangents
+ * are offsets from the vertex (a corner has 0, 0).
  */
 vertices(index: number):number|null {
   const offset = this.bb!.__offset(this.bb_pos, 6);
