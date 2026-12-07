@@ -33,6 +33,7 @@ export default defineConfig({
     alias: [
       // The site uses the library's own source, so every demo is the real player.
       { find: /^ygg-animation\/react$/, replacement: path.join(lib, 'react.ts') },
+      { find: /^ygg-animation\/element$/, replacement: path.join(lib, 'element.ts') },
       { find: /^ygg-animation$/, replacement: path.join(lib, 'index.ts') },
       // One React, whichever folder imports it.
       { find: /^react$/, replacement: path.resolve(here, 'node_modules/react') },

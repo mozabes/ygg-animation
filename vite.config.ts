@@ -14,6 +14,7 @@ export default defineConfig({
       entry: {
         index: path.resolve(dirname, 'src/index.ts'),
         react: path.resolve(dirname, 'src/react.ts'),
+        element: path.resolve(dirname, 'src/element.ts'),
       },
       formats: ['es'],
     },

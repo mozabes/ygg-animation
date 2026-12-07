@@ -19,9 +19,9 @@ const REPO = 'https://github.com/mozabes/ygg-animation';
 const BINDINGS: [string, string, 'now' | 'next'][] = [
   ['JavaScript', 'createPlayer on any canvas, in any framework. ygg-animation', 'now'],
   ['React', 'PlayerProvider, YggCanvas, controls, overrides. ygg-animation/react', 'now'],
+  ['Custom element', '<ygg-animation>: Svelte, Solid, Vue, Astro, React and plain HTML. ygg-animation/element', 'now'],
   ['Command line', 'ygga: check, build and convert from a terminal or an agent\'s tool loop', 'now'],
   ['Storybook', 'Every feature as a live story with controls', 'now'],
-  ['Custom element', 'One tag for Svelte, Solid, Vue, Astro and plain HTML', 'next'],
   ['Rust', 'A native runtime reading the same files', 'next'],
 ];
 

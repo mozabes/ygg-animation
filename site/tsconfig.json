@@ -16,6 +16,7 @@
     "paths": {
       "ygg-animation": ["../src/index.ts"],
       "ygg-animation/react": ["../src/react.ts"],
+      "ygg-animation/element": ["../src/element.ts"],
       "react": ["node_modules/@types/react"],
       "react/*": ["node_modules/@types/react/*"]
     }

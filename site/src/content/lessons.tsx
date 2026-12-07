@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { parseYgga } from 'ygg-animation';
 import { Anim } from '../components/Anim';
@@ -6,6 +6,7 @@ import { Callout } from '../components/Callout';
 import { Code } from '../components/Code';
 import { Playground } from '../components/Playground';
 import { example } from './examples';
+import orbitsUrl from '../../../samples/showcase/orbits.yggab?url';
 
 export interface Lesson {
   slug: string;
@@ -16,6 +17,112 @@ export interface Lesson {
 }
 
 const P = ({ name, label, rows }: { name: string; label: string; rows?: number }) => <Playground code={example(name)} label={label} rows={rows} />;
+
+const FRAMEWORKS: Record<string, { lang: 'ts' | 'sh'; code: string }> = {
+  HTML: {
+    lang: 'ts',
+    code: `<script type="module">import 'ygg-animation/element';</script>
+
+<ygg-animation src="/anim.yggab" autoplay loop label="A spinning loader"
+  style="width: 300px"></ygg-animation>`,
+  },
+  React: {
+    lang: 'ts',
+    code: `import 'ygg-animation/element';
+
+// React 19 passes props through; on React 18 use attributes (strings).
+<ygg-animation src="/anim.yggab" autoplay="" loop="" label="A spinning loader" />`,
+  },
+  Vue: {
+    lang: 'ts',
+    code: `// vite.config.js: tell Vue the tag is not a Vue component
+vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === 'ygg-animation' } } })
+
+<script setup>
+import 'ygg-animation/element';
+</script>
+<template>
+  <ygg-animation src="/anim.yggab" autoplay loop :speed="speed" label="A spinning loader" />
+</template>`,
+  },
+  Svelte: {
+    lang: 'ts',
+    code: `<script>
+  import 'ygg-animation/element';
+  let speed = 1;
+</script>
+
+<ygg-animation src="/anim.yggab" autoplay loop {speed} label="A spinning loader" />
+
+// TypeScript: declare the tag once, in a .d.ts (Svelte 5)
+import type { YggAnimationElement } from 'ygg-animation/element';
+declare module 'svelte/elements' {
+  interface SvelteHTMLElements {
+    'ygg-animation': Partial<YggAnimationElement> & { class?: string; style?: string };
+  }
+}`,
+  },
+  Solid: {
+    lang: 'ts',
+    code: `import 'ygg-animation/element';
+
+const Loader = () => <ygg-animation src="/anim.yggab" autoplay loop label="A spinning loader" />;
+
+// TypeScript: declare the tag once, in a .d.ts
+import 'solid-js';
+import type { YggAnimationElement } from 'ygg-animation/element';
+declare module 'solid-js' {
+  namespace JSX {
+    interface IntrinsicElements { 'ygg-animation': Partial<YggAnimationElement> & JSX.HTMLAttributes<YggAnimationElement> }
+  }
+}`,
+  },
+  Astro: {
+    lang: 'ts',
+    code: `---
+// src/pages/index.astro: nothing to import on the server
+---
+<ygg-animation src="/anim.yggab" autoplay loop label="A spinning loader"></ygg-animation>
+
+<script>
+  import 'ygg-animation/element';
+</script>`,
+  },
+};
+
+function FrameworkTabs() {
+  const names = Object.keys(FRAMEWORKS);
+  const [tab, setTab] = useState(names[0]);
+  return (
+    <div>
+      <div className="tabs" role="tablist">
+        {names.map((n) => <button key={n} role="tab" aria-selected={tab === n} onClick={() => setTab(n)}>{n}</button>)}
+      </div>
+      <Code lang={FRAMEWORKS[tab].lang} code={FRAMEWORKS[tab].code} />
+    </div>
+  );
+}
+
+/** The element itself, live on this page (React 18: attributes, as strings). */
+function ElementDemo() {
+  const ref = useRef<HTMLElement>(null);
+  const [speed, setSpeed] = useState(1);
+  useEffect(() => {
+    void import('ygg-animation/element');
+  }, []);
+  useEffect(() => {
+    ref.current?.setAttribute('speed', String(speed));
+  }, [speed]);
+  return (
+    <div style={{ display: 'grid', gap: 12, maxWidth: 320, margin: '1.5em 0' }}>
+      {createElement('ygg-animation', { ref, src: orbitsUrl, autoplay: '', loop: '', label: 'Planets and moons orbiting a sun', style: { width: 320 } })}
+      <label className="mono" style={{ fontSize: '0.8rem' }}>
+        speed {speed.toFixed(1)}×
+        <input type="range" min="0" max="3" step="0.1" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} style={{ width: '100%' }} aria-label="Playback speed" />
+      </label>
+    </div>
+  );
+}
 
 /** The overrides lesson: a real slider driving real properties. */
 function Knobs() {
@@ -381,6 +488,36 @@ export const lessons: Lesson[] = [
         <p>A value can also be a function of what the property would have been: <code>(base, {'{ frame, time }'}) =&gt; base + wobble</code>. An override wins over an expression, which wins over keyframes. Changing the object redraws immediately; nothing is rebuilt.</p>
         <Callout kind="agent">
           <p>Layers are addressed by <code>id</code> or <code>name</code>. Paths: <code>transform.position|anchor|scale|rotation|opacity|skew</code>, <code>shapes/#i/#j.color|opacity|size|position|path|width</code>, <code>masks/#i.path|opacity|expansion</code>, <code>text.text|size|fill</code>. The same API exists on the core player: <code>setOverrides()</code> and <code>read()</code>.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'frameworks',
+    title: 'In your framework',
+    group: 'Dynamic',
+    blurb: 'One tag for Svelte, Solid, Vue, Astro, React and plain HTML.',
+    body: () => (
+      <>
+        <p className="lede">Every framework can write a tag. <code>ygg-animation/element</code> defines one, <code>&lt;ygg-animation&gt;</code>, so the same player works in all of them with no wrapper to install. React also has its own bindings, shown earlier.</p>
+        <ElementDemo />
+        <p>Import the element once (that defines the tag), then use it like an <code>&lt;img&gt;</code>:</p>
+        <FrameworkTabs />
+        <h2>What you can set</h2>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Attribute</th><th>Does</th></tr></thead>
+          <tbody>
+            <tr><td><code>src</code></td><td>The file: <code>.yggab</code>, <code>.yggabz</code> or <code>.ygga</code>. A file that is not an animation is an <code>error</code> event with a message.</td></tr>
+            <tr><td><code>autoplay</code>, <code>loop</code></td><td>Start playing; repeat. <code>loop="3"</code> repeats three times. People who prefer reduced motion get a still frame instead of autoplay.</td></tr>
+            <tr><td><code>speed</code>, <code>fit</code></td><td>Playback rate; <code>contain</code>, <code>cover</code>, <code>fill</code> or <code>none</code>.</td></tr>
+            <tr><td><code>marker</code></td><td>A named range from the file to play.</td></tr>
+            <tr><td><code>expressions</code>, <code>cache</code></td><td><code>expressions="false"</code> plays keyframes only; <code>cache</code> is <code>exact</code>, <code>fast</code> or <code>false</code>.</td></tr>
+            <tr><td><code>label</code></td><td>The accessible name. Without one the canvas is silent to screen readers.</td></tr>
+          </tbody>
+        </table></div>
+        <p>From script: the properties <code>animation</code> (an animation already in memory), <code>overrides</code> (as in the last lesson), <code>player</code> and <code>ready</code>; the methods <code>play()</code>, <code>pause()</code>, <code>stop()</code>, <code>seek(frame)</code>, <code>playMarker(name)</code> and <code>read(layer, path)</code>; the events <code>ready</code>, <code>loop</code>, <code>complete</code> and <code>error</code>. It pauses itself while scrolled out of view, and the canvas is <code>::part(canvas)</code> if you need to style it.</p>
+        <Callout kind="agent">
+          <p>The import is safe on a server: in Node it defines nothing, so Astro, SvelteKit and Solid Start can import it anywhere and the tag upgrades in the browser. In Vue, tell the compiler the tag is a custom element. In Solid and Svelte with TypeScript, declare the tag once so it type-checks (snippets above; both were checked with <code>tsc</code> and <code>svelte-check</code>).</p>
         </Callout>
       </>
     ),

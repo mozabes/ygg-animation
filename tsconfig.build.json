@@ -6,7 +6,8 @@
   },
   "include": [
     "src/index.ts",
-    "src/react.ts"
+    "src/react.ts",
+    "src/element.ts"
   ],
   "exclude": [
     "node_modules",

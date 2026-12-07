@@ -59,6 +59,13 @@ import { PlayerProvider, YggCanvas, PlayerControls } from 'ygg-animation/react';
 </PlayerProvider>;
 ```
 
+Svelte, Solid, Vue, Astro or plain HTML: one custom element, no wrapper.
+
+```html
+<script type="module">import 'ygg-animation/element';</script>
+<ygg-animation src="/anim.yggab" autoplay loop label="A spinning loader"></ygg-animation>
+```
+
 Convert in code (works in the browser too):
 
 ```ts

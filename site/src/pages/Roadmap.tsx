@@ -8,12 +8,12 @@ const NOW = [
   ['Property overrides', 'Drive any property from code, live.'],
   ['Layer caching', 'Static layers drawn once, chosen by a fixed cost model.'],
   ['JavaScript and React', 'createPlayer on any canvas, and React bindings: PlayerProvider, YggCanvas, controls.'],
+  ['Custom element', 'One <ygg-animation> tag for Svelte, Solid, Vue, Astro, React and plain HTML. Each was built for production and checked in a browser.'],
   ['Command line', 'ygga checks, builds and converts. Lottie files come in through the same command.'],
   ['Checked on every commit', 'Every sample compared pixel by pixel against a reference renderer, plus golden frames and a written rendering spec.'],
   ['For agents', 'llms.txt, a generated reference, and a live playground.'],
 ];
 const NEXT = [
-  ['Custom element', 'One <ygg-animation> tag that works in Svelte, Solid, Vue, Astro and plain HTML.'],
   ['Merged static layers', 'Draw a run of still layers as one cached surface, so large illustrations cost one blit.'],
   ['Skill for agents', 'A packaged skill that teaches an agent to write, check and preview .ygga.'],
   ['After Effects exporter', 'Export straight to .ygga from the tool motion designers use.'],

@@ -13,6 +13,10 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"
+    },
+    "./element": {
+      "types": "./dist/element.d.ts",
+      "import": "./dist/element.js"
     }
   },
   "bin": {
@@ -80,7 +84,7 @@
     "bin",
     "schema"
   ],
-  "sideEffects": false,
+  "sideEffects": ["./dist/element.js"],
   "homepage": "https://mozabes.github.io/ygg-animation/",
   "repository": {
     "type": "git",
