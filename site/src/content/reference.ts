@@ -75,6 +75,7 @@ function typeOf(k: Kind): string {
     case 'floats': return '[number]';
     case 'rgb': return 'color: "#rrggbb" | [r, g, b]';
     case 'bytes': return 'base64 string';
+    case 'paths': return '[path: { closed, points }]';
     case 'ease': return 'easing: name | [outX, outY, inX, inY]';
     case 'ref': return 'layer index | layer name';
   }

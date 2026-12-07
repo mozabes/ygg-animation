@@ -1,3 +1,4 @@
+import { parseYgga, stringifyYgga } from '../ygga/ygga.js';
 import { describe, it, expect } from 'vitest';
 import { textOf } from '../layers.js';
 import { convertLottie, packAnimation, type LottieAnimation } from '../convert/lottie-converter.js';
@@ -71,5 +72,21 @@ describe('text layers', () => {
     const group = textShapes(back, back.layers[0], 0)[0].item as GroupShapeT;
     expect((group.transform!.scale as StaticVectorT).x).toBe(50);
     expect(((group.transform!.opacity) as StaticScalarT).value).toBe(100);
+  });
+});
+
+describe('glyph outlines and embedded fonts', () => {
+  it('round-trips glyph contours and font bytes through .ygga', () => {
+    const a = parseYgga({
+      width: 10, height: 10, outPoint: 5,
+      fonts: [{ name: 'f', family: 'Test', style: 'Regular', data: 'AAEC', format: 'woff2' }],
+      glyphs: [{ ch: 'A', family: 'Test', style: 'Regular', advance: 60, paths: [{ closed: true, points: [[0, 0], [50, 0], [25, -70]] }] }],
+      layers: [{ type: 'null' }],
+    });
+    expect(a.glyphs[0].paths[0].vertices).toHaveLength(18);
+    expect(Array.from(a.fonts[0].data)).toEqual([0, 1, 2]);
+    const back = parseYgga(JSON.parse(stringifyYgga(a)));
+    expect(back.fonts[0].format).toBe(a.fonts[0].format);
+    expect(back.glyphs[0].paths[0].closed).toBe(true);
   });
 });

@@ -574,12 +574,18 @@ table TextAnimator {
   smoothness: ScalarValue;
 }
 
+enum FontFormat : byte { Ttf = 0, Otf = 1, Woff = 2, Woff2 = 3 }
+
 table Font {
   name: string;
   family: string;
   style: string;
   /// Distance from the top of the line to the baseline, as a percent of the size.
   ascent: float = 0.0;
+  /// The font file itself, when the animation carries it: registered under `family` so text with no
+  /// glyph outlines in the file draws in it. Empty means the system's font is used.
+  data: [ubyte];
+  format: FontFormat = Ttf;
 }
 
 /// One character's outline, authored at 100 units per em (drawn at font size / 100). `size` is
@@ -591,7 +597,8 @@ table Glyph {
   size: float = 100.0;
   /// Horizontal advance, in the same 100-per-em units.
   advance: float;
-  shapes: [Shape];
+  /// The outline's contours, filled together as one shape (nonzero), in the same units.
+  paths: [StaticPath];
 }
 
 // ─── Effects and expressions ────────────────────────────────────────

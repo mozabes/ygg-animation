@@ -793,8 +793,21 @@ function convertGlyphs(json: LottieAnimation, opts: ConvertOptions): GlyphT[] {
     style: c.style ?? null,
     size: c.size ?? 100,
     advance: c.w ?? 0,
-    shapes: convertShapes(c.data?.shapes ?? [], opts),
+    paths: glyphPaths(c.data?.shapes ?? [], opts),
   }));
+}
+
+/** A glyph's contours: Lottie nests them in groups of path shapes. */
+function glyphPaths(shapes: any[], opts: ConvertOptions, out: StaticPathT[] = []): StaticPathT[] {
+  for (const s of shapes) {
+    if (s?.ty === 'gr') glyphPaths(s.it ?? [], opts, out);
+    else if (s?.ty === 'sh') {
+      const p = convertPathProp(s.ks);
+      if (p.type === PathValue.StaticPath) out.push(p.value as StaticPathT);
+      else opts.onUnsupported?.('animated glyph outline');
+    }
+  }
+  return out;
 }
 
 // ─── Assets ────────────────────────────────────────────────────────────

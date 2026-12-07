@@ -40,7 +40,6 @@ export function finalizeAnimation(anim: AnimationT): AnimationT {
     all.push(l, ...l.masks);
     eachShape(shapesOf(l), (s) => all.push(s));
   }
-  for (const g of anim.glyphs) eachShape(g.shapes, (s) => all.push(s));
   all.forEach(give);
   for (const o of all) {
     if (o.uid) continue;

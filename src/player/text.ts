@@ -4,7 +4,7 @@
  * blends all work on text for free. Layout is cached per layer and document.
  */
 import { textOf } from '../layers.js';
-import { AnimationT, FillShapeT, GlyphT, GroupShapeT, LayerT, ShapeT, StaticColorT, type RgbaT, StaticScalarT, StaticVectorT, StrokeShapeT, TextAnimatorT, TextDocumentT, TransformT } from '../schema/ygg-animation.js';
+import { AnimationT, FillShapeT, FontT, GlyphT, GroupShapeT, PathShapeT, PathValue, LayerT, ShapeT, StaticColorT, type RgbaT, StaticScalarT, StaticVectorT, StrokeShapeT, TextAnimatorT, TextDocumentT, TransformT } from '../schema/ygg-animation.js';
 import { resolveColor, resolveScalar, resolveVector, solveCubicBezier } from './properties.js';
 import {
   ColorValue,
@@ -24,12 +24,28 @@ const libraries = new WeakMap<AnimationT, Library>();
 const staticLayouts = new WeakMap<TextDocumentT, ShapeT[]>();
 const frameLayouts = new WeakMap<TextDocumentT, { frame: number; shapes: ShapeT[] }>();
 
+/** Fonts carried in the file, registered once per family and style so `fillText` can use them. */
+const registered = new Set<string>();
+function registerFont(f: FontT) {
+  const key = `${f.family}|${f.style}`;
+  if (registered.has(key) || typeof FontFace === 'undefined' || typeof document === 'undefined') return;
+  registered.add(key);
+  const face = new FontFace(String(f.family), new Uint8Array(f.data).buffer, {
+    weight: /bold/i.test(String(f.style)) ? 'bold' : 'normal',
+    style: /italic|oblique/i.test(String(f.style)) ? 'italic' : 'normal',
+  });
+  face.load().then(() => document.fonts.add(face), () => registered.delete(key));
+}
+
 function library(anim: AnimationT): Library {
   let lib = libraries.get(anim);
   if (!lib) {
     lib = { glyphs: new Map(), fonts: new Map() };
     for (const g of anim.glyphs) lib.glyphs.set(`${g.family}|${g.style}|${g.ch}`, g);
-    for (const f of anim.fonts) lib.fonts.set(String(f.name), { family: String(f.family), style: String(f.style) });
+    for (const f of anim.fonts) {
+      lib.fonts.set(String(f.name), { family: String(f.family), style: String(f.style) });
+      if (f.data.length) registerFont(f);
+    }
     libraries.set(anim, lib);
   }
   return lib;
@@ -108,16 +124,14 @@ function paint(doc: TextDocumentT, fillOverride?: number[], strokeOverride?: num
   return out;
 }
 
-/** Glyph outlines with the group wrappers removed, so one fill covers all of a glyph's paths. */
-function flatten(shapes: ShapeT[]): ShapeT[] {
-  const out: ShapeT[] = [];
-  for (const s of shapes) {
-    if (s.itemType === ShapeItem.GroupShape) out.push(...flatten((s.item as GroupShapeT).shapes));
-    else out.push(s);
-  }
-  return out;
-}
+const bodies = new WeakMap<GlyphT, ShapeT[]>();
 
+/** A glyph's contours as path shapes (once per glyph, so layouts can be cached by identity). */
+function bodyOf(glyph: GlyphT): ShapeT[] {
+  let body = bodies.get(glyph);
+  if (!body) bodies.set(glyph, (body = glyph.paths.map((p) => new ShapeT(ShapeItem.PathShape, new PathShapeT(PathValue.StaticPath, p)))));
+  return body;
+}
 
 // ─── Range selectors ─────────────────────────────────────────────────────
 
@@ -236,7 +250,7 @@ function place(anim: AnimationT, doc: TextDocumentT): Laid {
       if (space) inWord = false;
       else if (!inWord) { inWord = true; word++; }
       const placed: Placed = {
-        glyph, body: glyph ? flatten(glyph.shapes) : [], line, space,
+        glyph, body: glyph ? bodyOf(glyph) : [], line, space,
         // by based_on: chars, chars without spaces (spaces share the next one's index), words, lines
         idx: [totals[0], totals[1], Math.max(0, word - 1), line],
       };

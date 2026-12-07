@@ -4,6 +4,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { FontFormat } from '../ygg-animation/font-format.js';
 
 
 export class Font implements flatbuffers.IUnpackableObject<FontT> {
@@ -53,8 +54,32 @@ ascent():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
+/**
+ * The font file itself, when the animation carries it: registered under `family` so text with no
+ * glyph outlines in the file draws in it. Empty means the system's font is used.
+ */
+data(index: number):number|null {
+  const offset = this.bb!.__offset(this.bb_pos, 12);
+  return offset ? this.bb!.readUint8(this.bb!.__vector(this.bb_pos + offset) + index) : 0;
+}
+
+dataLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 12);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
+dataArray():Uint8Array|null {
+  const offset = this.bb!.__offset(this.bb_pos, 12);
+  return offset ? new Uint8Array(this.bb!.bytes().buffer, this.bb!.bytes().byteOffset + this.bb!.__vector(this.bb_pos + offset), this.bb!.__vector_len(this.bb_pos + offset)) : null;
+}
+
+format():FontFormat {
+  const offset = this.bb!.__offset(this.bb_pos, 14);
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : FontFormat.Ttf;
+}
+
 static startFont(builder:flatbuffers.Builder) {
-  builder.startObject(4);
+  builder.startObject(6);
 }
 
 static addName(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset) {
@@ -73,17 +98,39 @@ static addAscent(builder:flatbuffers.Builder, ascent:number) {
   builder.addFieldFloat32(3, ascent, 0.0);
 }
 
+static addData(builder:flatbuffers.Builder, dataOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(4, dataOffset, 0);
+}
+
+static createDataVector(builder:flatbuffers.Builder, data:number[]|Uint8Array):flatbuffers.Offset {
+  builder.startVector(1, data.length, 1);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addInt8(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startDataVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(1, numElems, 1);
+}
+
+static addFormat(builder:flatbuffers.Builder, format:FontFormat) {
+  builder.addFieldInt8(5, format, FontFormat.Ttf);
+}
+
 static endFont(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createFont(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset, familyOffset:flatbuffers.Offset, styleOffset:flatbuffers.Offset, ascent:number):flatbuffers.Offset {
+static createFont(builder:flatbuffers.Builder, nameOffset:flatbuffers.Offset, familyOffset:flatbuffers.Offset, styleOffset:flatbuffers.Offset, ascent:number, dataOffset:flatbuffers.Offset, format:FontFormat):flatbuffers.Offset {
   Font.startFont(builder);
   Font.addName(builder, nameOffset);
   Font.addFamily(builder, familyOffset);
   Font.addStyle(builder, styleOffset);
   Font.addAscent(builder, ascent);
+  Font.addData(builder, dataOffset);
+  Font.addFormat(builder, format);
   return Font.endFont(builder);
 }
 
@@ -92,7 +139,9 @@ unpack(): FontT {
     this.name(),
     this.family(),
     this.style(),
-    this.ascent()
+    this.ascent(),
+    this.bb!.createScalarList<number>(this.data.bind(this), this.dataLength()),
+    this.format()
   );
 }
 
@@ -102,6 +151,8 @@ unpackTo(_o: FontT): void {
   _o.family = this.family();
   _o.style = this.style();
   _o.ascent = this.ascent();
+  _o.data = this.bb!.createScalarList<number>(this.data.bind(this), this.dataLength());
+  _o.format = this.format();
 }
 }
 
@@ -110,7 +161,9 @@ constructor(
   public name: string|Uint8Array|null = null,
   public family: string|Uint8Array|null = null,
   public style: string|Uint8Array|null = null,
-  public ascent: number = 0.0
+  public ascent: number = 0.0,
+  public data: (number)[] = [],
+  public format: FontFormat = FontFormat.Ttf
 ){}
 
 
@@ -118,12 +171,15 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const name = (this.name !== null ? builder.createString(this.name!) : 0);
   const family = (this.family !== null ? builder.createString(this.family!) : 0);
   const style = (this.style !== null ? builder.createString(this.style!) : 0);
+  const data = Font.createDataVector(builder, this.data);
 
   return Font.createFont(builder,
     name,
     family,
     style,
-    this.ascent
+    this.ascent,
+    data,
+    this.format
   );
 }
 }

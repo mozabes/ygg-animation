@@ -25,6 +25,7 @@ export { Feature } from './ygg-animation/feature.js';
 export { FillRule } from './ygg-animation/fill-rule.js';
 export { FillShape, FillShapeT } from './ygg-animation/fill-shape.js';
 export { Font, FontT } from './ygg-animation/font.js';
+export { FontFormat } from './ygg-animation/font-format.js';
 export { Glyph, GlyphT } from './ygg-animation/glyph.js';
 export { GradientFillShape, GradientFillShapeT } from './ygg-animation/gradient-fill-shape.js';
 export { GradientKeyframe, GradientKeyframeT } from './ygg-animation/gradient-keyframe.js';

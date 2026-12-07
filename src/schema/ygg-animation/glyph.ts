@@ -4,7 +4,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
-import { Shape, ShapeT } from '../ygg-animation/shape.js';
+import { StaticPath, StaticPathT } from '../ygg-animation/static-path.js';
 
 
 /**
@@ -63,12 +63,15 @@ advance():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
-shapes(index: number, obj?:Shape):Shape|null {
+/**
+ * The outline's contours, filled together as one shape (nonzero), in the same units.
+ */
+paths(index: number, obj?:StaticPath):StaticPath|null {
   const offset = this.bb!.__offset(this.bb_pos, 14);
-  return offset ? (obj || new Shape()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+  return offset ? (obj || new StaticPath()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
 }
 
-shapesLength():number {
+pathsLength():number {
   const offset = this.bb!.__offset(this.bb_pos, 14);
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
@@ -97,11 +100,11 @@ static addAdvance(builder:flatbuffers.Builder, advance:number) {
   builder.addFieldFloat32(4, advance, 0.0);
 }
 
-static addShapes(builder:flatbuffers.Builder, shapesOffset:flatbuffers.Offset) {
-  builder.addFieldOffset(5, shapesOffset, 0);
+static addPaths(builder:flatbuffers.Builder, pathsOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(5, pathsOffset, 0);
 }
 
-static createShapesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+static createPathsVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
   builder.startVector(4, data.length, 4);
   for (let i = data.length - 1; i >= 0; i--) {
     builder.addOffset(data[i]!);
@@ -109,7 +112,7 @@ static createShapesVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]
   return builder.endVector();
 }
 
-static startShapesVector(builder:flatbuffers.Builder, numElems:number) {
+static startPathsVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
@@ -118,14 +121,14 @@ static endGlyph(builder:flatbuffers.Builder):flatbuffers.Offset {
   return offset;
 }
 
-static createGlyph(builder:flatbuffers.Builder, chOffset:flatbuffers.Offset, familyOffset:flatbuffers.Offset, styleOffset:flatbuffers.Offset, size:number, advance:number, shapesOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createGlyph(builder:flatbuffers.Builder, chOffset:flatbuffers.Offset, familyOffset:flatbuffers.Offset, styleOffset:flatbuffers.Offset, size:number, advance:number, pathsOffset:flatbuffers.Offset):flatbuffers.Offset {
   Glyph.startGlyph(builder);
   Glyph.addCh(builder, chOffset);
   Glyph.addFamily(builder, familyOffset);
   Glyph.addStyle(builder, styleOffset);
   Glyph.addSize(builder, size);
   Glyph.addAdvance(builder, advance);
-  Glyph.addShapes(builder, shapesOffset);
+  Glyph.addPaths(builder, pathsOffset);
   return Glyph.endGlyph(builder);
 }
 
@@ -136,7 +139,7 @@ unpack(): GlyphT {
     this.style(),
     this.size(),
     this.advance(),
-    this.bb!.createObjList<Shape, ShapeT>(this.shapes.bind(this), this.shapesLength())
+    this.bb!.createObjList<StaticPath, StaticPathT>(this.paths.bind(this), this.pathsLength())
   );
 }
 
@@ -147,7 +150,7 @@ unpackTo(_o: GlyphT): void {
   _o.style = this.style();
   _o.size = this.size();
   _o.advance = this.advance();
-  _o.shapes = this.bb!.createObjList<Shape, ShapeT>(this.shapes.bind(this), this.shapesLength());
+  _o.paths = this.bb!.createObjList<StaticPath, StaticPathT>(this.paths.bind(this), this.pathsLength());
 }
 }
 
@@ -158,7 +161,7 @@ constructor(
   public style: string|Uint8Array|null = null,
   public size: number = 100.0,
   public advance: number = 0.0,
-  public shapes: (ShapeT)[] = []
+  public paths: (StaticPathT)[] = []
 ){}
 
 
@@ -166,7 +169,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const ch = (this.ch !== null ? builder.createString(this.ch!) : 0);
   const family = (this.family !== null ? builder.createString(this.family!) : 0);
   const style = (this.style !== null ? builder.createString(this.style!) : 0);
-  const shapes = Glyph.createShapesVector(builder, builder.createObjectOffsetList(this.shapes));
+  const paths = Glyph.createPathsVector(builder, builder.createObjectOffsetList(this.paths));
 
   return Glyph.createGlyph(builder,
     ch,
@@ -174,7 +177,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     style,
     this.size,
     this.advance,
-    shapes
+    paths
   );
 }
 }

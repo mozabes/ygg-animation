@@ -184,6 +184,16 @@ function readField(o: any, key: string, kind: Kind, v: unknown, path: string, c:
       else c.err(path, `expected a color like "#3373f2" or [r, g, b], got ${describe(v)}`);
       return;
     }
+    case 'paths': {
+      if (!Array.isArray(v)) return void c.err(path, 'expected a list of contours: { closed, points }');
+      const out: S.StaticPathT[] = [];
+      v.forEach((x, i) => {
+        const p = readPathValue(x, join(path, i), c);
+        if (p) out.push(new S.StaticPathT(p.vertices, p.closed));
+      });
+      o[key] = out;
+      return;
+    }
     case 'bytes':
       if (typeof v === 'string') {
         try {
@@ -671,6 +681,8 @@ function writeField(o: any, key: string, f: Field, base: any): any {
     case 'rgb': {
       return v ? formatColor(v.r, v.g, v.b, v.a) : undefined;
     }
+    case 'paths':
+      return v?.length ? v.map((p: S.StaticPathT) => writePathValue(p.vertices, p.closed)) : undefined;
     case 'bytes':
       return v?.length ? toBase64(v) : undefined;
     case 'ease':

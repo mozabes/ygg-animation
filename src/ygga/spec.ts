@@ -24,6 +24,7 @@ export type Kind =
   | { k: 'list'; spec: () => Spec }
   | { k: 'floats' }
   | { k: 'rgb' }
+  | { k: 'paths' }
   | { k: 'bytes' }
   | { k: 'ease' }
   | { k: 'ref' };
@@ -245,11 +246,15 @@ const IMAGE: Spec = {
   make: () => new S.ImageAssetT(),
   fields: { id: { ...str, required: true }, width: num, height: num, mime: str, data: { kind: { k: 'bytes' } }, uri: str },
 };
-const FONT: Spec = { name: 'font', make: () => new S.FontT(), fields: { name: str, family: str, style: str, ascent: num } };
+const FONT: Spec = {
+  name: 'font',
+  make: () => new S.FontT(),
+  fields: { name: str, family: str, style: str, ascent: num, data: { kind: { k: 'bytes' } }, format: en(S.FontFormat) },
+};
 const GLYPH: Spec = {
   name: 'glyph',
   make: () => new S.GlyphT(),
-  fields: { ch: { ...str, required: true }, family: str, style: str, size: num, advance: num, shapes: list(() => SHAPE) },
+  fields: { ch: { ...str, required: true }, family: str, style: str, size: num, advance: num, paths: { kind: { k: 'paths' } } },
 };
 
 /** A named range of the timeline: `time` and `duration` are frames. */
