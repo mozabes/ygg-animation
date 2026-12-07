@@ -5,7 +5,7 @@ import { Code, Command } from '../components/Code';
 import { Playground } from '../components/Playground';
 import { Ruler } from '../components/Ruler';
 import { STORYBOOK } from '../components/Layout';
-import { bench, stats } from '../content/bench';
+import { bench, stats, type BenchRow } from '../content/bench';
 import { example } from '../content/examples';
 import loader from '../../../samples/showcase/loader.yggab?url';
 import orbits from '../../../samples/showcase/orbits.yggab?url';
@@ -68,6 +68,28 @@ function Tabs() {
   );
 }
 
+function BenchTable({ title, rows }: { title: string; rows: BenchRow[] }) {
+  return (
+    <div className="table-wrap" style={{ marginBottom: 16 }}>
+      <table>
+        <thead><tr><th>{title}</th><th className="num">First frame: lottie-web</th><th className="num">First frame: ygg</th><th className="num">Frame: lottie-web</th><th className="num">Frame: ygg</th><th className="num">Faster per frame</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={`${r.file}-${r.layers}`}>
+              <td className="mono">{r.file}<span className="note" style={{ display: 'block', margin: 0 }}>{r.layers} layers</span></td>
+              <td className="num">{r.loadLw.toFixed(1)} ms</td>
+              <td className="num">{r.loadYgga.toFixed(1)} ms</td>
+              <td className="num">{r.frameLw.toFixed(2)} ms</td>
+              <td className="num">{r.frameYgga.toFixed(2)} ms</td>
+              <td className="num">{(r.frameLw / r.frameYgga).toFixed(2)}×</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export function Home() {
   return (
     <>
@@ -93,7 +115,7 @@ export function Home() {
         <Ruler label="Why" from={12} />
         <div className="grid-3">
           <div className="card"><span className="num mono">01</span><h3>Text you can hold in your head</h3><p>A <code>.ygga</code> file is JSON with friendly values: <code>[100, 100]</code>, <code>"#e8452c"</code>, <code>"easeInOut"</code>. Small enough to write by hand, regular enough for an agent to write correctly, with errors that name the path and the fix.</p></div>
-          <div className="card"><span className="num mono">02</span><h3>Fast where it counts</h3><p>Light scenes cost next to nothing, and heavy ones play up to {stats.maxFrame.toFixed(0)}× faster per frame. Files load a median {stats.loadMedian.toFixed(1)}× faster. Static layers are cached by a fixed cost model; expressions run compiled. Measured below.</p></div>
+          <div className="card"><span className="num mono">02</span><h3>Fast where it counts</h3><p>Scenes full of moving shapes and morphing paths play up to {stats.maxFrame.toFixed(0)}× faster per frame than lottie-web. Static layers are cached by a fixed cost model; expressions run compiled. Where it is level or behind is measured below too.</p></div>
           <div className="card"><span className="num mono">03</span><h3>Checked, not hoped</h3><p>Every feature has a sample, and every sample is compared pixel by pixel against a reference renderer, frame by frame, on every commit. Golden frames catch any drift. The text and binary forms round-trip every file without loss.</p></div>
         </div>
 
@@ -127,33 +149,18 @@ export function Home() {
 
         <Ruler label="Benchmarks" from={48} />
         <div className="grid-3" style={{ marginBottom: 28 }}>
-          <div className="card"><span className="num mono">LOAD</span><h3 style={{ fontSize: '2.4rem' }}>{stats.loadMedian.toFixed(1)}× faster</h3><p>Median time to get a file ready to play, up to {stats.maxLoad.toFixed(1)}× on the lightest.</p></div>
+          <div className="card"><span className="num mono">HEAVY SCENES</span><h3 style={{ fontSize: '2.4rem' }}>up to {stats.maxFrame.toFixed(1)}×</h3><p>Per frame, on a thousand morphing paths. Thousands of moving shapes run about 1.4× faster.</p></div>
           <div className="card"><span className="num mono">FILE SIZE</span><h3 style={{ fontSize: '2.4rem' }}>half the bytes</h3><p>Compressed, against the equivalent <code>.lottie</code>, across eleven real production files. Under half on the largest.</p></div>
-          <div className="card"><span className="num mono">HEAVY SCENES</span><h3 style={{ fontSize: '2.4rem' }}>up to {stats.maxFrame.toFixed(1)}×</h3><p>Hundreds of moving shapes is where the frame budget goes, and where this player pulls ahead.</p></div>
+          <div className="card"><span className="num mono">NOT YET</span><h3 style={{ fontSize: '2.4rem' }}>about level</h3><p>Gradients and large fills are limited by pixels. On eleven real After Effects exports, files are ready about 2× sooner but frames are level or slightly slower overall. Many-layer scenes can take longer to show their first frame.</p></div>
         </div>
-        <p className="section-lede" style={{ marginBottom: 16 }}>Compared with lottie-web's canvas renderer, the most widely used player, drawing the same pictures. Lower is better; the last column is how many times faster per frame.</p>
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Scene</th><th className="num">Load: lottie-web</th><th className="num">Load: ygg</th><th className="num">Frame: lottie-web</th><th className="num">Frame: ygg</th><th className="num">Faster per frame</th></tr></thead>
-            <tbody>
-              {bench.rows.map((r) => (
-                <tr key={r.file}>
-                  <td className="mono">{r.file}<span className="note" style={{ display: 'block', margin: 0 }}>{r.layers} layers</span></td>
-                  <td className="num">{r.loadLw.toFixed(1)} ms</td>
-                  <td className="num">{r.loadYgga.toFixed(1)} ms</td>
-                  <td className="num">{r.frameLw.toFixed(2)} ms</td>
-                  <td className="num">{r.frameYgga.toFixed(2)} ms</td>
-                  <td className="num">{(r.frameLw / r.frameYgga).toFixed(2)}×</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <p className="section-lede" style={{ marginBottom: 16 }}>Compared with lottie-web's canvas renderer, the most widely used player, drawing the same pictures. Lower times are better; above 1× in the last column means ygg is faster per frame.</p>
+        <BenchTable title="Heavy scenes" rows={bench.heavy} />
+        <BenchTable title="The examples above" rows={bench.rows} />
         <p className="note">{bench.note}</p>
 
         <Ruler label="Where it goes next" from={60} />
         <div className="grid-3">
-          <div className="card"><h3>Rust</h3><p>A Rust runtime reads <code>.yggab</code>, evaluates any frame and draws it on the CPU or on the GPU with wgpu, checked against the same golden frames as the player. The browser build is next.</p></div>
+          <div className="card"><h3>Rust</h3><p>A Rust runtime reads <code>.yggab</code>, evaluates any frame and draws it on the CPU or on the GPU with wgpu, checked against the same golden frames as the player. An experimental WebAssembly build draws in the browser with WebGPU.</p></div>
           <div className="card"><h3>Swift and Kotlin</h3><p>Native runtimes for iOS and Android, reading the same <code>.yggab</code> files.</p></div>
           <div className="card"><h3>More ways in</h3><p>An After Effects exporter, and a skill that teaches agents to make animations.</p></div>
         </div>

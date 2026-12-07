@@ -4,7 +4,8 @@
 
 A vector animation format: readable text (`.ygga`) for authoring, a compact binary (`.yggab`,
 FlatBuffers) for shipping, a Canvas 2D player with React bindings, and a converter from Lottie JSON.
-Gzipped (`.yggabz`) a file is about half the size of the equivalent `.lottie` (numbers below), and the schema is read unchanged by a Rust runtime (in progress) that draws on the CPU and the GPU.
+Gzipped (`.yggabz`) a file is about half the size of the equivalent `.lottie` (numbers below), and the schema is read unchanged by a Rust runtime (in progress, not yet published) that draws on the CPU and the GPU, natively
+and, experimentally, in the browser through WebAssembly and WebGPU.
 
 The player is checked frame by frame against lottie-web, the reference Lottie player
 (`npm run compare`). Every sample matches it to within edge anti-aliasing, except three
@@ -210,9 +211,19 @@ exports in lottie-web's `test/animations`, 10 MB of JSON, up to 96 layers; Lotti
   Paths that don't fit stay float32. Ids (`uid`) are not written unless a tool assigns them.
 
 Render time against lottie-web's canvas renderer (`bench/render.mjs`; headless Chromium, 1x, each
-composition at its own size, every frame followed by a 1-pixel readback so deferred canvas work is
-inside the timing; the file with randomized text is left out of the totals because
-lottie-web draws things we do not):
+composition at its own size; the file with randomized text is left out of the totals because
+lottie-web draws things we do not). **The result depends on where the canvas draws**, so both are given.
+
+On the GPU canvas (`FLUSH=gpu`, what browsers normally use; AMD RX 5700 XT, three runs):
+
+- **Real files, load (bytes to first frame):** 1.7x to 2.2x faster in total across the three runs.
+- **Real files, frame time: slower.** 0.87x to 0.94x of lottie-web's speed in total. Worst is `monster`
+  (about half speed), then `banner` and `adrock` (about 0.8x). Not yet investigated.
+- **Generated heavy scenes** (`bench/generate-heavy.ts`): up to 2x faster per frame on morphing paths,
+  1.2x to 1.5x on moving shapes, level on gradients and large fills; first frame is often slower than
+  lottie-web on many-layer scenes. The home page of the site has the table.
+
+On the CPU canvas (the default of the script, which reads a pixel from the canvas under test):
 
 - **Load (bytes to first frame):** 2.2x faster in total (349 ms against 157 ms for the 7 comparable files).
 - **Frame time:** 1.9x faster in total (216 ms against 113 ms). `bm_ronda` 9x, `monster` 2x, `navidad`

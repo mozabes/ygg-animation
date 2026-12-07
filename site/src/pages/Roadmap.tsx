@@ -14,8 +14,10 @@ const NOW = [
   ['For agents', 'llms.txt, a generated reference, and a live playground.'],
 ];
 const NEXT = [
-  ['Rust runtime', 'Reads .yggab, evaluates any frame, and draws it on the CPU (tiny-skia) or the GPU (wgpu: Vulkan, Metal, DX12). Every golden frame is compared with the player\'s: the CPU backend matches all 99; the GPU backend matches 95 and the other four differ only in edge anti-aliasing. Text layers, running expressions and the browser build are still to do.', 'in progress'],
-  ['Rust in the browser', 'The same Rust runtime compiled to WebAssembly and drawing with WebGPU, from the same shaders as the native build.'],
+  ['Rust runtime', 'Reads .yggab, evaluates any frame, and draws it on the CPU (tiny-skia) or the GPU (wgpu: Vulkan, Metal, DX12). Every golden frame is compared with the player\'s: the CPU backend matches all 99; the GPU backend matches 95 and the other four differ only in edge anti-aliasing. Text layers and running expressions are still to do, and the code is not published yet.', 'in progress'],
+  ['Rust in the browser', 'The same runtime compiled to WebAssembly, drawing with WebGPU from the same shaders. It builds and matches the same golden frames in Chromium; experimental, not packaged, and not yet tried in other browsers.', 'experimental'],
+  ['Faster first frame', 'On scenes with thousands of layers the player takes longer than lottie-web to draw its first frame.'],
+  ['Real-file frame time', 'On the GPU canvas, some real After Effects exports play slower than in lottie-web. Finding out why comes first.'],
   ['Merged static layers', 'Draw a run of still layers as one cached surface, so large illustrations cost one blit.'],
   ['Skill for agents', 'A packaged skill that teaches an agent to write, check and preview .ygga.'],
   ['After Effects exporter', 'Export straight to .ygga from the tool motion designers use.'],
