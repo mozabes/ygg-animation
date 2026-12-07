@@ -244,6 +244,42 @@ function solidsImages(): Json {
   return c;
 }
 
+
+/** Images: scaled down hard, scaled up, rotated, blended, masked, matted, in a precomp, and an asset whose size differs from its pixels. */
+function images(): Json {
+  // 256x256 with 1px lines every 8px (resampling shows up as moire), colored quadrants and an alpha vignette.
+  const detail = png(256, 256, (x, y) => {
+    const line = x % 8 === 0 || y % 8 === 0;
+    const base: [number, number, number] = x < 128 ? (y < 128 ? [230, 60, 70] : [60, 160, 90]) : y < 128 ? [60, 110, 230] : [250, 200, 40];
+    const d = Math.hypot(x - 127.5, y - 127.5) / 128;
+    const a = Math.max(0, Math.min(255, Math.round(255 * (1.15 - d))));
+    return line ? [20, 20, 30, a] : [...base, a];
+  });
+  const icon = png(40, 40, (x, y) => ((x + y) % 10 < 5 ? [255, 255, 255, 255] : [30, 30, 60, 255]));
+  const small = png(128, 128, (x, y) => [x * 2, y * 2, 160, x > 10 && y > 10 ? 255 : 90]);
+  const c = comp('images', [], { w: 300, h: 300 });
+  const img = (ind: number, nm: string, ref: string, o: Json, extra: Json = {}): Json => ({ ddd: 0, ty: 2, ind, nm, refId: ref, ip: 0, op: 60, st: 0, sr: 1, ks: ks(o), ...extra });
+  const mask = { inv: false, mode: 'a', pt: st({ v: [[-90, 0], [0, -90], [90, 0], [0, 90]], i: [[0, -50], [50, 0], [0, 50], [-50, 0]], o: [[0, 50], [-50, 0], [0, -50], [50, 0]], c: true }), o: st(100), x: st(0) };
+  c.assets = [
+    { id: 'img_detail', w: 256, h: 256, u: '', p: detail, e: 1 },
+    { id: 'img_icon', w: 40, h: 40, u: '', p: icon, e: 1 },
+    // The file is 128 pixels wide but the asset says 64: lottie-web draws it into 64x64.
+    { id: 'img_small', w: 64, h: 64, u: '', p: small, e: 1 },
+    { id: 'comp_img', layers: [img(1, 'inner', 'img_detail', { p: [50, 50], a: [128, 128], s: [18, 18] })] },
+  ];
+  c.layers = [
+    img(1, 'down + rotate', 'img_detail', { p: [55, 55], a: [128, 128], s: [22, 22], r: an([kf(0, 0), end(59, 120)]) }),
+    img(2, 'up', 'img_icon', { p: [205, 55], a: [20, 20], s: an([kf(0, [250, 250]), end(59, [320, 320])]) }),
+    img(3, 'multiply 60%', 'img_detail', { p: [55, 155], a: [128, 128], s: [24, 24], o: 60 }, { bm: 1 }),
+    img(4, 'masked', 'img_detail', { p: [150, 155], a: [128, 128], s: [30, 30] }, { hasMask: true, masksProperties: [{ ...mask, pt: st({ v: [[40, 128], [128, 40], [216, 128], [128, 216]], i: [[0, 48], [-48, 0], [0, -48], [48, 0]], o: [[0, -48], [48, 0], [0, 48], [-48, 0]], c: true }) }] }),
+    img(5, 'asset size', 'img_small', { p: [245, 155], a: [32, 32], s: [100, 100], r: -20 }),
+    { ddd: 0, ty: 0, ind: 6, nm: 'in precomp', refId: 'comp_img', w: 100, h: 100, ip: 0, op: 60, st: 0, sr: 1, ks: ks({ p: [55, 245], a: [50, 50], s: an([kf(0, [100, 100]), end(59, [140, 140])]) }) },
+    img(7, 'matte', 'img_detail', { p: [215, 245], a: [128, 128], s: [32, 32] }, { td: 1 }),
+    { ddd: 0, ty: 1, ind: 8, nm: 'matted solid', sc: '#ff7a1a', sw: 100, sh: 100, tt: 1, ip: 0, op: 60, st: 0, sr: 1, ks: ks({ p: [165, 195] }) },
+  ];
+  return c;
+}
+
 function timeRemap(): Json {
   const inner = {
     id: 'comp_spin',
@@ -326,6 +362,7 @@ const samples: [string, () => Json][] = [
   ['f-repeater', repeater],
   ['f-masks', masks],
   ['f-solids-images', solidsImages],
+  ['f-images', images],
   ['f-time-remap', timeRemap],
   ['f-gradients', gradients],
   ['f-style-order', styleOrder],
@@ -341,3 +378,8 @@ for (const [name, make] of samples) {
   fs.writeFileSync(path.join(samplesDir, `${name}.yggab`), bin);
   console.log(`${name.padEnd(24)} ${(text.length / 1024).toFixed(1).padStart(6)} KB -> ${(bin.length / 1024).toFixed(1).padStart(6)} KB`);
 }
+
+// A file for the external-image checks (scripts/check-images.mjs): left, top half blue / bottom half yellow.
+const fixtures = path.join(path.dirname(samplesDir), 'src', '__tests__', 'fixtures', 'images');
+fs.mkdirSync(fixtures, { recursive: true });
+fs.writeFileSync(path.join(fixtures, 'checker.png'), Buffer.from(png(64, 64, (x, y) => (y < 32 ? [40, 120, 255, 255] : [255, 200, 40, 255])).split(',')[1], 'base64'));

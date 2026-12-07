@@ -19,7 +19,7 @@ const real = (filename: string, size: [number, number], note: string, extra: Par
 });
 
 
-export const Bodymovin = real('bodymovin', [1820, 275], 'bodymovin: 1820×275, 10 layers, 23 image assets, 103 frames (bodymovin 5.9.6). ygga matches lottie-web.', { maxWidth: 700 });
+export const Bodymovin = real('bodymovin', [1820, 275], 'bodymovin: 1820×275, 10 layers, 23 precomps, 103 frames (bodymovin 5.9.6). ygga matches lottie-web.', { maxWidth: 700 });
 export const Bacon = real('bacon', [1920, 1080], 'bacon: 1920×1080, 5 layers, 4 assets, 140 frames (4.8.0). Matches lottie-web.');
 export const BmRonda = real('bm_ronda', [1920, 1080], 'bm_ronda: 1920×1080, 13 layers, 15 assets, 371 frames (4.4.11). Mattes and masks. Matches lottie-web.');
 export const Monster = real('monster', [1280, 1024], 'monster: 1280×1024, 96 layers, 292 frames, 4.6 MB of JSON (4.0.3, old format). Many masks; 117 expressions that only link colors. Matches lottie-web.');

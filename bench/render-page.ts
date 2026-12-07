@@ -49,6 +49,10 @@ async function runYgga(text: string, bin: Uint8Array, n: number, passes: number)
   const loadMs = performance.now() - t0;
   const frames = framesFor(j, n);
   const times: number[] = [];
+  // Playback yields to the event loop between frames, which is when background work (shrunk copies of
+  // big images) lands; the timed loops below don't, so let it finish first.
+  for (const f of frames.slice(0, 3)) { player.seek(f); flush(canvas); }
+  await new Promise((r) => setTimeout(r, 400));
   for (let p = 0; p < passes + 1; p++) {
     const s = performance.now();
     for (const f of frames) { player.seek(f); flush(canvas); }
@@ -99,6 +103,8 @@ const bench = {
     const player = createPlayer(canvas, bin, { dpr: 1, loop: false, cache: CACHE });
     await player.ready;
     (window as any).__stats = () => player.stats();
+    for (let i = 0; i < 3; i++) player.seek(framesFor(j, 24)[i]);
+    await new Promise((r) => setTimeout(r, 400));
     (window as any).__spin = (n: number) => { const fr = framesFor(j, 24); for (let i = 0; i < n; i++) { player.seek(fr[i % fr.length]); flush(canvas); } };
   },
   /** Pixel difference between the engines at several frames (over mid-grey; % of pixels off by >48). */

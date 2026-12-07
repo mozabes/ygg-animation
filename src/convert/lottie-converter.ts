@@ -132,8 +132,9 @@ interface LottieLayer {
 
 export interface ConvertOptions {
   /**
-   * Supplies the bytes of an image that isn't embedded in the JSON (`u` + `p`). Without it,
-   * such images are left out and their layers draw nothing.
+   * Supplies the bytes of an image that isn't embedded in the JSON (`u` + `p`), to embed them in
+   * the file. Without it the file keeps the reference (`ImageAsset.uri`) and the player loads the
+   * image at run time (see `PlayerOptions.imageBase`).
    */
   resolveImage?: (folder: string, file: string) => Uint8Array | null;
   /** Called for each Lottie feature that was dropped because the player can't draw it. */
@@ -827,14 +828,18 @@ function mimeFromName(name: string): string {
 function convertImage(a: LottieAsset, opts: ConvertOptions): ImageAssetT | null {
   if (!a.p) return null;
   let found: { mime: string; data: Uint8Array } | null = null;
-  if (a.e === 1 || a.p.startsWith('data:')) found = decodeDataUri(a.p);
-  else {
+  if (a.e === 1 || a.p.startsWith('data:')) {
+    found = decodeDataUri(a.p);
+    if (!found) opts.onUnsupported?.(`image "${a.id}" (unreadable data URI)`);
+  } else {
     const data = opts.resolveImage?.(a.u ?? '', a.p) ?? null;
-    if (data) found = { mime: mimeFromName(a.p), data };
-    else opts.onUnsupported?.(`image "${a.p}" (not embedded and not resolved)`);
+    if (data && data.length > 0) found = { mime: mimeFromName(a.p), data };
   }
-  if (!found) return null;
-  return make(ImageAssetT, { id: a.id, width: a.w ?? 0, height: a.h ?? 0, mime: found.mime, data: Array.from(found.data) });
+  const base = { id: a.id, width: a.w ?? 0, height: a.h ?? 0 };
+  if (found) return make(ImageAssetT, { ...base, mime: found.mime, data: found.data as unknown as number[] });
+  if (a.e === 1 || a.p.startsWith('data:')) return null;
+  // Not embedded and nobody supplied the bytes: keep the reference; the player loads it.
+  return make(ImageAssetT, { ...base, mime: mimeFromName(a.p), uri: `${a.u ?? ''}${a.p}` });
 }
 
 // ─── Root conversion ───────────────────────────────────────────────────

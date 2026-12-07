@@ -35,6 +35,7 @@
     "bench:parse": "npx tsx bench/parse.ts samples/real",
     "check:overrides": "node scripts/check-overrides.mjs",
     "check:cache": "node scripts/check-cache.mjs",
+    "check:images": "node scripts/check-images.mjs",
     "bench:render": "node bench/render.mjs samples/real"
   },
   "dependencies": {

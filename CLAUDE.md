@@ -50,6 +50,7 @@ string, never a hash, and sets it before loading).
 - `src/player/text.ts`: text layers (layout, animators). `bindings.ts`: property slots, overrides.
   `expressions.ts`: AE expression runtime. `bake.ts`: expressions to keyframes.
   `analysis.ts`: static-layer analysis and cost model; `render.ts` `drawCached` uses it.
+  `images.ts`: image assets (embedded, external, replaced at run time, shrunk copies).
 - `src/player/matrix.ts`: canvas-convention 2D matrix.
 - `harness/` + `index.html`: the comparison page `npm run dev` serves (port 5186).
 

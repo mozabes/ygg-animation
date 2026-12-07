@@ -1,17 +1,20 @@
 import * as flatbuffers from 'flatbuffers';
 import { inflate, isGzip } from '../codec.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
+import { ImageAsset, ImageAssetT } from '../schema/ygg-animation/image-asset.js';
 import type { AnimationT } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
 import { Bindings, type Overrides } from './bindings.js';
 import { installExpressions } from './expressions.js';
+import { ImageStore, type ImageInput, type ImageSources } from './images.js';
+export type { ImageInput } from './images.js';
 import { createLayerCache, clearLayerCache, renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────
 
 export type Fit = 'contain' | 'cover' | 'fill' | 'none';
 
-export interface PlayerOptions {
+export interface PlayerOptions extends ImageSources {
   /** Start playing as soon as the player is created. Default false. */
   autoplay?: boolean;
   /** true loops forever, false plays once, a number plays that many times. Default true. */
@@ -43,15 +46,16 @@ export interface PlayerOptions {
   expressions?: boolean;
   /**
    * Draw static layers once and reuse the picture. 'exact' (default) only reuses it while the
-   * layer's matrix is unchanged, so output is pixel-identical; 'fast' also reuses it while the
-   * layer only moves, resampling it (slightly softer); false turns caching off.
+   * layer's matrix is unchanged (the picture is the same; anti-aliased edge pixels where paints
+   * overlap can differ slightly); 'fast' also reuses it while the layer only moves, resampling it
+   * (slightly softer); false turns caching off.
    */
   cache?: 'exact' | 'fast' | false;
 }
 
 export interface YggPlayer {
   canvas: HTMLCanvasElement;
-  /** Resolves once embedded images have decoded (the first frames draw without them). */
+  /** Resolves once the images have loaded and decoded (the first frames draw without them). */
   ready: Promise<void>;
   play(): void;
   pause(): void;
@@ -69,6 +73,13 @@ export interface YggPlayer {
   stats(): { cachedLayers: number; cacheBytes: number; builds: number; hits: number; gaveUp: number };
   /** Replace the property overrides (pass null to clear) and redraw. */
   setOverrides(overrides: Overrides | null): void;
+  /**
+   * Show `source` for the image asset `id` (null: back to the file's own picture) and redraw.
+   * Resolves once it has loaded. It is drawn into the asset's own width x height.
+   */
+  setImage(id: string, source: ImageInput | null): Promise<void>;
+  /** Ids of the file's image assets. */
+  readonly imageIds: string[];
   /** Re-measure the canvas and redraw (called automatically when its size changes). */
   resize(): void;
   destroy(): void;
@@ -93,6 +104,13 @@ export interface YggPlayer {
 }
 
 // ─── Deserialization ─────────────────────────────────────────────────────
+
+// The generated `unpack` copies a [ubyte] vector into a JS array one number at a time: 14 MB of
+// picture becomes a 110 MB array and 300 ms. Hand out a view of the buffer instead (src/schema is
+// generated output, so this is done here rather than there).
+ImageAsset.prototype.unpack = function unpackImage(this: ImageAsset): ImageAssetT {
+  return new ImageAssetT(this.id(), this.width(), this.height(), this.mime(), this.dataArray() as unknown as number[], this.uri());
+};
 
 /** Decode .yggab bytes. For .yggabz (gzip) bytes, `await inflate(data)` first, or use `decode`. */
 export function deserialize(data: Uint8Array): AnimationT {
@@ -127,6 +145,10 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     pool: new SurfacePool(),
     cache: options.cache === false ? undefined : createLayerCache(options.cache ?? 'exact'),
   };
+  const store = new ImageStore(anim, { images: { ...options.images }, imageBase: options.imageBase, imageLoader: options.imageLoader }, () => {
+    if (!destroyed) draw();
+  });
+  env.images = store.loaded;
   const ensureBindings = () => (env.bindings ??= new Bindings(() => [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)], anim.frameRate));
   if (options.expressions !== false && hasExpressions(anim)) {
     installExpressions(ensureBindings(), anim, { onError: (e, layer, path) => console.warn(`ygg-animation: expression on "${layer.name}" ${path}:`, e) });
@@ -147,7 +169,7 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     canvas.style.height = `${anim.height}px`;
   }
 
-  const ready = decodeImages(anim, env).then(() => {
+  const ready = store.loadAll().then(() => {
     if (!destroyed) draw();
   });
 
@@ -210,6 +232,9 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
       return ensureBindings().read(layer, path, frame ?? player.currentFrame);
     },
 
+    setImage: (id, source) => store.set(id, source),
+    imageIds: store.ids,
+
     setOverrides(overrides) {
       if (!overrides && !env.bindings) return;
       ensureBindings().setOverrides(overrides);
@@ -235,6 +260,7 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
       observer?.disconnect();
       env.bindings?.dispose();
       clearLayerCache(env);
+      store.destroy();
     },
   };
 
@@ -303,18 +329,3 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
   return player;
 }
 
-/** Decode embedded image assets into drawable bitmaps. */
-async function decodeImages(anim: AnimationT, env: RenderEnv): Promise<void> {
-  if (!anim.images?.length || typeof createImageBitmap === 'undefined') return;
-  await Promise.all(
-    anim.images.map(async (img) => {
-      try {
-        const bytes = new Uint8Array(img.data);
-        const bitmap = await createImageBitmap(new Blob([bytes], { type: String(img.mime ?? 'image/png') }));
-        env.images.set(String(img.id), { image: bitmap, width: img.width || bitmap.width, height: img.height || bitmap.height });
-      } catch {
-        // An undecodable image draws nothing; the rest of the animation still plays.
-      }
-    }),
-  );
-}

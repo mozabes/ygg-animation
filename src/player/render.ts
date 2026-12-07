@@ -52,6 +52,7 @@ import {
 } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
 import { analyzeLayer, calibrateBlit, worthCaching } from './analysis.js';
+import type { LoadedImage } from './images.js';
 import type { Bindings } from './bindings.js';
 import { drawSystemText, textShapes, usesSystemFont } from './text.js';
 import {
@@ -178,7 +179,7 @@ export interface RenderEnv {
   width: number;
   height: number;
   precomps: Map<string, PrecompT>;
-  images: Map<string, { image: CanvasImageSource; width: number; height: number }>;
+  images: Map<string, LoadedImage>;
   pool: SurfacePool;
   /** Expressions and overrides; absent when nothing drives a property. */
   bindings?: Bindings;
@@ -685,7 +686,22 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
       ctx.save();
       setWorld(ctx, world);
       ctx.globalAlpha = alpha;
-      ctx.drawImage(img.image, 0, 0, img.width, img.height);
+      ctx.imageSmoothingEnabled = true;
+      // Shown at less than half the picture's own size: draw from a copy shrunk to about that size
+      // (made once, in the background) rather than resampling every pixel each frame.
+      const shown = Math.sqrt(Math.abs(world.a * world.d - world.b * world.c)) * img.width;
+      const ratio = shown > 0 && img.naturalWidth ? img.naturalWidth / shown : 1;
+      const level = ratio >= 2 ? Math.floor(Math.log2(ratio)) : 0;
+      const small = level >= 1 ? img.mip?.(level) : null;
+      // Under 2x of downscale (or none, or a copy already shrunk to that) plain bilinear is accurate;
+      // only a big reduction from the full picture needs the slower filter to avoid aliasing.
+      if (small) {
+        ctx.imageSmoothingQuality = 'low';
+        ctx.drawImage(small.image, 0, 0, small.width, small.height, 0, 0, img.width, img.height);
+      } else {
+        ctx.imageSmoothingQuality = ratio >= 2 ? 'high' : 'low';
+        ctx.drawImage(img.image, 0, 0, img.width, img.height);
+      }
       ctx.restore();
       break;
     }

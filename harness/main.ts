@@ -5,6 +5,7 @@
  */
 import lottie, { type AnimationItem } from 'lottie-web';
 import { convertLottieToYgganim, createPlayer, deserialize, type YggPlayer } from '../src/index.js';
+import * as lib from '../src/index.js';
 
 const samples = import.meta.glob('../samples/*.json', { eager: true, import: 'default' }) as Record<string, unknown>;
 const names = Object.keys(samples).map((p) => p.replace(/^.*\/(.*)\.json$/, '$1')).sort();
@@ -137,3 +138,4 @@ const wanted = new URLSearchParams(location.search).get('s') ?? '';
 const initial = names.includes(wanted) ? wanted : names[0];
 select.value = initial;
 load(initial);
+(window as unknown as { __yggLib: typeof lib }).__yggLib = lib;

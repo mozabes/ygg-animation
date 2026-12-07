@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useState, useMemo, useContext, createContext, useCallback } from 'react';
 import type { Overrides } from './bindings.js';
+import type { ImageInput } from './images.js';
 import { createPlayer, createPlayerFromAnimation, type PlayerOptions, type YggPlayer } from './player.js';
 import type { AnimationT } from '../schema/ygg-animation.js';
 
@@ -50,17 +51,25 @@ interface PlayerProviderProps {
   anim?: AnimationT | null;
   autoplay?: boolean;
   /** Passed through to the player (loop, speed, segment, fit, ...). */
-  options?: Omit<PlayerOptions, 'autoplay' | 'overrides'>;
+  options?: Omit<PlayerOptions, 'autoplay' | 'overrides' | 'images'>;
   /**
    * Property overrides: layer id (or name) -> property path -> value or `(base, { frame, time }) => value`.
    * Changing this prop updates the picture without recreating the player, so it is cheap to drive
    * from a slider.
    */
   overrides?: Overrides | null;
+  /**
+   * Pictures to use for the file's image assets, by asset id (a URL, Blob, ImageBitmap, <img>,
+   * canvas...). Changing an entry swaps just that image without recreating the player.
+   */
+  images?: Record<string, ImageInput | null> | null;
   children: React.ReactNode;
 }
 
-export function PlayerProvider({ data = null, anim = null, autoplay = true, options, overrides = null, children }: PlayerProviderProps) {
+export function PlayerProvider({ data = null, anim = null, autoplay = true, options, overrides = null, images = null, children }: PlayerProviderProps) {
+  const imagesRef = useRef<Record<string, ImageInput | null> | null>(images);
+  imagesRef.current = images;
+  const appliedImages = useRef<Record<string, ImageInput | null>>({});
   const overridesRef = useRef<Overrides | null>(overrides);
   overridesRef.current = overrides;
   const playerRef = useRef<YggPlayer | null>(null);
@@ -120,7 +129,8 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
     const canvas = canvasRef.current;
     if (!canvas || (!data && !anim)) return;
     const internal = ctx as PlayerContextValue & { _notifyState(): void; _notifyFrame(f: number): void };
-    const opts = { ...options, overrides: overridesRef.current ?? undefined };
+    const opts = { ...options, overrides: overridesRef.current ?? undefined, images: { ...(imagesRef.current ?? {}) } as Record<string, ImageInput> };
+    appliedImages.current = { ...(imagesRef.current ?? {}) };
     const player = anim ? createPlayerFromAnimation(canvas, anim, opts) : createPlayer(canvas, data!, opts);
     playerRef.current = player;
     stateRef.current = {
@@ -146,6 +156,16 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
   useEffect(() => {
     playerRef.current?.setOverrides(overrides);
   }, [overrides]);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    const next = images ?? {};
+    const prev = appliedImages.current;
+    for (const id of Object.keys(next)) if (next[id] !== prev[id]) void player.setImage(id, next[id]);
+    for (const id of Object.keys(prev)) if (!(id in next)) void player.setImage(id, null);
+    appliedImages.current = { ...next };
+  }, [images]);
 
   return <PlayerContext.Provider value={ctx}>{children}</PlayerContext.Provider>;
 }

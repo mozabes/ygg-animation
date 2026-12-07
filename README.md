@@ -20,7 +20,7 @@ npm run build:cli    # dist-cli/ (the ygga converter)
 ```
 
 Convert Lottie JSON (writes `<name>.yggab` next to each file; images that aren't embedded
-are read from beside the JSON):
+are read from beside the JSON, and kept as references if they are not there):
 
 ```bash
 node bin/ygga.js path/to/anim.json [more.json ...]
@@ -105,6 +105,34 @@ off with `expressions: false`, and don't run files you don't trust. To ship a fi
 bake it: `ygga --bake file.json` (or `bakeExpressions(anim)`) samples every expression into keyframes
 (every frame, then thinned to within 0.01). A baked file is larger than the expressions it replaced
 (starfish: 24 KB of JSON becomes about 116 KB) but plays at full speed and cannot read live input.
+
+## Images
+
+Image layers draw from image assets. An asset is either embedded in the file (`ygga` embeds the
+files a Lottie references, and data URIs always) or a reference (`ImageAsset.uri`, from Lottie's
+`u` + `p`) that the player loads when it starts. For each asset the player uses, in order: your
+own picture, the embedded bytes, `imageLoader(uri, id)`, then a fetch of the `uri` relative to
+`imageBase` (default: the page).
+
+```ts
+createPlayer(canvas, bytes, {
+  imageBase: '/assets/animations/',                 // where external `uri`s live
+  imageLoader: (uri, id) => fetchWithAuth(uri),     // or fetch them yourself (URL, Blob, bytes...)
+  images: { avatar: userPhotoUrl },                 // or supply / replace by asset id
+});
+player.setImage('avatar', newBlob);                 // swap later; null goes back to the file's own
+player.imageIds;                                    // the file's image asset ids
+```
+
+In React, `<PlayerProvider images={{ avatar: photo }} />` swaps just the entries that change. A picture
+is drawn into the asset's own width x height (as lottie-web does), so give replacements the same
+aspect ratio. An image that can't be loaded draws nothing and logs one warning; the rest plays on.
+
+Big pictures shown small are drawn from a copy shrunk once in the background, so a 2048x2048 photo at
+10% costs what a small one does (about 3 ms a frame for three of them, the same as lottie-web), and
+the bytes are never copied into arrays when a file loads. `npm run check:images` runs the loading
+paths in a browser; `f-images` in the comparison suite covers scaling, rotation, blending, masks,
+mattes, precomps and an asset whose size differs from its pixels.
 
 ## Layer caching
 

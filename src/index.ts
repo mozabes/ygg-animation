@@ -3,7 +3,7 @@
  * Canvas 2D player. React bindings live in 'ygg-animation/react'.
  */
 export { createPlayer, createPlayerFromAnimation, decode, deserialize } from './player/player.js';
-export type { YggPlayer, PlayerOptions, Fit } from './player/player.js';
+export type { YggPlayer, PlayerOptions, Fit, ImageInput } from './player/player.js';
 export { renderFrame, SurfacePool, transformMatrix } from './player/render.js';
 export type { RenderEnv, Ctx2D } from './player/render.js';
 export { Mat2D } from './player/matrix.js';
