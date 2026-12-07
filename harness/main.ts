@@ -109,6 +109,51 @@ async function compare(name: string, frame: number, show = false) {
   return result;
 }
 
+/** Play up to `frame` the way playback does and return what the player drew. */
+async function drawAt(name: string, frame: number) {
+  if (name !== current) load(name);
+  const json = byName(name);
+  await player!.ready;
+  player!.pause();
+  for (const f of [frame - 2, frame - 1]) if (f >= json.ip) player!.seek(f);
+  player!.seek(frame);
+  return yggCanvas.getContext('2d')!.getImageData(0, 0, json.w, json.h);
+}
+
+/** The player's picture as a PNG, for a golden file. */
+async function golden(name: string, frame: number): Promise<string> {
+  const img = await drawAt(name, frame);
+  const c = new OffscreenCanvas(img.width, img.height);
+  c.getContext('2d')!.putImageData(img, 0, 0);
+  const blob = await c.convertToBlob({ type: 'image/png' });
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/** How far the player's picture is from a golden PNG (same measure as `compare`). */
+async function goldenDiff(name: string, frame: number, png: string) {
+  const a = await drawAt(name, frame);
+  const bmp = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+  const c = new OffscreenCanvas(a.width, a.height);
+  const cx = c.getContext('2d')!;
+  cx.drawImage(bmp, 0, 0);
+  const b = cx.getImageData(0, 0, a.width, a.height);
+  if (bmp.width !== a.width || bmp.height !== a.height) return { size: false, meanDiff: 255, badPct: 100 };
+  const over = (d: Uint8ClampedArray, i: number, k: number) => (d[i + k] * d[i + 3] + 128 * (255 - d[i + 3])) / 255;
+  let sum = 0;
+  let bad = 0;
+  for (let i = 0; i < a.data.length; i += 4) {
+    let m = 0;
+    for (let k = 0; k < 3; k++) m = Math.max(m, Math.abs(over(a.data, i, k) - over(b.data, i, k)));
+    sum += m;
+    if (m > 16) bad++;
+  }
+  const px = a.width * a.height;
+  return { size: true, meanDiff: +(sum / px).toFixed(4), badPct: +((bad / px) * 100).toFixed(4) };
+}
+
 select.onchange = () => load(select.value);
 $('play').onclick = () => {
   if (!player) return;
@@ -121,7 +166,7 @@ $('diff').onclick = () => void compare(current, player!.currentFrame, true);
 
 declare global {
   interface Window {
-    __ygg: { names: string[]; compare: typeof compare; compareJson: (json: unknown, frame: number, show?: boolean) => ReturnType<typeof compare>; meta: (n: string) => unknown; deserialize: typeof deserialize; player: () => typeof player; raw: () => number[]; lottie: () => typeof ref; pixels: () => number };
+    __ygg: { names: string[]; golden: typeof golden; goldenDiff: typeof goldenDiff; compare: typeof compare; compareJson: (json: unknown, frame: number, show?: boolean) => ReturnType<typeof compare>; meta: (n: string) => unknown; deserialize: typeof deserialize; player: () => typeof player; raw: () => number[]; lottie: () => typeof ref; pixels: () => number };
   }
 }
 /** Compare an arbitrary Lottie JSON (for bisecting a sample down to one layer). */
@@ -131,7 +176,7 @@ async function compareJson(json: unknown, frame: number, show = false) {
   current = '';
   return compare(name, frame, show);
 }
-window.__ygg = { names, compare, compareJson, meta: byName, deserialize, player: () => player, raw: () => Array.from(yggCanvas.getContext('2d')!.getImageData(0, 0, yggCanvas.width, yggCanvas.height).data), lottie: () => ref, pixels: () => { const c = yggCanvas.getContext('2d')!; const d = c.getImageData(0, 0, yggCanvas.width, yggCanvas.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; } };
+window.__ygg = { names, golden, goldenDiff, compare, compareJson, meta: byName, deserialize, player: () => player, raw: () => Array.from(yggCanvas.getContext('2d')!.getImageData(0, 0, yggCanvas.width, yggCanvas.height).data), lottie: () => ref, pixels: () => { const c = yggCanvas.getContext('2d')!; const d = c.getImageData(0, 0, yggCanvas.width, yggCanvas.height).data; let h = 0; for (let i = 0; i < d.length; i++) h = (h * 31 + d[i]) | 0; return h; } };
 (window as unknown as { __lottie: typeof lottie }).__lottie = lottie;
 
 const wanted = new URLSearchParams(location.search).get('s') ?? '';

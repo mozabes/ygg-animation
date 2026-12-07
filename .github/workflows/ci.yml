@@ -39,3 +39,5 @@ jobs:
           cat harness.log; exit 1
       - name: Compare with lottie-web
         run: node scripts/compare.mjs --chromium="$(command -v google-chrome)"
+      - name: Golden frames (the player's own output must not change by accident)
+        run: node scripts/golden.mjs --chromium="$(command -v google-chrome)"

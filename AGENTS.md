@@ -15,7 +15,8 @@ After Effects semantics where lottie-web is wrong. When changing rendering or co
    otherwise: bisect it (`scripts/bisect.mjs`, `scripts/try-json.mjs`) and compare numbers
    (`scripts/lottie-pos.mjs`). Edge anti-aliasing (< ~1% of pixels) is noise; anything else
    was a real bug every time so far (e.g. motion-path tangents).
-4. Only add to `KNOWN` in `scripts/compare.mjs` with lottie-web's source as evidence.
+4. `npm run golden` must pass too; if a change to the picture is intended, `--update` and review the PNG diff.
+5. Only add to `KNOWN` in `scripts/compare.mjs` with lottie-web's source as evidence.
 
 Lottie JSON quirks worth knowing: a keyframe's `to` and `ti` both belong to the segment that
 starts at that keyframe; lottie-web needs `nm` and `ix` on stroke dash entries or it silently
@@ -63,6 +64,7 @@ npx tsc --noEmit
 npm run build && npm run build:cli
 npm run dev          # harness :5186
 npm run compare      # with dev running
+npm run golden       # with dev running: player output vs golden/*.png; `node scripts/golden.mjs --update` after an intended change
 npm run storybook    # :6006
 npm run generate:samples
 ```
