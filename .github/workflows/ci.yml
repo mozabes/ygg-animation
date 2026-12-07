@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npx vitest run
+      - name: Site builds
+        working-directory: site
+        run: npm ci && npm run build
+
+  # Every sample, pixel-compared with lottie-web at 8 frames, in headless Chrome. A new difference
+  # fails the build; differences in lottie-web itself are listed in KNOWN in scripts/compare.mjs.
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Serve the harness
+        run: |
+          nohup npm run dev > harness.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:5186/ >/dev/null && exit 0; sleep 1; done
+          cat harness.log; exit 1
+      - name: Compare with lottie-web
+        run: node scripts/compare.mjs --chromium="$(command -v google-chrome)"
