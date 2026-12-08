@@ -402,9 +402,10 @@ export interface Placement {
 export interface OpenFrame {
   /** This composition's own time, in frames. */
   readonly frame: number;
-  draw(ctx: Ctx2D, from: number, to: number): void;
-  /** The layers from `from` to `to` that paint, the first to paint first. */
-  order(from: number, to: number): LayerT[];
+  /** Clear `ctx` and paint these layers of the composition, in the order given. */
+  draw(ctx: Ctx2D, layers: LayerT[]): void;
+  /** The layers that paint, the first to paint first. */
+  order(): LayerT[];
   place(layer: LayerT): Placement;
   /** The inside of a precomp layer, at its own time and in its place. null if it has no composition. */
   enter(layer: LayerT): OpenFrame | null;
@@ -450,22 +451,21 @@ function opened(env: RenderEnv, state: Opened): OpenFrame {
   const { frame } = comp;
   const self: OpenFrame = {
     frame,
-    order: (from, to) => paintOrder(comp, from, to),
-    draw(ctx, from, to) {
+    order: () => paintOrder(comp, 0, comp.layers.length),
+    draw(ctx, layers) {
       clearSurface(ctx, env);
       if (!flat) {
-        for (const layer of paintOrder(comp, from, to)) renderLayer(ctx, env, comp, layer, 1, false);
+        for (const layer of layers) renderLayer(ctx, env, comp, layer, 1, false);
         return;
       }
       const { width: w, height: h } = flat.env;
       const screen = polygonBox(projectRect(flat.toDevice, 0, 0, w, h), env);
       if (!screen) return;
-      const layers = paintOrder(comp, from, to);
       toDevice(ctx);
       if (!layers.length) return;
       // Content that holds still changes only as layers come and go: keep the picture of it.
       const key = layers[0];
-      const shows = flat.keep ? `${from}-${to} ${w}x${h} ${comp.layers.map((l) => (frame >= l.inPoint && frame < l.outPoint ? 1 : 0)).join('')}` : '';
+      const shows = flat.keep ? `${layers.map((l) => l.index).join()} ${w}x${h} ${comp.layers.map((l) => (frame >= l.inPoint && frame < l.outPoint ? 1 : 0)).join('')}` : '';
       const version = env.bindings?.version ?? 0;
       const entry = flat.keep ? env.cache!.planes.get(key) : undefined;
       if (entry && entry.shows === shows && entry.version === version && entry.picture.valid()) {

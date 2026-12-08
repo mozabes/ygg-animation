@@ -4,8 +4,10 @@
  * gets a canvas, each slot a box the app fills, and each such precomp a group holding its own canvases,
  * boxes and groups. They are stacked inside the app's element in paint order.
  *
- * Where a run of 3D layers has a slot in it, their order can change as the camera moves: each member gets a
- * surface of its own, and `z-index` follows the order (elements are never moved, so content keeps its state).
+ * So a composition with n slots (or precomps holding one) has at most n + 1 canvases: what paints below the first,
+ * between each pair, and above the last. Where 3D layers are involved, the camera can change what is below what:
+ * each frame the layers are dealt into those canvases afresh, and `z-index` puts the slots in order (elements are
+ * never moved, so content keeps its state).
  */
 import { hostsSlots, ignoredByDepth, joinsDepthRun, precompOf, slotKey, slotOf } from '../layers.js';
 import { BlendMode, LayerContent, SlotKind, type AnimationT, type LayerT } from '../schema/ygg-animation.js';
@@ -36,11 +38,9 @@ export interface PlayerSlot {
   readonly element: HTMLElement | null;
 }
 
-/** A part that is one layer of a depth-sorted run. */
-type Sorted = { layer: LayerT; element: HTMLElement };
-
 type Part =
-  | { kind: 'run'; canvas: HTMLCanvasElement; ctx: Ctx2D; from: number; to: number }
+  /** The canvas for what paints after `gap` of the composition's slots and before the next. */
+  | { kind: 'run'; canvas: HTMLCanvasElement; ctx: Ctx2D; gap: number }
   | { kind: 'slot'; layer: LayerT; element: HTMLElement }
   | { kind: 'group'; layer: LayerT; element: HTMLElement; parts: Part[] }
   | { kind: 'gpu'; layer: LayerT; element: HTMLCanvasElement; surface: GpuSurface };
@@ -92,12 +92,12 @@ const cuts = (anim: AnimationT, l: LayerT) => !l.isMatteSource && hostsSlots(ani
 const pathKey = (l: LayerT) => slotKey(l) || `#${l.index}`;
 const MAX_DEPTH = 32;
 
-/** The indexes of the drawn 3D layers that are in a run with a slot, or a precomp holding one. */
-function sortedLayers(anim: AnimationT, layers: LayerT[]): Set<number> {
-  const out = new Set<number>();
+/** The runs of 3D layers that hold a slot, or a precomp holding one: their order changes with the camera. */
+function sortedRuns(anim: AnimationT, layers: LayerT[]): number[][] {
+  const out: number[][] = [];
   let run: number[] = [];
   const flush = () => {
-    if (run.length > 1 && run.some((i) => cuts(anim, layers[i]))) for (const i of run) out.add(i);
+    if (run.length > 1 && run.some((i) => cuts(anim, layers[i]))) out.push(run);
     run = [];
   };
   layers.forEach((layer, i) => {
@@ -152,32 +152,38 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
     return canvas;
   };
 
+  /** Compositions whose slots can change places, and so need their `z-index` set each frame. */
+  const reordered = new Set<Part[]>();
+
   const build = (layers: LayerT[], into: HTMLElement, prefix: string, depth: number): Part[] => {
     const parts: Part[] = [];
-    const sorted = sortedLayers(anim, layers);
     const append = (el: HTMLElement) => {
       into.appendChild(el);
       if (into === host) added.push(el);
     };
-    const run = (from: number, to: number) => {
-      if (!layers.slice(from, to).some(draws)) return;
+    const cut = (i: number) => cuts(anim, layers[i]) && depth <= MAX_DEPTH;
+    // Layers are listed top first: the slots, bottom first.
+    const at = layers.map((_, i) => i).filter(cut).reverse();
+    const runs = sortedRuns(anim, layers);
+    /** Can anything ever be painted after the `gap`th slot and before the next? */
+    const drawable = (gap: number) => {
+      const below = at[gap - 1] ?? layers.length;
+      const above = at[gap] ?? -1;
+      if (layers.slice(above + 1, below).some(draws)) return true;
+      // Within reach of a sorted run, any of its layers can come to be here.
+      return runs.some((run) => run[0] <= below && run[run.length - 1] >= above && run.some((i) => draws(layers[i])));
+    };
+    const run = (gap: number) => {
+      if (!drawable(gap)) return;
       const canvas = makeCanvas();
       canvases.push(canvas);
       append(canvas);
-      parts.push({ kind: 'run', canvas, ctx: canvas.getContext('2d') as Ctx2D, from, to });
+      parts.push({ kind: 'run', canvas, ctx: canvas.getContext('2d') as Ctx2D, gap });
     };
-    // Layers are listed top first, so walking from the end appends elements in paint order.
-    let end = layers.length;
-    for (let i = layers.length - 1; i >= 0; i--) {
-      const layer = layers[i];
-      const cut = cuts(anim, layer) && depth <= MAX_DEPTH;
-      if (!cut && !sorted.has(i)) continue;
-      run(i + 1, end);
-      end = i;
-      if (!cut) {
-        run(i, i + 1);
-        continue;
-      }
+    // Bottom first, so elements are appended in paint order.
+    for (let gap = 0; gap < at.length; gap++) {
+      run(gap);
+      const layer = layers[at[gap]];
       const slot = slotOf(layer);
       if (slot?.kind === SlotKind.Gpu) {
         const element = makeCanvas(';visibility:hidden');
@@ -204,7 +210,8 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
         parts.push({ kind: 'group', layer, element, parts: build(anim.precomps[precompOf(layer)!.precomp].layers, element, `${prefix}${pathKey(layer)}/`, depth + 1) });
       }
     }
-    run(0, end);
+    run(at.length);
+    if (runs.length) reordered.add(parts);
     return parts;
   };
 
@@ -217,51 +224,31 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
     added.push(canvas);
   }
 
-  // Which parts stand for one layer of a sorted run: those get re-ordered every frame.
-  const sortedParts = new Map<Part[], Map<Part, Sorted>>();
-  const noteSorted = (list: Part[], layers: LayerT[]) => {
-    const sorted = sortedLayers(anim, layers);
-    const members = new Map<Part, Sorted>();
-    for (const part of list) {
-      if (part.kind === 'run') {
-        if (part.to - part.from === 1 && sorted.has(part.from)) members.set(part, { layer: layers[part.from], element: part.canvas });
-        continue;
-      }
-      const i = layers.indexOf(part.layer);
-      if (sorted.has(i)) members.set(part, { layer: part.layer, element: part.element });
-      if (part.kind === 'group') noteSorted(part.parts, anim.precomps[precompOf(part.layer)!.precomp].layers);
-    }
-    if (members.size) sortedParts.set(list, members);
-  };
-  noteSorted(parts, anim.layers);
-
-  /** `z-index` in paint order: parts keep their place, except that sorted ones trade places among themselves. */
-  const restack = (list: Part[], frame: OpenFrame, layers: LayerT[]) => {
-    const members = sortedParts.get(list);
-    if (!members) return;
-    const rank = new Map(frame.order(0, layers.length).map((layer, i) => [layer, i]));
-    const elementOf = (part: Part) => (part.kind === 'run' ? part.canvas : part.element);
-    for (let i = 0; i < list.length; ) {
-      if (!members.has(list[i])) {
-        elementOf(list[i]).style.zIndex = String(i++);
-        continue;
-      }
-      let end = i;
-      while (end < list.length && members.has(list[end])) end++;
-      const order = list.slice(i, end).sort((a, b) => (rank.get(members.get(a)!.layer) ?? 0) - (rank.get(members.get(b)!.layer) ?? 0));
-      for (const part of order) elementOf(part).style.zIndex = String(i++);
-    }
-  };
-
   const place = (list: Part[], frame: OpenFrame, view: StageView, layers: LayerT[]) => {
     const { x, y } = view;
     const reach = 4 * Math.max(anim.width, anim.height);
-    restack(list, frame, layers);
+    // Deal this frame's paint order into the canvases, one more each time a slot is passed.
+    const gaps: LayerT[][] = [[]];
+    const passed = new Map<LayerT, number>();
+    const held = new Set(list.flatMap((part) => (part.kind === 'run' ? [] : [part.layer])));
+    for (const layer of frame.order()) {
+      if (held.has(layer)) {
+        passed.set(layer, gaps.length - 1);
+        gaps.push([]);
+      } else gaps[gaps.length - 1].push(layer);
+    }
+    const sorting = reordered.has(list);
     for (const part of list) {
       if (part.kind === 'run') {
-        frame.draw(part.ctx, part.from, part.to);
+        const dealt = gaps[part.gap] ?? [];
+        frame.draw(part.ctx, dealt);
+        if (sorting) {
+          part.canvas.style.zIndex = String(2 * part.gap);
+          part.canvas.style.visibility = dealt.length ? '' : 'hidden';
+        }
         continue;
       }
+      if (sorting) part.element.style.zIndex = String(2 * (passed.get(part.layer) ?? 0) + 1);
       const { layer, element } = part;
       const at: Placement = frame.place(layer);
       const { matrix: h, opacity } = at;

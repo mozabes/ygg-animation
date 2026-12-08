@@ -137,6 +137,35 @@ const stagedScene = () => parseYgga({
   ] }],
 });
 
+// Two slots and three solids going round: everything changes places, in as few canvases as slots allow.
+const COLOURS = { a: '#e8452c', b: '#3ad17a', s: '#ffd9a0', t: '#2c6fe8', u: '#d13ac4' };
+const carousel = (asSlots) => parseYgga({
+  width: 400, height: 300, frameRate: 60, outPoint: 360,
+  layers: [
+    { type: 'camera', name: 'cam', parent: 'rig', zoom: 500, positionZ: -500 },
+    { type: 'null', name: 'rig', threeD: true, position: [200, 150], rotationY: { keys: [{ t: 0, v: 0 }, { t: 360, v: 360 }] } },
+    ...Object.entries(COLOURS).map(([name, color], i) => {
+      const angle = (i / 5) * Math.PI * 2;
+      const box = { name, width: 110, height: 110, anchor: [55, 55], position: [200 + Math.sin(angle) * 80, 130 + i * 10], positionZ: Math.cos(angle) * 80, threeD: true };
+      return asSlots && (name === 'a' || name === 'b') ? { ...box, type: 'slot' } : { ...box, type: 'solid', color };
+    }),
+  ],
+});
+window.carousel = async (frame) => {
+  if (!window.turning) {
+    stop();
+    size(host, canvas);
+    const ref = createPlayerFromAnimation(canvas, carousel(false), { autoplay: false });
+    const staged = createPlayerFromAnimation(host, carousel(true), { autoplay: false });
+    players = [ref, staged];
+    for (const slot of staged.slots) slot.element.style.background = COLOURS[slot.name];
+    window.turning = true;
+  }
+  for (const p of players) p.seek(frame);
+  await settle();
+  return host.querySelectorAll('canvas').length;
+};
+
 const host = document.getElementById('app');
 const canvas = document.getElementById('ref');
 let players = [];
@@ -367,6 +396,12 @@ await page.evaluate(() => window.stagedEnd());
 const flat2d = await page.evaluate(() => window.flatOnly());
 check('a 2D file starts no WebGL or WebGPU', flat2d.others.length === 0, flat2d.others.join(','));
 check('and an element holds one canvas', flat2d.canvases === 1, `${flat2d.canvases}`);
+
+for (const frame of [0, 40, 100, 150, 220, 290, 40]) {
+  const canvases = await page.evaluate((f) => window.carousel(f), frame);
+  await same(`two slots and three solids change places at frame ${frame}`, 0.8);
+  check('with a canvas below, between and above the slots', canvases === 3, `${canvases}`);
+}
 
 const centre = async () => {
   const png = await page.screenshot({ encoding: 'base64', clip: { x: 200, y: 150, width: 1, height: 1 } });
