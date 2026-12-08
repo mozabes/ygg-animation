@@ -341,7 +341,11 @@ A layer with `"threeD": true` is placed in depth, and a `camera` layer says wher
 - Lottie 3D layers and cameras import. Check older conversions: they dropped the depth.
 - A tilted layer is drawn flat and warped with WebGL2; without it, perspective is lost (a console warning says so).
   `ygg-animation-rs` draws 3D too.
-- Not there: depth of field, motion blur, lights, 3D motion paths (z eases on its own), orthographic cameras.
+- **Cost:** each tilted layer is redrawn flat and uploaded every frame, capped at twice the frame's pixels, so a
+  very large plane running past the camera softens up close. Where a slot shares a run of 3D layers, each of them
+  gets a canvas of its own.
+- Not there: depth of field, motion blur, lights, 3D motion paths (z eases on its own), orthographic cameras,
+  layers that turn to face the camera.
 - `npm run check:3d` compares the camera maths with lottie-web's HTML renderer and checks slot placement.
 
 ## Property overrides

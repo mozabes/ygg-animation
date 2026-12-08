@@ -429,7 +429,7 @@ function opened(env: RenderEnv, state: Opened): OpenFrame {
       // A precomp that is only moved, turned and scaled is drawn straight into the picture.
       const direct = flat ? null : layer.threeD ? affineOf(matrix, reachOf(comp)) : layerWorld(comp, layer);
       if (direct) return opened(env, { comp: makeComp(env, direct, pc.layers, time, size), flat: null, outer: model, camera });
-      const scale = rasterScale(matrix, { x: 0, y: 0, w: size.width, h: size.height });
+      const scale = rasterScale(matrix, { x: 0, y: 0, w: size.width, h: size.height }, env);
       const flatEnv = { ...env, width: Math.ceil(size.width * scale), height: Math.ceil(size.height * scale), cache: undefined };
       return opened(env, {
         comp: makeComp(env, new Mat2D(scale, 0, 0, scale, 0, 0), pc.layers, time, size),
@@ -735,10 +735,15 @@ function localBounds(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, s
 
 const MAX_RASTER = 4096;
 
-/** The scale to draw a layer flat at, so it stays sharp where the warp enlarges it most. */
-function rasterScale(h: Mat3, b: Bounds): number {
+/**
+ * The scale to draw a layer flat at, so it stays sharp where the warp enlarges it most, but never a picture of
+ * more than twice the frame's pixels: it is redrawn and uploaded every frame (a floor running past the camera
+ * would otherwise ask for 4096 x 4096).
+ */
+function rasterScale(h: Mat3, b: Bounds, env: RenderEnv): number {
   const wanted = Math.min(8, Math.max(1 / 16, magnification(h, b.x, b.y, b.w, b.h)));
-  return Math.min(wanted, MAX_RASTER / Math.max(b.w, b.h, 1));
+  const area = Math.sqrt((2 * env.width * env.height) / Math.max(1, b.w * b.h));
+  return Math.min(wanted, area, MAX_RASTER / Math.max(b.w, b.h, 1));
 }
 
 function polygonBox(points: [number, number][], env: RenderEnv): Box | null {
@@ -755,7 +760,7 @@ function renderPlane(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, h: M
   if (!bounds) return;
   const screen = polygonBox(projectRect(h, bounds.x, bounds.y, bounds.w, bounds.h), env);
   if (!screen) return;
-  const s = rasterScale(h, bounds);
+  const s = rasterScale(h, bounds, env);
   const flatEnv = { ...env, width: Math.ceil(bounds.w * s), height: Math.ceil(bounds.h * s), cache: undefined };
   const flat = flatten(flatEnv, comp, layer, new Mat2D(s, 0, 0, s, -bounds.x * s, -bounds.y * s), frame, shapes, false);
   if (!flat) return;
