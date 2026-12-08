@@ -6,6 +6,7 @@ import { ImageLayer, ImageLayerT } from '../ygg-animation/image-layer.js';
 import { NullLayer, NullLayerT } from '../ygg-animation/null-layer.js';
 import { PrecompLayer, PrecompLayerT } from '../ygg-animation/precomp-layer.js';
 import { ShapeLayer, ShapeLayerT } from '../ygg-animation/shape-layer.js';
+import { SlotLayer, SlotLayerT } from '../ygg-animation/slot-layer.js';
 import { SolidLayer, SolidLayerT } from '../ygg-animation/solid-layer.js';
 import { TextLayer, TextLayerT } from '../ygg-animation/text-layer.js';
 
@@ -17,13 +18,14 @@ export enum LayerContent {
   ImageLayer = 3,
   PrecompLayer = 4,
   TextLayer = 5,
-  NullLayer = 6
+  NullLayer = 6,
+  SlotLayer = 7
 }
 
 export function unionToLayerContent(
   type: LayerContent,
-  accessor: (obj:ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SolidLayer|TextLayer) => ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SolidLayer|TextLayer|null
-): ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SolidLayer|TextLayer|null {
+  accessor: (obj:ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer) => ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null
+): ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null {
   switch(LayerContent[type]) {
     case 'NONE': return null; 
     case 'ShapeLayer': return accessor(new ShapeLayer())! as ShapeLayer;
@@ -32,15 +34,16 @@ export function unionToLayerContent(
     case 'PrecompLayer': return accessor(new PrecompLayer())! as PrecompLayer;
     case 'TextLayer': return accessor(new TextLayer())! as TextLayer;
     case 'NullLayer': return accessor(new NullLayer())! as NullLayer;
+    case 'SlotLayer': return accessor(new SlotLayer())! as SlotLayer;
     default: return null;
   }
 }
 
 export function unionListToLayerContent(
   type: LayerContent, 
-  accessor: (index: number, obj:ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SolidLayer|TextLayer) => ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SolidLayer|TextLayer|null, 
+  accessor: (index: number, obj:ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer) => ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null, 
   index: number
-): ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SolidLayer|TextLayer|null {
+): ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null {
   switch(LayerContent[type]) {
     case 'NONE': return null; 
     case 'ShapeLayer': return accessor(index, new ShapeLayer())! as ShapeLayer;
@@ -49,6 +52,7 @@ export function unionListToLayerContent(
     case 'PrecompLayer': return accessor(index, new PrecompLayer())! as PrecompLayer;
     case 'TextLayer': return accessor(index, new TextLayer())! as TextLayer;
     case 'NullLayer': return accessor(index, new NullLayer())! as NullLayer;
+    case 'SlotLayer': return accessor(index, new SlotLayer())! as SlotLayer;
     default: return null;
   }
 }

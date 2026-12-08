@@ -69,6 +69,7 @@ export { ScalarValue } from './ygg-animation/scalar-value.js';
 export { Shape, ShapeT } from './ygg-animation/shape.js';
 export { ShapeItem } from './ygg-animation/shape-item.js';
 export { ShapeLayer, ShapeLayerT } from './ygg-animation/shape-layer.js';
+export { SlotLayer, SlotLayerT } from './ygg-animation/slot-layer.js';
 export { SolidLayer, SolidLayerT } from './ygg-animation/solid-layer.js';
 export { StaticColor, StaticColorT } from './ygg-animation/static-color.js';
 export { StaticPath, StaticPathT } from './ygg-animation/static-path.js';

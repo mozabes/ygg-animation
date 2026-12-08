@@ -11,7 +11,9 @@ import { installExpressions } from './expressions.js';
 import { ImageStore, type ImageInput, type ImageSources } from './images.js';
 export type { ImageInput } from './images.js';
 import { embeddedFonts } from './text.js';
-import { createLayerCache, clearLayerCache, renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
+import { createLayerCache, clearLayerCache, openFrame, renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
+import { createStage, unhostedSlots, type PlayerSlot, type Stage } from './stage.js';
+export type { PlayerSlot } from './stage.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────
 
@@ -57,7 +59,10 @@ export interface PlayerOptions extends ImageSources {
 }
 
 export interface YggPlayer {
+  /** The canvas drawn to. When the player was given an element instead, the bottom canvas it made there. */
   canvas: HTMLCanvasElement;
+  /** The file's slots, bottom first. Fill a slot by putting content in its `element`. */
+  readonly slots: readonly PlayerSlot[];
   /** Resolves once images and embedded fonts have loaded (the first frames draw without them). */
   ready: Promise<void>;
   play(): void;
@@ -142,13 +147,23 @@ function hasExpressions(anim: AnimationT): boolean {
 
 // ─── Player factory ──────────────────────────────────────────────────────
 
-export function createPlayer(canvas: HTMLCanvasElement, data: Uint8Array, options: PlayerOptions = {}): YggPlayer {
-  return createPlayerFromAnimation(canvas, deserialize(data), options);
+/**
+ * `target` is a canvas, or an empty element to hold a file with slots: the player then makes its own
+ * canvases and slot boxes inside it (see `YggPlayer.slots`). On a canvas, slots draw nothing.
+ */
+export function createPlayer(target: HTMLCanvasElement | HTMLElement, data: Uint8Array, options: PlayerOptions = {}): YggPlayer {
+  return createPlayerFromAnimation(target, deserialize(data), options);
 }
 
-export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: AnimationT, options: PlayerOptions = {}): YggPlayer {
+export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElement, anim: AnimationT, options: PlayerOptions = {}): YggPlayer {
   checkSupported(anim);
+  const stage: Stage | null = 'getContext' in target ? null : createStage(target, anim);
+  const canvas = stage ? stage.runs[0].canvas : (target as HTMLCanvasElement);
   const ctx = canvas.getContext('2d') as Ctx2D;
+  const surfaces = stage?.runs.map((r) => ({ ...r, ctx: r.canvas.getContext('2d') as Ctx2D }));
+  // Device pixels to CSS pixels, for the slot boxes.
+  let cssX = 1;
+  let cssY = 1;
   const env: RenderEnv = {
     anim,
     width: 1,
@@ -176,8 +191,12 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
   let playsLeft = 0;
   let destroyed = false;
 
-  // If the page hasn't sized the canvas, show it at the composition's own size.
-  if (typeof window !== 'undefined' && !canvas.style.width && !canvas.style.height && !canvas.getAttribute('width')) {
+  // If the page hasn't sized the canvas, show it at the composition's own size. An element the page
+  // gave no size to (its canvases don't size it) takes the composition's shape, and its width if it has none.
+  if (stage) {
+    if (!target.clientHeight && !target.style.height) target.style.aspectRatio = `${anim.width} / ${anim.height}`;
+    if (!target.clientWidth && !target.style.width) target.style.width = `${anim.width}px`;
+  } else if (typeof window !== 'undefined' && !canvas.style.width && !canvas.style.height && !canvas.getAttribute('width')) {
     canvas.style.width = `${anim.width}px`;
     canvas.style.height = `${anim.height}px`;
   }
@@ -191,6 +210,7 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
 
   const player: YggPlayer = {
     canvas,
+    slots: stage?.slots ?? unhostedSlots(anim),
     ready,
     speed: options.speed ?? 1,
     direction: options.direction ?? 1,
@@ -289,20 +309,28 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
       env.bindings?.dispose();
       clearLayerCache(env);
       store.destroy();
+      stage?.destroy();
     },
   };
 
   /** Size the backing store to the canvas; true if the picture would now be different. */
   function measure(): boolean {
     const dpr = options.dpr ?? (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
-    const cssW = canvas.clientWidth || anim.width;
-    const cssH = canvas.clientHeight || anim.height;
+    const cssW = target.clientWidth || anim.width;
+    const cssH = target.clientHeight || anim.height;
     const w = Math.max(1, Math.round(cssW * dpr));
     const h = Math.max(1, Math.round(cssH * dpr));
     // Only touch the backing store when it changes; assigning width clears and resets the context.
-    const resized = canvas.width !== w || canvas.height !== h || w !== env.width || h !== env.height;
-    if (canvas.width !== w) canvas.width = w;
-    if (canvas.height !== h) canvas.height = h;
+    let resized = w !== env.width || h !== env.height;
+    for (const { canvas: c } of surfaces ?? [{ canvas }]) {
+      if (c.width !== w) resized = !!(c.width = w);
+      if (c.height !== h) resized = !!(c.height = h);
+    }
+    const x = cssW / w;
+    const y = cssH / h;
+    if (x !== cssX || y !== cssY) resized = true;
+    cssX = x;
+    cssY = y;
     env.width = w;
     env.height = h;
     let sx = w / anim.width;
@@ -321,7 +349,11 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
     const f = subframes ? player.currentFrame : Math.floor(player.currentFrame);
     // The out point is exclusive; showing the end of the segment shows its last frame.
     const frame = Math.min(f, anim.outPoint - 1e-4);
-    renderFrame(ctx, env, base, frame);
+    if (!stage) return renderFrame(ctx, env, base, frame);
+    // Every surface and slot box is updated here, in one task, so they stay in step.
+    const open = openFrame(env, base, frame);
+    for (const s of surfaces!) open.draw(s.ctx, s.from, s.to);
+    stage.place(open, cssX, cssY);
   }
 
   function tick(now: number) {
@@ -355,7 +387,7 @@ export function createPlayerFromAnimation(canvas: HTMLCanvasElement, anim: Anima
 
   // The observer also reports when it starts watching: draw only if the size really changed.
   const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => measure() && draw()) : null;
-  observer?.observe(canvas);
+  observer?.observe(target);
 
   measure();
   draw();

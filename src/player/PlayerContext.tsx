@@ -1,7 +1,8 @@
 import React, { useRef, useEffect, useState, useMemo, useContext, createContext, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import type { Overrides } from './bindings.js';
 import type { ImageInput } from './images.js';
-import { createPlayer, createPlayerFromAnimation, type PlayerOptions, type YggPlayer } from './player.js';
+import { createPlayer, createPlayerFromAnimation, type PlayerOptions, type PlayerSlot, type YggPlayer } from './player.js';
 import type { AnimationT } from '../schema/ygg-animation.js';
 
 // ─── Player context ──────────────────────────────────────────────────────
@@ -22,8 +23,8 @@ export interface PlayerContextValue {
   subscribe(cb: FrameCallback): () => void;
   /** Register a callback for play / pause / load changes. Returns an unsubscribe function. */
   subscribeState(cb: StateCallback): () => void;
-  /** Register the canvas the player renders into (YggCanvas does this). */
-  registerCanvas(el: HTMLCanvasElement | null): void;
+  /** Register what the player renders into: a canvas (YggCanvas) or an element (YggStage). */
+  registerCanvas(el: HTMLElement | null): void;
   play(): void;
   pause(): void;
   stop(): void;
@@ -75,7 +76,7 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
   const playerRef = useRef<YggPlayer | null>(null);
   const frameSubs = useRef<Set<FrameCallback>>(new Set());
   const stateSubs = useRef<Set<StateCallback>>(new Set());
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasRef = useRef<HTMLElement | null>(null);
   const stateRef = useRef<PlayerState>({ playing: false, frame: 0, totalFrames: 0, frameRate: 0, inPoint: 0 });
 
   const ctx = useMemo<PlayerContextValue>(() => {
@@ -148,6 +149,7 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
     return () => {
       player.destroy();
       playerRef.current = null;
+      internal._notifyState();
     };
     // options are compared by value (optionsKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -187,6 +189,42 @@ export function YggCanvas({ style, className }: { style?: React.CSSProperties; c
   }, [ctx]);
 
   return <canvas ref={ref} className={className} style={style} />;
+}
+
+// ─── YggStage ────────────────────────────────────────────────────────────
+
+const NO_SLOTS: readonly PlayerSlot[] = [];
+
+/**
+ * Use instead of YggCanvas for a file with slots: `slots` maps a slot's name to what goes in it, and
+ * each is rendered into the animation's layer stack, moving and fading with its layer. The content stays
+ * mounted while its layer is out of sight (hidden), and is yours: state, events and context work as usual.
+ *
+ *   <YggStage slots={{ card: <Chart /> }} style={{ width: 640 }} />
+ */
+export function YggStage({ slots, style, className }: { slots?: Record<string, React.ReactNode>; style?: React.CSSProperties; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const ctx = usePlayerContext();
+  const [hosted, setHosted] = useState(NO_SLOTS);
+
+  useEffect(() => {
+    ctx.registerCanvas(ref.current);
+    // The provider makes the player after this runs, and says so.
+    const sync = () => setHosted(ctx.getPlayer()?.slots ?? NO_SLOTS);
+    const off = ctx.subscribeState(sync);
+    sync();
+    return () => {
+      off();
+      ctx.registerCanvas(null);
+    };
+  }, [ctx]);
+
+  return (
+    <>
+      <div ref={ref} className={className} style={style} />
+      {hosted.map((s) => (s.element && slots?.[s.name] != null ? createPortal(slots[s.name], s.element, s.name) : null))}
+    </>
+  );
 }
 
 // ─── PlayerControls ──────────────────────────────────────────────────────

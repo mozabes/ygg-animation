@@ -81,6 +81,21 @@ text along a mask (`"path": { "mask": 0 }` on a text layer).
 The Rust runtime does not draw any of the modifiers from `zigZag` down, feather, box text or text on a
 path, and refuses such files.
 
+## Slots
+
+A `slot` layer leaves a place in the stack for the app's own UI. Layers listed before it paint over that
+content, layers after it paint under.
+
+```json
+{ "type": "slot", "name": "card", "width": 320, "height": 200, "anchor": [160, 100], "position": [480, 270] }
+```
+
+It animates like any layer (position, scale, rotation, opacity, parent, in and out points). Rules the check
+enforces: a unique `id` or `name`, a width and height, root composition only, no masks, matte or blend mode.
+`--preview` shows nothing where a slot is: to check the layout, temporarily change `"type": "slot"` to
+`"type": "solid"` with a `"color"`, preview, and change it back. The app fills it with `YggStage` (React) or by
+giving `createPlayer` an element; elsewhere it stays empty, and the Rust runtime refuses the file.
+
 ## Where the details are
 
 - Every field, with defaults, and tested examples:

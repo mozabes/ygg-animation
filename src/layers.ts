@@ -11,6 +11,7 @@ import {
   type PrecompLayerT,
   type ShapeLayerT,
   type ShapeT,
+  type SlotLayerT,
   type SolidLayerT,
   type TextLayerT,
 } from './schema/ygg-animation.js';
@@ -23,6 +24,10 @@ export const solidOf = (l: LayerT) => (l.contentType === LayerContent.SolidLayer
 export const imageOf = (l: LayerT) => (l.contentType === LayerContent.ImageLayer ? (l.content as ImageLayerT) : null);
 export const precompOf = (l: LayerT) => (l.contentType === LayerContent.PrecompLayer ? (l.content as PrecompLayerT) : null);
 export const textOf = (l: LayerT) => (l.contentType === LayerContent.TextLayer ? (l.content as TextLayerT) : null);
+export const slotOf = (l: LayerT) => (l.contentType === LayerContent.SlotLayer ? (l.content as SlotLayerT) : null);
+
+/** What an app calls a slot (and overrides call any layer): its `id`, else its `name`. */
+export const slotKey = (l: LayerT) => String(l.id || l.name || '');
 
 const drawn = new WeakMap<MaskT[], MaskT[]>();
 

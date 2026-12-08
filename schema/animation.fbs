@@ -104,7 +104,9 @@ enum Feature : ubyte {
   Text = 2,
   Effects = 3,
   /// Zig zag, offset path, pucker & bloat, twist, merge paths, mask feather, box text, text on a path.
-  Shaping = 4
+  Shaping = 4,
+  /// Slot layers.
+  Slots = 5
 }
 
 enum ZigZagPoint : byte { Corner = 1, Smooth = 2 }
@@ -553,13 +555,23 @@ table TextPath {
 /// Draws nothing; exists to be a parent.
 table NullLayer {}
 
+/// A place in the layer stack for content the app supplies: a box from (0, 0) to (width, height) in layer
+/// space. The layers below and above it are drawn on separate surfaces. A slot nothing fills draws nothing.
+/// The app addresses it by the layer's `id`, or its `name` when that is empty. It has no masks, matte or
+/// blend mode, cannot be a matte source, and belongs to the root composition.
+table SlotLayer {
+  width: float;
+  height: float;
+}
+
 union LayerContent {
   ShapeLayer,
   SolidLayer,
   ImageLayer,
   PrecompLayer,
   TextLayer,
-  NullLayer
+  NullLayer,
+  SlotLayer
 }
 
 table Layer {

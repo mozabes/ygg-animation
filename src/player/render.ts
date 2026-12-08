@@ -318,11 +318,45 @@ function drawCached(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world
 
 /** Draw `anim` at `frame` with `base` mapping composition space to device pixels. */
 export function renderFrame(ctx: Ctx2D, env: RenderEnv, base: Mat2D, frame: number) {
+  clearSurface(ctx, env);
+  renderComp(ctx, env, base, env.anim.layers, frame, 1);
+}
+
+function clearSurface(ctx: Ctx2D, env: RenderEnv) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
   ctx.clearRect(0, 0, env.width, env.height);
-  renderComp(ctx, env, base, env.anim.layers, frame, 1);
+}
+
+/** Where a layer's box goes this frame, for content the renderer does not draw itself (slots). */
+export interface Placement {
+  visible: boolean;
+  /** Layer space -> device pixels. */
+  matrix: Mat2D;
+  opacity: number;
+}
+
+/**
+ * The root composition at one frame, for a player that spreads it over several surfaces: draw a run of
+ * its layers (`layers[from]` up to, not including, `layers[to]`) on one, or ask where a layer is.
+ * Parents and mattes are found in the whole composition whichever run is drawn.
+ */
+export function openFrame(env: RenderEnv, base: Mat2D, frame: number) {
+  const comp = makeComp(env, base, env.anim.layers, frame);
+  return {
+    draw(ctx: Ctx2D, from: number, to: number) {
+      clearSurface(ctx, env);
+      for (let i = to - 1; i >= from; i--) renderLayer(ctx, env, comp, comp.layers[i], 1, false);
+    },
+    place(layer: LayerT): Placement {
+      comp.bindings?.prepare(layer, frame);
+      const matrix = layerWorld(comp, layer);
+      const opacity = Math.max(0, Math.min(1, opacityOf(layer.transform, frame)));
+      const visible = !layer.hidden && frame >= layer.inPoint && frame < layer.outPoint && opacity > 0;
+      return { visible, matrix, opacity };
+    },
+  };
 }
 
 // ─── Transforms ──────────────────────────────────────────────────────────
@@ -363,8 +397,12 @@ interface Comp {
   bindings?: Bindings;
 }
 
+function makeComp(env: RenderEnv, base: Mat2D, layers: LayerT[], frame: number): Comp {
+  return { layers, byIndex: new Map(layers.map((l) => [l.index, l])), base, frame, worlds: new Map(), bindings: env.bindings };
+}
+
 function renderComp(ctx: Ctx2D, env: RenderEnv, base: Mat2D, layers: LayerT[], frame: number, alpha: number) {
-  const comp: Comp = { layers, byIndex: new Map(layers.map((l) => [l.index, l])), base, frame, worlds: new Map(), bindings: env.bindings };
+  const comp = makeComp(env, base, layers, frame);
   for (let i = layers.length - 1; i >= 0; i--) renderLayer(ctx, env, comp, layers[i], alpha, false);
 }
 
@@ -428,7 +466,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   if (layer.hidden) return;
   if (frame < layer.inPoint || frame >= layer.outPoint) return;
   if (layer.isMatteSource && !forced) return;
-  if (layer.contentType === LayerContent.NullLayer) return;
+  if (layer.contentType === LayerContent.NullLayer || layer.contentType === LayerContent.SlotLayer) return;
   comp.bindings?.prepare(layer, frame);
 
   const world = layerWorld(comp, layer);
@@ -1025,7 +1063,7 @@ function matteBox(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, box:
   if (layer.matteType === MatteType.InvertedAlpha || layer.matteType === MatteType.InvertedLuma) return box;
   const source = matteSource(comp, layer);
   if (!source || source.hidden || frame < source.inPoint || frame >= source.outPoint) return null;
-  if (source.contentType === LayerContent.NullLayer) return null;
+  if (source.contentType === LayerContent.NullLayer || source.contentType === LayerContent.SlotLayer) return null;
   const world = layerWorld(comp, source);
   const shapes = isShapeLike(source) && !isSystemText(env, source, frame) ? buildShapes(shapeList(env, source, frame), frame) : undefined;
   const sb = layerBox(env, source, world, frame, shapes);

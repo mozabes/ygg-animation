@@ -9,7 +9,7 @@ import { Feature, LayerContent, ShapeItem, type AnimationT, type LayerT, type Sh
 export const FORMAT_VERSION = 1;
 
 /** Features this build can draw. A file that lists any other is refused. */
-export const SUPPORTED_FEATURES: readonly Feature[] = [Feature.Expressions, Feature.Text, Feature.Effects, Feature.Shaping];
+export const SUPPORTED_FEATURES: readonly Feature[] = [Feature.Expressions, Feature.Text, Feature.Effects, Feature.Shaping, Feature.Slots];
 
 function eachLayer(anim: AnimationT): LayerT[] {
   return [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)];
@@ -101,6 +101,7 @@ export function finalizeAnimation(anim: AnimationT): AnimationT {
   if (layers.some((l) => l.contentType === LayerContent.TextLayer)) features.add(Feature.Text);
   if (layers.some((l) => l.effects.length > 0)) features.add(Feature.Effects);
   if (layers.some(usesShaping)) features.add(Feature.Shaping);
+  if (layers.some((l) => l.contentType === LayerContent.SlotLayer)) features.add(Feature.Slots);
   anim.formatVersion = FORMAT_VERSION;
   anim.requiredFeatures = [...features].sort((a, b) => a - b);
   anim.expressionsBaked = !features.has(Feature.Expressions) && anim.expressionsBaked;
@@ -109,7 +110,7 @@ export function finalizeAnimation(anim: AnimationT): AnimationT {
 
 /** Throws if the file needs something this build cannot do. */
 export function checkSupported(anim: AnimationT): void {
-  const names: Record<number, string> = { [Feature.Expressions]: 'expressions', [Feature.Text]: 'text', [Feature.Effects]: 'effects', [Feature.Shaping]: 'shaping' };
+  const names: Record<number, string> = { [Feature.Expressions]: 'expressions', [Feature.Text]: 'text', [Feature.Effects]: 'effects', [Feature.Shaping]: 'shaping', [Feature.Slots]: 'slots' };
   for (const f of anim.requiredFeatures) {
     if (!SUPPORTED_FEATURES.includes(f)) throw new Error(`This file needs a feature this player does not have (${names[f] ?? `#${f}`}); update ygg-animation`);
   }

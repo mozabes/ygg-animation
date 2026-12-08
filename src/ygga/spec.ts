@@ -255,6 +255,7 @@ export const LAYER_KINDS: { name: string; content: S.LayerContent; spec: Spec; a
     spec: { name: 'textLayer', make: () => new S.TextLayerT(), fields: { documents: list(() => TEXT_DOCUMENT), animators: list(() => TEXT_ANIMATOR), path: tbl(() => TEXT_PATH) } },
   },
   { name: 'null', content: S.LayerContent.NullLayer, spec: { name: 'nullLayer', make: () => new S.NullLayerT(), fields: {} } },
+  { name: 'slot', content: S.LayerContent.SlotLayer, spec: { name: 'slotLayer', make: () => new S.SlotLayerT(), fields: { width: num, height: num } } },
 ];
 
 const PRECOMP: Spec = { name: 'precomp', make: () => new S.PrecompT(), fields: { id: { ...str, required: true }, layers: { kind: { k: 'list', spec: () => LAYER } } } };

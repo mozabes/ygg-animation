@@ -56,17 +56,18 @@
     "bench:calibrate": "node bench/calibrate.mjs",
     "bench:render": "node bench/render.mjs samples/showcase",
     "prepare": "npm run build && npm run build:cli",
-    "check:bindings": "node scripts/check-bindings.mjs"
+    "check:bindings": "node scripts/check-bindings.mjs",
+    "check:slots": "node scripts/check-slots.mjs"
   },
   "dependencies": {
     "flatbuffers": "^24.3.25"
   },
   "peerDependencies": {
+    "@solidjs/web": "^2.0.0",
     "react": "^18.0.0 || ^19.0.0",
     "react-dom": "^18.0.0 || ^19.0.0",
     "solid-js": "^2.0.0",
-    "vue": "^3.3.0",
-    "@solidjs/web": "^2.0.0"
+    "vue": "^3.3.0"
   },
   "peerDependenciesMeta": {
     "react": {

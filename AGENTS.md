@@ -48,7 +48,7 @@ string, never a hash, and sets it before loading).
   per-axis easing, motion-path tangents, raw gradient stops, embedded images. Stores
   default-valued static transform props as absent.
 - `src/layers.ts`: a layer's content is a union (`shapeLayer`, `solidLayer`, `imageLayer`, `precompLayer`,
-  `textLayer`, `nullLayer`); `shapesOf`, `precompOf`... read it, `drawnMasks` skips masks set to none. Precomp
+  `textLayer`, `nullLayer`, `slotLayer`); `shapesOf`, `precompOf`... read it, `drawnMasks` skips masks set to none. Precomp
   and image layers refer to `Animation.precomps` / `images` by index; `.ygga` writes the id (`refId`).
 - `src/format.ts`: `finalizeAnimation` (format version, required features), `checkSupported`, `quantizePaths`
   (path coordinates to 1/64, done on import and bake) and `assignUids` (not called by producers: uids cost ~10% of a
@@ -69,6 +69,8 @@ string, never a hash, and sets it before loading).
   above them; modifiers apply top-down; styles draw bottom-up in their own group's space.
   Layers: parenting, timing, masks, mattes, isolation, precomps, solids, images.
 - `src/player/player.ts`: playback (DPR, fit, loop, segments, direction, events).
+- `src/player/stage.ts`: slot layers. Given an element, the player cuts the root composition at each slot into
+  canvases and boxes. `npm run build && npm run check:slots` after touching it or `YggStage`.
 - `src/player/text.ts`: text layers (layout, animators). `bindings.ts`: property slots, overrides.
   `expressions.ts`: AE expression runtime. `bake.ts`: expressions to keyframes.
   `analysis.ts`: static-layer analysis and cost model; `render.ts` `drawCached` uses it.
@@ -95,6 +97,7 @@ npm run compare      # with dev running
 npm run golden       # with dev running: player output vs golden/*.png; `node scripts/golden.mjs --update` after an intended change
 npm run storybook    # :6006
 npm run check:bindings   # after npm run build: element, Vue, Svelte, Solid in a real browser
+npm run check:slots      # after npm run build: slot placement, order, clicks and React state in a real browser
 npm run generate:samples
 npm run bench:calibrate  # with dev running: the numbers for COST in src/player/analysis.ts
 FLUSH=gpu npm run bench:render   # with dev running: against lottie-web on the GPU canvas (the site's numbers)

@@ -14,6 +14,7 @@ import { MatteType } from '../ygg-animation/matte-type.js';
 import { NullLayer, NullLayerT } from '../ygg-animation/null-layer.js';
 import { PrecompLayer, PrecompLayerT } from '../ygg-animation/precomp-layer.js';
 import { ShapeLayer, ShapeLayerT } from '../ygg-animation/shape-layer.js';
+import { SlotLayer, SlotLayerT } from '../ygg-animation/slot-layer.js';
 import { SolidLayer, SolidLayerT } from '../ygg-animation/solid-layer.js';
 import { TextLayer, TextLayerT } from '../ygg-animation/text-layer.js';
 import { Transform, TransformT } from '../ygg-animation/transform.js';
@@ -387,7 +388,7 @@ unpackTo(_o: LayerT): void {
 export class LayerT implements flatbuffers.IGeneratedObject {
 constructor(
   public contentType: LayerContent = LayerContent.NONE,
-  public content: ImageLayerT|NullLayerT|PrecompLayerT|ShapeLayerT|SolidLayerT|TextLayerT|null = null,
+  public content: ImageLayerT|NullLayerT|PrecompLayerT|ShapeLayerT|SlotLayerT|SolidLayerT|TextLayerT|null = null,
   public index: number = 0,
   public uid: number = 0,
   public name: string|Uint8Array|null = null,

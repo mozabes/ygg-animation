@@ -14,5 +14,10 @@ export enum Feature {
   /**
    * Zig zag, offset path, pucker & bloat, twist, merge paths, mask feather, box text, text on a path.
    */
-  Shaping = 4
+  Shaping = 4,
+
+  /**
+   * Slot layers.
+   */
+  Slots = 5
 }

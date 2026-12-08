@@ -109,7 +109,7 @@ const bytes = convertLottieToYgganim(json, { onUnsupported: (f) => console.warn(
 
 | Area | Supported |
 |---|---|
-| Layers | shape, solid, image (embedded), null, precomp (nested), with parenting, in / out points, hidden layers as parents |
+| Layers | shape, solid, image (embedded), null, precomp (nested), [slot](#slots) (your own content), with parenting, in / out points, hidden layers as parents |
 | Time | precomp time remap, time stretch, start offset |
 | Transforms | anchor, position (including separated x / y), scale, rotation, skew + skew axis, opacity, auto-orient along the motion path |
 | Keyframes | bezier easing, per-axis easing, hold keyframes, motion paths (constant speed along the curve), the legacy `s` / `e` keyframe format |
@@ -198,6 +198,43 @@ Small layers are never cached; a 300-copy repeater of stars goes from 13 ms to 0
 is the same, but anti-aliased edge pixels where paints overlap can differ slightly, because a cached
 layer is composited once (`npm run check:cache` measures it; `npm run compare` runs with it on). `'fast'` also reuses it while the layer only moves,
 resampling it. `false` turns it off. `player.stats()` reports what is cached.
+
+## Slots
+
+A `slot` layer is a place in the stack for your own UI: with layers A, slot, C, your content paints over A and
+under C, and moves, turns and fades with the slot layer.
+
+```json
+{ "type": "slot", "name": "card", "width": 320, "height": 200, "position": [480, 260] }
+```
+
+React: use `YggStage` instead of `YggCanvas`, and map slot names to content. It is ordinary React: state,
+events and context work, and it stays mounted (hidden) while its layer is out of sight.
+
+```tsx
+import { PlayerProvider, YggStage } from 'ygg-animation/react';
+
+<PlayerProvider data={bytes}>
+  <YggStage slots={{ card: <Chart /> }} style={{ width: 640 }} />
+</PlayerProvider>;
+```
+
+Without React, give the player an empty element instead of a canvas and put content in each slot's box:
+
+```ts
+const player = createPlayer(document.querySelector('#stage'), bytes);
+for (const slot of player.slots) if (slot.name === 'card') slot.element.append(myChart);
+```
+
+The player puts one canvas for each run of layers and one box for each slot inside that element.
+
+- A box is `width` x `height` CSS pixels before the layer's transform, so lay content out in composition units.
+- Canvases ignore the pointer, so content stays clickable even where a layer above covers it.
+- A blend mode on a layer above a slot only blends with the layers drawn since that slot. Nothing the player
+  draws can read or filter the pixels of your content.
+- A slot has no masks, matte or blend mode, cannot be a matte source, and belongs to the root composition.
+- On a canvas (`YggCanvas`, `createPlayer(canvas, ...)`, `<ygg-animation>` and the Vue, Svelte and Solid
+  bindings) the file plays with its slots empty. The Rust runtime refuses files with slots.
 
 ## Property overrides
 
