@@ -132,8 +132,9 @@ export function analyzeLayer(env: AnalysisEnv, layer: LayerT, depth = 0): LayerA
 
 const NEVER: LayerAnalysis = { isStatic: false, cost: 0 };
 
-function compute(env: AnalysisEnv, layer: LayerT, depth: number): LayerAnalysis {
-  if (depth > 16 || layer.hidden || layer.isMatteSource || layer.matteType !== 0) return NEVER;
+function compute(env: AnalysisEnv, layer: LayerT, depth: number, own = false): LayerAnalysis {
+  if (depth > 16 || layer.hidden) return NEVER;
+  if (!own && (layer.isMatteSource || layer.matteType !== 0)) return NEVER;
   if (env.bindings?.isDynamic(layer)) return NEVER;
   if (containsAnimation(layer.masks)) return NEVER;
   const masks = layer.masks.length;
@@ -164,7 +165,7 @@ function compute(env: AnalysisEnv, layer: LayerT, depth: number): LayerAnalysis 
         // A transform that moves (a null parent's too) changes the inside.
         if (containsAnimation(child.transform) || env.bindings?.isDynamic(child)) return NEVER;
         if (child.contentType === LayerContent.NullLayer || child.contentType === LayerContent.SlotLayer) continue;
-        const a = analyzeLayer(env, child, depth + 1);
+        const a = own ? compute(env, child, depth + 1, true) : analyzeLayer(env, child, depth + 1);
         // A child that isn't static, or that appears or disappears, makes the inside change.
         if (!a.isStatic) return NEVER;
         if (child.inPoint > 0 || child.outPoint < Math.max(env.anim.outPoint, layer.outPoint - layer.startTime)) return NEVER;
@@ -172,9 +173,29 @@ function compute(env: AnalysisEnv, layer: LayerT, depth: number): LayerAnalysis 
       }
       return { isStatic: true, cost };
     }
+    case LayerContent.SolidLayer:
+    case LayerContent.ImageLayer:
+      // Not worth a surface of their own: they cost about what a blit does.
+      return own ? { isStatic: true, cost: 0 } : NEVER;
     default:
-      return NEVER; // solids and images already cost about what a blit does
+      return NEVER;
   }
+}
+
+const still = new WeakMap<LayerT, { version: number; result: boolean }>();
+
+/**
+ * Is a layer's own picture (content and masks) the same every frame? For tilted layers, whose picture is kept
+ * whatever it costs to draw: sending it to the GPU again is the expense. A matte does not matter there, being
+ * applied after the warp.
+ */
+export function holdsStill(env: AnalysisEnv, layer: LayerT): boolean {
+  const version = env.bindings?.version ?? 0;
+  const hit = still.get(layer);
+  if (hit && hit.version === version) return hit.result;
+  const result = compute(env, layer, 0, true).isStatic;
+  still.set(layer, { version, result });
+  return result;
 }
 
 /** Should a static layer with this direct cost and this box be cached? */

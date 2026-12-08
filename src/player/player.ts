@@ -189,7 +189,9 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     cache: options.cache === false ? undefined : createLayerCache(options.cache ?? 'exact'),
   };
   const store = new ImageStore(anim, { images: { ...options.images }, imageBase: options.imageBase, imageLoader: options.imageLoader }, () => {
-    if (!destroyed) draw();
+    if (destroyed) return;
+    clearLayerCache(env); // pictures kept for tilted layers may show the old image
+    draw();
   });
   env.images = store.loaded;
   const ensureBindings = () => (env.bindings ??= new Bindings(() => [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)], anim.frameRate));
@@ -220,7 +222,9 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
   // on a scene with thousands of layers an unneeded redraw costs more than the first one.
   const fonts = embeddedFonts(anim);
   const loaded = Promise.all([store.loadAll(), fonts]).then(() => {
-    if (!destroyed && (fonts || store.loaded.size > 0)) draw();
+    if (destroyed || !(fonts || store.loaded.size > 0)) return;
+    clearLayerCache(env);
+    draw();
   });
 
   /** Hand the GPU slots their content, getting a device first if any has some. */
@@ -294,6 +298,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     stats() {
       let cachedLayers = 0;
       for (const e of env.cache?.entries.values() ?? []) if (e.surface) cachedLayers++;
+      cachedLayers += env.cache?.planes.size ?? 0;
       let builds = 0, hits = 0, gaveUp = 0;
       for (const e of env.cache?.entries.values() ?? []) { builds += e.builds; hits += e.hits; if (e.gaveUp) gaveUp++; }
       return { cachedLayers, cacheBytes: env.cache?.bytes ?? 0, builds, hits, gaveUp };

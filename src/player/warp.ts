@@ -10,7 +10,20 @@ type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 interface Warper {
   canvas: AnyCanvas;
   gl: WebGL2RenderingContext;
-  at: WebGLUniformLocation | null;
+  /** The texture for pictures drawn once; kept pictures have their own. */
+  scratch: WebGLTexture;
+  u: Record<string, WebGLUniformLocation | null>;
+}
+
+type Rect = { x: number; y: number; w: number; h: number };
+
+/** A flat picture held on the GPU, to be drawn again from other angles. */
+export interface Kept {
+  /** False once the context that held it is lost. */
+  valid(): boolean;
+  draw(ctx: Ctx2D, h: Mat3, into: Rect): void;
+  free(): void;
+  bytes: number;
 }
 
 let warper: Warper | null | undefined;
@@ -66,15 +79,81 @@ function create(): Warper | null {
   const corner = gl.getAttribLocation(program, 'corner');
   gl.enableVertexAttribArray(corner);
   gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const scratch = texture(gl);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   const uniforms: Record<string, WebGLUniformLocation | null> = {};
   for (const name of ['box', 'texSize', 'origin', 'target', 'matrix']) uniforms[name] = gl.getUniformLocation(program, name);
-  const w: Warper & { u: typeof uniforms } = { canvas, gl, at: null, u: uniforms };
-  return w;
+  return { canvas, gl, scratch, u: uniforms };
+}
+
+function current(): Warper | null {
+  if (warper === undefined || warper?.gl.isContextLost()) warper = create();
+  return warper;
+}
+
+/** A new texture, left bound. */
+function texture(gl: WebGL2RenderingContext): WebGLTexture {
+  const t = gl.createTexture()!;
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  return t;
+}
+
+function upload(gl: WebGL2RenderingContext, picture: AnyCanvas) {
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+  gl.generateMipmap(gl.TEXTURE_2D);
+}
+
+/** Warp the bound texture, `size` pixels across, onto `ctx`. */
+function paint(w: Warper, ctx: Ctx2D, size: { width: number; height: number }, part: Rect, h: Mat3, into: Rect) {
+  const { canvas, gl, u } = w;
+  // The canvas only grows, so it isn't reallocated for every layer.
+  if (canvas.width < into.w) canvas.width = into.w;
+  if (canvas.height < into.h) canvas.height = into.h;
+  gl.viewport(0, canvas.height - into.h, into.w, into.h);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform4f(u.box, part.x, part.y, part.w, part.h);
+  gl.uniform2f(u.texSize, size.width, size.height);
+  gl.uniform2f(u.origin, part.x, part.y);
+  gl.uniform2f(u.target, into.w, into.h);
+  // To pixels of `into`, column by column.
+  gl.uniformMatrix3fv(u.matrix, false, [
+    h[0] - into.x * h[6], h[3] - into.y * h[6], h[6],
+    h[1] - into.x * h[7], h[4] - into.y * h[7], h[7],
+    h[2] - into.x * h[8], h[5] - into.y * h[8], h[8],
+  ]);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  ctx.drawImage(canvas, 0, 0, into.w, into.h, into.x, into.y, into.w, into.h);
+}
+
+/** What keeping a picture of this size costs in GPU memory, mipmaps included. */
+export const keptBytes = (part: { w: number; h: number }) => Math.ceil((part.w * part.h * 16) / 3);
+
+/** Upload the used part of `picture` (its top left) to be drawn many times. Null without WebGL2. */
+export function keepPicture(picture: AnyCanvas, part: Rect): Kept | null {
+  const w = current();
+  if (!w) return null;
+  const { gl } = w;
+  const own = texture(gl);
+  // Only the part in use: a pooled canvas can be much larger than what was drawn on it.
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, part.w, part.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  const size = { width: part.w, height: part.h };
+  const at = { x: part.x, y: part.y, w: part.w, h: part.h };
+  const valid = () => warper === w && !gl.isContextLost();
+  return {
+    valid,
+    draw(ctx, h, into) {
+      if (!valid()) return;
+      gl.bindTexture(gl.TEXTURE_2D, own);
+      paint(w, ctx, size, at, h, into);
+    },
+    free: () => gl.deleteTexture(own),
+    bytes: keptBytes(at),
+  };
 }
 
 /**
@@ -83,8 +162,8 @@ function create(): Warper | null {
  * pixels to its own.
  */
 export function drawWarped(ctx: Ctx2D, picture: AnyCanvas, part: { x: number; y: number; w: number; h: number }, h: Mat3, into: { x: number; y: number; w: number; h: number }) {
-  if (warper === undefined || warper?.gl.isContextLost()) warper = create();
-  if (!warper) {
+  const gpu = current();
+  if (!gpu) {
     // No WebGL: the affine matrix that agrees at the middle of the picture.
     if (!warned) console.warn('ygg-animation: no WebGL2, so tilted 3D layers are drawn without perspective');
     warned = true;
@@ -104,26 +183,7 @@ export function drawWarped(ctx: Ctx2D, picture: AnyCanvas, part: { x: number; y:
     ctx.restore();
     return;
   }
-  const { canvas, gl } = warper;
-  const u = (warper as Warper & { u: Record<string, WebGLUniformLocation | null> }).u;
-  // The canvas only grows, so it isn't reallocated for every layer.
-  if (canvas.width < into.w) canvas.width = into.w;
-  if (canvas.height < into.h) canvas.height = into.h;
-  gl.viewport(0, canvas.height - into.h, into.w, into.h);
-  gl.clearColor(0, 0, 0, 0);
-  gl.clear(gl.COLOR_BUFFER_BIT);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-  gl.generateMipmap(gl.TEXTURE_2D);
-  gl.uniform4f(u.box, part.x, part.y, part.w, part.h);
-  gl.uniform2f(u.texSize, picture.width, picture.height);
-  gl.uniform2f(u.origin, part.x, part.y);
-  gl.uniform2f(u.target, into.w, into.h);
-  // To pixels of `into`, column by column.
-  gl.uniformMatrix3fv(u.matrix, false, [
-    h[0] - into.x * h[6], h[3] - into.y * h[6], h[6],
-    h[1] - into.x * h[7], h[4] - into.y * h[7], h[7],
-    h[2] - into.x * h[8], h[5] - into.y * h[8], h[8],
-  ]);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  ctx.drawImage(canvas, 0, 0, into.w, into.h, into.x, into.y, into.w, into.h);
+  gpu.gl.bindTexture(gpu.gl.TEXTURE_2D, gpu.scratch);
+  upload(gpu.gl, picture);
+  paint(gpu, ctx, picture, part, h, into);
 }

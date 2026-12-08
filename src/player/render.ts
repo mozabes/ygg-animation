@@ -48,8 +48,8 @@ import {
   affineOf, anchorOf, cameraAt, defaultCamera, depthOf, from2D, localMatrix, magnification, mat3From2D, mul3, mul4, planeMatrix, projectRect,
   type Camera, type Mat3, type Mat4,
 } from './space.js';
-import { drawWarped } from './warp.js';
-import { analyzeLayer, worthCaching } from './analysis.js';
+import { drawWarped, keepPicture, keptBytes, type Kept } from './warp.js';
+import { analyzeLayer, holdsStill, worthCaching } from './analysis.js';
 import type { LoadedImage } from './images.js';
 import type { Bindings } from './bindings.js';
 import { drawSystemText, textShapes, usesSystemFont } from './text.js';
@@ -194,8 +194,21 @@ export interface RenderEnv {
 export interface LayerCache {
   mode: 'exact' | 'fast';
   entries: Map<LayerT, CacheEntry>;
+  /** Tilted layers' pictures, on the GPU, least recently drawn first. */
+  planes: Map<LayerT, PlaneEntry>;
+  /** Counts frames, to tell which pictures are still being drawn. */
+  tick: number;
   bytes: number;
   maxBytes: number;
+}
+
+export interface PlaneEntry {
+  version: number;
+  scale: number;
+  bounds: Bounds;
+  picture: Kept;
+  /** The tick it was last drawn on. */
+  drawn: number;
 }
 
 export interface CacheEntry {
@@ -218,7 +231,7 @@ export interface CacheEntry {
 }
 
 export function createLayerCache(mode: 'exact' | 'fast', maxBytes = 96 * 1024 * 1024): LayerCache {
-  return { mode, entries: new Map(), bytes: 0, maxBytes };
+  return { mode, entries: new Map(), planes: new Map(), tick: 0, bytes: 0, maxBytes };
 }
 
 const round = (n: number) => Math.round(n * 1e4) / 1e4;
@@ -235,6 +248,31 @@ export function clearLayerCache(env: RenderEnv) {
   if (!env.cache) return;
   for (const entry of env.cache.entries.values()) dropSurface(env, entry);
   env.cache.entries.clear();
+  for (const layer of [...env.cache.planes.keys()]) dropPlane(env.cache, layer);
+}
+
+function dropPlane(cache: LayerCache, layer: LayerT) {
+  const entry = cache.planes.get(layer);
+  if (!entry) return;
+  cache.bytes -= entry.picture.bytes;
+  entry.picture.free();
+  cache.planes.delete(layer);
+}
+
+const MAX_PLANE_BYTES = 384 * 1024 * 1024;
+
+/**
+ * Make room for a picture of `bytes`. Pictures not drawn lately go first; one still on screen is never dropped for
+ * another, or layers that don't all fit would evict each other every frame. A larger display gets a larger allowance.
+ */
+function roomFor(env: RenderEnv, bytes: number): boolean {
+  const cache = env.cache!;
+  const room = Math.max(cache.maxBytes, Math.min(MAX_PLANE_BYTES, env.width * env.height * 96));
+  for (const [other, entry] of cache.planes) {
+    if (cache.bytes + bytes <= room || entry.drawn >= cache.tick - 1) break;
+    dropPlane(cache, other);
+  }
+  return cache.bytes + bytes <= room;
 }
 
 /**
@@ -325,6 +363,7 @@ function drawCached(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world
 
 /** Draw `anim` at `frame` with `base` mapping composition space to device pixels. */
 export function renderFrame(ctx: Ctx2D, env: RenderEnv, base: Mat2D, frame: number) {
+  if (env.cache) env.cache.tick++;
   clearSurface(ctx, env);
   renderComp(ctx, env, base, env.anim.layers, frame, 1, env.anim);
 }
@@ -379,6 +418,7 @@ interface Opened {
 }
 
 export function openFrame(env: RenderEnv, base: Mat2D, frame: number): OpenFrame {
+  if (env.cache) env.cache.tick++;
   const comp = makeComp(env, base, env.anim.layers, frame, env.anim);
   return opened(env, { comp, flat: null, outer: null, camera: null });
 }
@@ -740,8 +780,10 @@ const MAX_RASTER = 4096;
  * more than twice the frame's pixels: it is redrawn and uploaded every frame (a floor running past the camera
  * would otherwise ask for 4096 x 4096).
  */
-function rasterScale(h: Mat3, b: Bounds, env: RenderEnv): number {
-  const wanted = Math.min(8, Math.max(1 / 16, magnification(h, b.x, b.y, b.w, b.h)));
+function rasterScale(h: Mat3, b: Bounds, env: RenderEnv, stepped = false): number {
+  let wanted = Math.min(8, Math.max(1 / 16, magnification(h, b.x, b.y, b.w, b.h)));
+  // A picture to be kept is drawn at the next step up, so a moving camera does not ask for a new one every frame.
+  if (stepped) wanted = 2 ** (Math.ceil(Math.log2(wanted) * 2) / 2);
   const area = Math.sqrt((2 * env.width * env.height) / Math.max(1, b.w * b.h));
   return Math.min(wanted, area, MAX_RASTER / Math.max(b.w, b.h, 1));
 }
@@ -752,24 +794,51 @@ function polygonBox(points: [number, number][], env: RenderEnv): Box | null {
   return points.length ? toBox(e, env) : null;
 }
 
-/** A tilted 3D layer: drawn flat with its masks, warped into place, then matted and composited. */
+/**
+ * A tilted 3D layer: drawn flat with its masks, warped into place, then matted and composited. A layer whose
+ * content holds still keeps its flat picture on the GPU and is only warped again.
+ */
 function renderPlane(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, h: Mat3, opacity: number) {
   const { frame } = comp;
-  const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined;
-  const bounds = localBounds(env, comp, layer, frame, shapes);
+  const keep = !!env.cache && holdsStill(env, layer);
+  const version = env.bindings?.version ?? 0;
+  const entry = keep ? env.cache!.planes.get(layer) : undefined;
+  const usable = entry && entry.version === version && entry.picture.valid() ? entry : undefined;
+  const build = () => (isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined);
+  let shapes = usable ? undefined : build();
+  const bounds = usable ? usable.bounds : localBounds(env, comp, layer, frame, shapes);
   if (!bounds) return;
   const screen = polygonBox(projectRect(h, bounds.x, bounds.y, bounds.w, bounds.h), env);
   if (!screen) return;
-  const s = rasterScale(h, bounds, env);
-  const flatEnv = { ...env, width: Math.ceil(bounds.w * s), height: Math.ceil(bounds.h * s), cache: undefined };
-  const flat = flatten(flatEnv, comp, layer, new Mat2D(s, 0, 0, s, -bounds.x * s, -bounds.y * s), frame, shapes, false);
-  if (!flat) return;
+  const s = rasterScale(h, bounds, env, keep);
+  // From pixels of the flat picture to the screen.
+  const warp = mul3(h, [1 / s, 0, bounds.x, 0, 1 / s, bounds.y, 0, 0, 1]);
+  let kept = usable?.scale === s ? usable.picture : undefined;
+  let flat: Surface | null = null;
+  if (kept) {
+    usable!.drawn = env.cache!.tick;
+    env.cache!.planes.delete(layer); // to the back of the queue
+    env.cache!.planes.set(layer, usable!);
+  } else {
+    if (keep) dropPlane(env.cache!, layer);
+    if (usable) shapes = build();
+    const flatEnv = { ...env, width: Math.ceil(bounds.w * s), height: Math.ceil(bounds.h * s), cache: undefined };
+    flat = flatten(flatEnv, comp, layer, new Mat2D(s, 0, 0, s, -bounds.x * s, -bounds.y * s), frame, shapes, false);
+    if (!flat) return;
+    const picture = keep && roomFor(env, keptBytes(flat.box)) ? keepPicture(flat.canvas, flat.box) : null;
+    if (picture) {
+      env.cache!.planes.set(layer, { version, scale: s, bounds, picture, drawn: env.cache!.tick });
+      env.cache!.bytes += picture.bytes;
+      kept = picture;
+    }
+  }
   const out = env.pool.acquire(screen);
   out.ctx.save();
   clipTo(out.ctx, screen);
-  drawWarped(out.ctx, flat.canvas, flat.box, mul3(h, [1 / s, 0, bounds.x, 0, 1 / s, bounds.y, 0, 0, 1]), screen);
+  if (kept) kept.draw(out.ctx, warp, screen);
+  else drawWarped(out.ctx, flat!.canvas, flat!.box, warp, screen);
   out.ctx.restore();
-  flatEnv.pool.release(flat);
+  if (flat) env.pool.release(flat);
   if (layer.matteType !== MatteType.None) applyMatte(out, env, comp, layer, screen);
   ctx.globalAlpha = opacity;
   ctx.globalCompositeOperation = compositeOp(layer.blendMode);

@@ -1,7 +1,8 @@
 // 3D layers and cameras in a real browser, from the built package (`npm run build` first):
 // 1. an imported Lottie file looks like lottie-web's HTML renderer draws it;
 // 2. slot boxes and GPU slots land where the renderer draws solids in the same place, through the camera;
-// 3. a slot trades places with a vector layer when the camera goes round.
+// 3. a slot trades places with a vector layer when the camera goes round;
+// 4. a tilted layer's kept picture looks like one drawn afresh, and is dropped when its content is changed.
 //   node scripts/check-3d.mjs            (SHOTS=<dir> keeps the screenshots)
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -98,6 +99,29 @@ const pairs = {
   ],
 };
 
+// ── Kept pictures: content that holds still, seen by a camera that moves ──
+const picture = (color) => {
+  const c = Object.assign(document.createElement('canvas'), { width: 80, height: 80 });
+  const g = c.getContext('2d');
+  g.fillStyle = color;
+  g.fillRect(0, 0, 80, 80);
+  g.fillStyle = '#ffffff';
+  g.fillRect(10, 10, 30, 30);
+  return c;
+};
+const moving = () => parseYgga({
+  width: 400, height: 300, frameRate: 60, outPoint: 60,
+  images: [{ id: 'pic', width: 80, height: 80 }],
+  layers: [
+    { ...cam, position: { keys: [{ t: 0, v: [300, 80] }, { t: 40, v: [120, 190] }] }, positionZ: { keys: [{ t: 0, v: -380 }, { t: 40, v: -250 }] } },
+    { type: 'image', name: 'photo', refId: 'pic', anchor: [40, 40], position: [90, 90], rotationY: -30, threeD: true },
+    { type: 'shape', name: 'ring', threeD: true, position: [260, 190], rotationX: 50, shapes: [{ type: 'ellipse', size: [150, 150] }, { type: 'stroke', color: '#ffd9a0', width: 14 }] },
+    { type: 'precomp', name: 'card', refId: 'c', threeD: true, anchor: [60, 45], position: [130, 200], rotationY: 35, clipWidth: 120, clipHeight: 90 },
+    plane,
+  ],
+  precomps: [{ id: 'c', layers: [{ type: 'solid', width: 100, height: 30, color: '#3ad17a' }, { type: 'solid', width: 120, height: 90, color: '#2c6fe8' }] }],
+});
+
 const host = document.getElementById('app');
 const canvas = document.getElementById('ref');
 let players = [];
@@ -157,6 +181,32 @@ window.pair = async (name) => {
   // With overrides, the second file is the one overridden, and must come out as the first.
   players = [createPlayerFromAnimation(left, a, { cache: false, autoplay: false }), createPlayerFromAnimation(canvas, b, { cache: false, autoplay: false, overrides })];
   for (const p of players) p.seek(0);
+  await settle();
+};
+let keeping;
+let fresh;
+window.keptStart = async () => {
+  stop();
+  size(host, canvas);
+  const left = document.createElement('canvas');
+  left.style.cssText = 'display:block;width:400px;height:300px';
+  host.append(left);
+  const images = { pic: picture('#8a3ad1') };
+  keeping = createPlayerFromAnimation(left, moving(), { autoplay: false, images });
+  fresh = createPlayerFromAnimation(canvas, moving(), { autoplay: false, cache: false, images });
+  players = [keeping, fresh];
+  await Promise.all([keeping.ready, fresh.ready]);
+};
+window.keptAt = async (frame) => {
+  for (const p of players) p.seek(frame);
+  await settle();
+  return keeping.stats().cachedLayers;
+};
+window.keptChange = async (what) => {
+  for (const p of players) {
+    if (what === 'colour') p.setOverrides({ ring: { 'shapes/#1.color': '#ff3d7a' } });
+    else await p.setImage('pic', picture('#d1a13a'));
+  }
   await settle();
 };
 window.pairNames = Object.keys(pairs);
@@ -243,6 +293,17 @@ for (const kind of ['element', 'gpu']) {
   await page.evaluate((k) => window.slotScene(k, 14, 17), kind);
   const d = await differ(`${kind} control`);
   check(`${kind} control: three frames out is noticed`, d.percent > 1, `${d.percent.toFixed(2)}%`);
+}
+
+await page.evaluate(() => window.keptStart());
+for (const frame of [0, 1, 2, 13, 26, 40, 13]) {
+  const kept = await page.evaluate((f) => window.keptAt(f), frame);
+  await same(`kept pictures match fresh ones at frame ${frame}`);
+  check('and are kept', kept === 4, `${kept} of 4`);
+}
+for (const what of ['colour', 'image']) {
+  await page.evaluate((w) => window.keptChange(w), what);
+  await same(`a changed ${what} reaches a kept picture`);
 }
 
 const centre = async () => {
