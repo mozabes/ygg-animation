@@ -19,5 +19,10 @@ export enum Feature {
   /**
    * Slot layers.
    */
-  Slots = 5
+  Slots = 5,
+
+  /**
+   * 3D layers and camera layers.
+   */
+  ThreeD = 6
 }

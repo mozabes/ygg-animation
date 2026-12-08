@@ -38,7 +38,8 @@ export interface GpuSlotFrame {
   /**
    * 4x4, column-major (a WGSL `mat4x4f`). `projection * view * model * vec4f(x, y, 0, 1)` puts the layer-space
    * point (x, y) where the slot layer has it, so `(0, 0)` to `(width, height)` is the box. Nothing is clipped
-   * to the box. `view` is the identity until files have cameras.
+   * to the box. For a 3D layer (or one inside a 3D precomp) `view` and `projection` are the root composition's
+   * camera, or the default view when it has none; otherwise `view` is the identity and nothing is in perspective.
    */
   model: Float32Array;
   view: Float32Array;
@@ -85,10 +86,9 @@ export interface GpuPlacement {
   time: number;
   frame: number;
   model: Float32Array;
+  view: Float32Array;
   projection: Float32Array;
 }
-
-const IDENTITY = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
 export class GpuSurface {
   private context: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -144,7 +144,6 @@ export class GpuSurface {
         targetHeight: this.canvas.height,
         width: this.slot.width,
         height: this.slot.height,
-        view: IDENTITY.slice(),
         ...place,
       });
       device.queue.submit([encoder.finish()]);

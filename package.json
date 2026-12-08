@@ -58,7 +58,8 @@
     "prepare": "npm run build && npm run build:cli",
     "check:bindings": "node scripts/check-bindings.mjs",
     "check:slots": "node scripts/check-slots.mjs",
-    "check:gpu": "node scripts/check-gpu.mjs"
+    "check:gpu": "node scripts/check-gpu.mjs",
+    "check:3d": "node scripts/check-3d.mjs"
   },
   "dependencies": {
     "flatbuffers": "^24.3.25"

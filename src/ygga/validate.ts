@@ -4,7 +4,7 @@
  * and keyframes that cannot be evaluated. Paths follow the object shape, like `layers[2].parentIndex`.
  */
 import * as S from '../schema/ygg-animation.js';
-import { hostsSlots, imageOf, precompOf, slotKey, slotOf, textOf } from '../layers.js';
+import { cameraOf, hostsSlots, imageOf, precompOf, slotKey, slotOf, textOf } from '../layers.js';
 import type { YggaIssue } from './ygga.js';
 
 export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
@@ -96,6 +96,20 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
       } else if (l.blendMode !== S.BlendMode.Normal && !hostsSlots(anim, l) && comp.layers.slice(i + 1).some((o) => hostsSlots(anim, o))) {
         warn(`${at}.blendMode`, `${who}: it is above a slot, so it only blends with the layers drawn since that slot`);
       }
+      const camera = cameraOf(l);
+      if (camera) {
+        const t = l.transform;
+        if (l.parentIndex === -1 && (!t || t.positionZType === S.ScalarValue.NONE || (t.positionZType === S.ScalarValue.StaticScalar && (t.positionZ as S.StaticScalarT).value === 0))) {
+          warn(`${at}.positionZ`, `${who}: a camera at positionZ 0 sits in the plane of the layers; put it in front with a negative positionZ (-zoom shows z 0 at its own size)`);
+        }
+        if (!comp.layers.some((o) => o.threeD)) warn(`${at}`, `${who}: no layer in this composition sets "threeD": true, so the camera changes nothing`);
+      } else if (!l.threeD && l.transform && DEPTH_FIELDS.some((k) => l.transform![`${k}Type`] !== S.ScalarValue.NONE)) {
+        warn(`${at}.threeD`, `${who}: it has ${DEPTH_FIELDS.filter((k) => l.transform![`${k}Type`] !== S.ScalarValue.NONE).join(', ')} but is not "threeD": true, so they are ignored (unless a 3D child uses them)`);
+      }
+      // The app's content cannot be flattened into a picture, which is what a precomp with a camera is.
+      if (comp.path.startsWith('precomps') && hostsSlots(anim, l) && comp.layers.some((o) => cameraOf(o))) {
+        err(`${at}`, `${who}: a precomp with a camera cannot have a slot inside`);
+      }
       const il = imageOf(l);
       if (il && !anim.images[il.image]) err(`${at}.refId`, `${who}: no image at index ${il.image}`);
     });
@@ -119,6 +133,8 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
   walkKeyframes(anim, '', err, warn);
   return issues;
 }
+
+const DEPTH_FIELDS = ['positionZ', 'rotationX', 'rotationY', 'orientationX', 'orientationY'] as const;
 
 type Err = (path: string, message: string) => void;
 

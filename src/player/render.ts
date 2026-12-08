@@ -12,6 +12,8 @@
  *   layer above, masks with add / subtract / intersect / difference, opacity, inversion and
  *   expansion, blend modes, solids and images. A layer with masks, a matte or partial opacity
  *   is composited in isolation, as After Effects does.
+ * - 3D: `three_d` layers are seen by their composition's camera (lottie-web's HTML renderer's maths, see
+ *   `space.ts`), and neighbouring ones paint farthest first. A tilted one is drawn flat, then warped.
  */
 import type {
   AnimationT,
@@ -41,7 +43,12 @@ import type {
 } from '../schema/ygg-animation.js';
 import { ShapeItem, GradientType, LineCap, LineJoin, LayerContent, FillRule, BlendMode, MatteType, MaskMode, TrimMode, PolystarType, RepeaterComposite, DashKind, ScalarValue, ZigZagPoint, MergeMode } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
-import { drawnMasks, imageOf, precompOf, shapesOf, solidOf } from '../layers.js';
+import { cameraOf, drawnMasks, ignoredByDepth, imageOf, joinsDepthRun, precompOf, shapesOf, solidOf } from '../layers.js';
+import {
+  affineOf, anchorOf, cameraAt, defaultCamera, depthOf, from2D, localMatrix, magnification, mat3From2D, mul3, mul4, planeMatrix, projectRect,
+  type Camera, type Mat3, type Mat4,
+} from './space.js';
+import { drawWarped } from './warp.js';
 import { analyzeLayer, worthCaching } from './analysis.js';
 import type { LoadedImage } from './images.js';
 import type { Bindings } from './bindings.js';
@@ -319,7 +326,7 @@ function drawCached(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world
 /** Draw `anim` at `frame` with `base` mapping composition space to device pixels. */
 export function renderFrame(ctx: Ctx2D, env: RenderEnv, base: Mat2D, frame: number) {
   clearSurface(ctx, env);
-  renderComp(ctx, env, base, env.anim.layers, frame, 1);
+  renderComp(ctx, env, base, env.anim.layers, frame, 1, env.anim);
 }
 
 function clearSurface(ctx: Ctx2D, env: RenderEnv) {
@@ -332,49 +339,107 @@ function clearSurface(ctx: Ctx2D, env: RenderEnv) {
 /** Where a layer's box goes this frame, for content the renderer does not draw itself (slots). */
 export interface Placement {
   visible: boolean;
-  /** Layer space -> device pixels. */
-  matrix: Mat2D;
+  /** Layer space -> device pixels, as a 3x3 perspective matrix. */
+  matrix: Mat3;
   opacity: number;
+  /** Layer space -> the root composition's space. */
+  model: Mat4;
+  /** The root camera, when it is looking at this layer. */
+  camera: Camera | null;
 }
 
 /**
- * A composition at one frame, for a player that spreads it over several surfaces: draw a run of its
- * layers (`layers[from]` up to, not including, `layers[to]`) on one, ask where a layer is, or open the
- * composition inside a precomp layer. Parents and mattes are found in the whole composition whichever run
- * is drawn.
+ * A composition at one frame, for a player that spreads it over several surfaces: draw some of its layers
+ * (`layers[from]` up to, not including, `layers[to]`) on one, ask where a layer is, or open the composition
+ * inside a precomp layer. Parents and mattes are found in the whole composition whichever run is drawn.
  */
 export interface OpenFrame {
   /** This composition's own time, in frames. */
   readonly frame: number;
   draw(ctx: Ctx2D, from: number, to: number): void;
+  /** The layers from `from` to `to` that paint, the first to paint first. */
+  order(from: number, to: number): LayerT[];
   place(layer: LayerT): Placement;
   /** The inside of a precomp layer, at its own time and in its place. null if it has no composition. */
   enter(layer: LayerT): OpenFrame | null;
 }
 
-export function openFrame(env: RenderEnv, base: Mat2D, frame: number, layers: LayerT[] = env.anim.layers): OpenFrame {
-  const comp = makeComp(env, base, layers, frame);
-  return {
+/** A composition that is drawn flat and then warped into the picture: a tilted precomp, or anything in one. */
+interface Flat {
+  env: RenderEnv;
+  toDevice: Mat3;
+}
+
+interface Opened {
+  comp: Comp;
+  flat: Flat | null;
+  /** The precomp layers this composition is inside, as one model matrix. null for the root. */
+  outer: Mat4 | null;
+  camera: Camera | null;
+}
+
+export function openFrame(env: RenderEnv, base: Mat2D, frame: number): OpenFrame {
+  const comp = makeComp(env, base, env.anim.layers, frame, env.anim);
+  return opened(env, { comp, flat: null, outer: null, camera: null });
+}
+
+/** Zero everything that makes depth: what is inside a precomp lies on its plane. */
+const onPlane = (m: Mat4): Mat4 => [m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], 0, 0, 1, 0, 0, 0, 0, 1];
+
+function opened(env: RenderEnv, state: Opened): OpenFrame {
+  const { comp, flat, outer } = state;
+  const { frame } = comp;
+  const self: OpenFrame = {
     frame,
+    order: (from, to) => paintOrder(comp, from, to),
     draw(ctx, from, to) {
       clearSurface(ctx, env);
-      for (let i = to - 1; i >= from; i--) renderLayer(ctx, env, comp, comp.layers[i], 1, false);
+      if (!flat) {
+        for (const layer of paintOrder(comp, from, to)) renderLayer(ctx, env, comp, layer, 1, false);
+        return;
+      }
+      const { width: w, height: h } = flat.env;
+      const screen = polygonBox(projectRect(flat.toDevice, 0, 0, w, h), env);
+      if (!screen) return;
+      const buf = env.pool.acquire({ x: 0, y: 0, w, h });
+      for (const layer of paintOrder(comp, from, to)) renderLayer(buf.ctx, flat.env, comp, layer, 1, false);
+      toDevice(ctx);
+      drawWarped(ctx, buf.canvas, buf.box, flat.toDevice, screen);
+      env.pool.release(buf);
     },
     place(layer) {
       comp.bindings?.prepare(layer, frame);
-      const matrix = layerWorld(comp, layer);
+      const inComp = layer.threeD ? planeOf(comp, layer) : mat3From2D(layerWorld(comp, layer));
+      const matrix = flat ? mul3(flat.toDevice, inComp) : inComp;
+      const unbase = comp.base.invert();
+      const own = layer.threeD ? modelOf(comp, layer) : from2D(unbase ? Mat2D.mul(unbase, layerWorld(comp, layer)) : new Mat2D());
+      const model = outer ? mul4(outer, onPlane(own)) : own;
+      const camera = outer ? state.camera : layer.threeD ? compCamera(comp) : null;
       const opacity = Math.max(0, Math.min(1, opacityOf(layer.transform, frame)));
       const visible = !layer.hidden && frame >= layer.inPoint && frame < layer.outPoint && opacity > 0;
-      return { visible, matrix, opacity };
+      return { visible, matrix, opacity, model, camera };
     },
     enter(layer) {
       const pl = precompOf(layer);
       const pc = pl && env.anim.precomps[pl.precomp];
       if (!pc) return null;
-      comp.bindings?.prepare(layer, frame);
-      return openFrame(env, layerWorld(comp, layer), innerFrame(env, layer, frame), pc.layers);
+      const { matrix, model, camera } = self.place(layer);
+      const size = compSize(env, layer);
+      const time = innerFrame(env, layer, frame);
+      // A precomp that is only moved, turned and scaled is drawn straight into the picture.
+      const direct = flat ? null : layer.threeD ? affineOf(matrix, reachOf(comp)) : layerWorld(comp, layer);
+      if (direct) return opened(env, { comp: makeComp(env, direct, pc.layers, time, size), flat: null, outer: model, camera });
+      const scale = rasterScale(matrix, { x: 0, y: 0, w: size.width, h: size.height });
+      const flatEnv = { ...env, width: Math.ceil(size.width * scale), height: Math.ceil(size.height * scale), cache: undefined };
+      return opened(env, {
+        comp: makeComp(env, new Mat2D(scale, 0, 0, scale, 0, 0), pc.layers, time, size),
+        flat: { env: flatEnv, toDevice: mul3(matrix, [1 / scale, 0, 0, 0, 1 / scale, 0, 0, 0, 1]) },
+        outer: model,
+        camera,
+      });
     },
   };
+  return self;
 }
 
 /** The time inside a precomp layer's composition when the outer one is at `frame`. */
@@ -421,23 +486,107 @@ interface Comp {
   frame: number;
   worlds: Map<LayerT, Mat2D>;
   bindings?: Bindings;
+  /** The composition's own size, which its camera is centred on. */
+  width: number;
+  height: number;
+  /** 3D layers' model matrices, and the camera once it has been looked for. */
+  models: Map<LayerT, Mat4>;
+  camera?: Camera;
 }
 
-function makeComp(env: RenderEnv, base: Mat2D, layers: LayerT[], frame: number): Comp {
-  return { layers, byIndex: new Map(layers.map((l) => [l.index, l])), base, frame, worlds: new Map(), bindings: env.bindings };
+interface Size {
+  width: number;
+  height: number;
 }
 
-function renderComp(ctx: Ctx2D, env: RenderEnv, base: Mat2D, layers: LayerT[], frame: number, alpha: number) {
-  const comp = makeComp(env, base, layers, frame);
-  for (let i = layers.length - 1; i >= 0; i--) renderLayer(ctx, env, comp, layers[i], alpha, false);
+function makeComp(env: RenderEnv, base: Mat2D, layers: LayerT[], frame: number, { width, height }: Size): Comp {
+  return { layers, byIndex: new Map(layers.map((l) => [l.index, l])), base, frame, worlds: new Map(), bindings: env.bindings, width, height, models: new Map() };
+}
+
+/** The size of the composition inside a precomp layer. */
+function compSize(env: RenderEnv, layer: LayerT): Size {
+  const pl = precompOf(layer)!;
+  return { width: pl.clipWidth > 0 ? pl.clipWidth : env.anim.width, height: pl.clipHeight > 0 ? pl.clipHeight : env.anim.height };
+}
+
+function renderComp(ctx: Ctx2D, env: RenderEnv, base: Mat2D, layers: LayerT[], frame: number, alpha: number, size: Size) {
+  const comp = makeComp(env, base, layers, frame, size);
+  for (const layer of paintOrder(comp, 0, layers.length)) renderLayer(ctx, env, comp, layer, alpha, false);
+}
+
+// ─── Depth ───────────────────────────────────────────────────────────────
+
+const parentOf = (comp: Comp, layer: LayerT) => {
+  const parent = layer.parentIndex >= 0 ? comp.byIndex.get(layer.parentIndex) : undefined;
+  return parent !== layer ? parent : undefined;
+};
+
+/** Layer space -> composition space in three dimensions, including the parent chain. */
+function modelOf(comp: Comp, layer: LayerT, depth = 0): Mat4 {
+  const cached = comp.models.get(layer);
+  if (cached) return cached;
+  comp.bindings?.prepare(layer, comp.frame);
+  const own = localMatrix(layer.transform, comp.frame, orientAngle(layer, comp.frame));
+  const parent = depth < 64 ? parentOf(comp, layer) : undefined;
+  const model = parent ? mul4(modelOf(comp, parent, depth + 1), own) : own;
+  comp.models.set(layer, model);
+  return model;
+}
+
+/** What sees the composition at this frame: the first camera layer that is showing, else the default view. */
+function compCamera(comp: Comp): Camera {
+  if (comp.camera) return comp.camera;
+  const { frame } = comp;
+  const layer = comp.layers.find((l) => cameraOf(l) && !l.hidden && frame >= l.inPoint && frame < l.outPoint);
+  if (!layer) return (comp.camera = defaultCamera(comp.width, comp.height));
+  comp.bindings?.prepare(layer, frame);
+  const parents: (TransformT | null)[] = [];
+  for (let p = parentOf(comp, layer); p && parents.length < 64; p = parentOf(comp, p)) {
+    comp.bindings?.prepare(p, frame);
+    parents.push(p.transform);
+  }
+  return (comp.camera = cameraAt(cameraOf(layer)!, layer.transform, parents, frame, comp.width, comp.height));
+}
+
+/** A 3D layer's space -> `comp.base`'s target. */
+const planeOf = (comp: Comp, layer: LayerT): Mat3 => planeMatrix(comp.base, compCamera(comp), modelOf(comp, layer));
+
+/** How far from a layer's origin its content might sit, for judging whether perspective shows. */
+const reachOf = (comp: Comp) => 4 * Math.max(comp.width, comp.height);
+
+/**
+ * The layers from `from` to `to` in the order they paint: bottom of the list first, except that a run of
+ * neighbouring 3D layers paints farthest first (ties keep list order), as After Effects does.
+ */
+function paintOrder(comp: Comp, from: number, to: number): LayerT[] {
+  const out: LayerT[] = [];
+  let run: { layer: LayerT; depth: number }[] = [];
+  const flush = () => {
+    if (run.length > 1) run.sort((a, b) => a.depth - b.depth);
+    for (const r of run) out.push(r.layer);
+    run = [];
+  };
+  for (let i = to - 1; i >= from; i--) {
+    const layer = comp.layers[i];
+    if (joinsDepthRun(layer)) {
+      run.push({ layer, depth: depthOf(compCamera(comp), modelOf(comp, layer), anchorOf(layer.transform, comp.frame)) });
+    } else if (!ignoredByDepth(layer)) {
+      flush();
+      out.push(layer);
+    }
+  }
+  flush();
+  return out;
+}
+
+/** The turn "auto orient" adds along the motion path. */
+function orientAngle(layer: LayerT, frame: number): number {
+  if (!layer.autoOrient || !layer.transform || layer.transform.splitPosition) return 0;
+  return motionAngle(layer.transform.positionType, layer.transform.position, frame) ?? 0;
 }
 
 function layerLocal(layer: LayerT, frame: number): Mat2D {
-  let extra = 0;
-  if (layer.autoOrient && layer.transform && !layer.transform.splitPosition) {
-    extra = motionAngle(layer.transform.positionType, layer.transform.position, frame) ?? 0;
-  }
-  return transformMatrix(layer.transform, frame, extra);
+  return transformMatrix(layer.transform, frame, orientAngle(layer, frame));
 }
 
 /** Composition-space -> device matrix of a layer, including its parent chain. */
@@ -492,17 +641,24 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   if (layer.hidden) return;
   if (frame < layer.inPoint || frame >= layer.outPoint) return;
   if (layer.isMatteSource && !forced) return;
-  if (layer.contentType === LayerContent.NullLayer || layer.contentType === LayerContent.SlotLayer) return;
+  if (!draws(layer)) return;
   comp.bindings?.prepare(layer, frame);
 
-  const world = layerWorld(comp, layer);
   const opacity = alpha * opacityOf(layer.transform, frame);
   if (opacity <= 0) return;
+
+  let world: Mat2D;
+  if (layer.threeD) {
+    const plane = planeOf(comp, layer);
+    const flat = affineOf(plane, reachOf(comp));
+    if (!flat) return renderPlane(ctx, env, comp, layer, plane, Math.min(1, opacity));
+    world = flat;
+  } else world = layerWorld(comp, layer);
 
   const hasMasks = drawnMasks(layer).length > 0;
   const hasMatte = layer.matteType !== MatteType.None;
   const op = compositeOp(layer.blendMode);
-  if (env.cache && !hasMatte && !forced && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
+  if (env.cache && !hasMatte && !forced && !layer.threeD && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
   const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined;
 
   // Partial opacity only needs the layer flattened first when two paints can overlap; a single
@@ -550,10 +706,78 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   env.pool.release(buf);
 }
 
+/** Nulls and cameras show nothing; a slot is the host's to fill. */
+const draws = (layer: LayerT) =>
+  layer.contentType !== LayerContent.NullLayer && layer.contentType !== LayerContent.SlotLayer && layer.contentType !== LayerContent.CameraLayer;
+
+/** A rectangle in layer space. */
+interface Bounds {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Room around the layer's own origin, in layer units, for working out its bounds. */
+const FAR = 1 << 20;
+
+/** Where a layer's content is, in its own space; null when it draws nothing. */
+function localBounds(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, shapes?: ShapeState): Bounds | null {
+  // System text and unclipped precomps have no bounds to ask for: allow a composition's worth.
+  if (isShapeLike(layer) && !shapes) return { x: -comp.width, y: -comp.height, w: 2 * comp.width, h: 2 * comp.height };
+  if (precompOf(layer)) {
+    const size = compSize(env, layer);
+    return { x: -1, y: -1, w: size.width + 2, h: size.height + 2 };
+  }
+  const box = layerBox({ ...env, width: 2 * FAR, height: 2 * FAR }, layer, new Mat2D(1, 0, 0, 1, FAR, FAR), frame, shapes);
+  return box && { x: box.x - FAR, y: box.y - FAR, w: box.w, h: box.h };
+}
+
+const MAX_RASTER = 4096;
+
+/** The scale to draw a layer flat at, so it stays sharp where the warp enlarges it most. */
+function rasterScale(h: Mat3, b: Bounds): number {
+  const wanted = Math.min(8, Math.max(1 / 16, magnification(h, b.x, b.y, b.w, b.h)));
+  return Math.min(wanted, MAX_RASTER / Math.max(b.w, b.h, 1));
+}
+
+function polygonBox(points: [number, number][], env: RenderEnv): Box | null {
+  const e = emptyExtent();
+  for (const [x, y] of points) addPoint(e, new Mat2D(), x, y, 0);
+  return points.length ? toBox(e, env) : null;
+}
+
+/** A tilted 3D layer: drawn flat with its masks, warped into place, then matted and composited. */
+function renderPlane(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, h: Mat3, opacity: number) {
+  const { frame } = comp;
+  const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined;
+  const bounds = localBounds(env, comp, layer, frame, shapes);
+  if (!bounds) return;
+  const screen = polygonBox(projectRect(h, bounds.x, bounds.y, bounds.w, bounds.h), env);
+  if (!screen) return;
+  const s = rasterScale(h, bounds);
+  const flatEnv = { ...env, width: Math.ceil(bounds.w * s), height: Math.ceil(bounds.h * s), cache: undefined };
+  const flat = flatten(flatEnv, comp, layer, new Mat2D(s, 0, 0, s, -bounds.x * s, -bounds.y * s), frame, shapes, false);
+  if (!flat) return;
+  const out = env.pool.acquire(screen);
+  out.ctx.save();
+  clipTo(out.ctx, screen);
+  drawWarped(out.ctx, flat.canvas, flat.box, mul3(h, [1 / s, 0, bounds.x, 0, 1 / s, bounds.y, 0, 0, 1]), screen);
+  out.ctx.restore();
+  flatEnv.pool.release(flat);
+  if (layer.matteType !== MatteType.None) applyMatte(out, env, comp, layer, screen);
+  ctx.globalAlpha = opacity;
+  ctx.globalCompositeOperation = compositeOp(layer.blendMode);
+  drawSurface(ctx, out);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  env.pool.release(out);
+}
+
 /** The layer on its own: content at full opacity with its masks and matte applied, in a box-sized surface. */
-function flatten(env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, frame: number, given: ShapeState | undefined): Surface | null {
+function flatten(env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, frame: number, given: ShapeState | undefined, matted = true): Surface | null {
   const hasMasks = drawnMasks(layer).length > 0;
-  const hasMatte = layer.matteType !== MatteType.None;
+  const hasMatte = matted && layer.matteType !== MatteType.None;
   const shapes = given ?? (isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined);
   let box = layerBox(env, layer, world, frame, shapes);
   if (box && hasMasks) box = maskBox(env, layer, world, frame, box);
@@ -787,7 +1011,7 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
         ctx.rect(0, 0, pl.clipWidth, pl.clipHeight);
         ctx.clip();
       }
-      renderComp(ctx, env, world, pc.layers, inner, alpha);
+      renderComp(ctx, env, world, pc.layers, inner, alpha, compSize(env, layer));
       ctx.restore();
       break;
     }
@@ -1083,7 +1307,8 @@ function matteBox(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, box:
   if (layer.matteType === MatteType.InvertedAlpha || layer.matteType === MatteType.InvertedLuma) return box;
   const source = matteSource(comp, layer);
   if (!source || source.hidden || frame < source.inPoint || frame >= source.outPoint) return null;
-  if (source.contentType === LayerContent.NullLayer || source.contentType === LayerContent.SlotLayer) return null;
+  if (!draws(source)) return null;
+  if (source.threeD) return box;
   const world = layerWorld(comp, source);
   const shapes = isShapeLike(source) && !isSystemText(env, source, frame) ? buildShapes(shapeList(env, source, frame), frame) : undefined;
   const sb = layerBox(env, source, world, frame, shapes);

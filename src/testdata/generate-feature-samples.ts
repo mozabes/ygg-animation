@@ -473,6 +473,28 @@ function mattes(): Json {
   return { ...comp('mattes: tp, inverted alpha, inverted luma', []), layers };
 }
 
+/** 3D: an orbiting camera, tilted shape layers with strokes and masks, a tilted precomp, depth order and a flat title. */
+function depth(): Json {
+  const three = (o: Json): Json => ({ o: st(100), rx: st(0), ry: st(0), rz: st(0), or: st([0, 0, 0]), a: st([0, 0, 0]), p: st([0, 0, 0]), s: st([100, 100, 100]), ...o });
+  const layer = (ind: number, ks: Json, extra: Json): Json => ({ ddd: 1, ind, ip: 0, op: 60, st: 0, sr: 1, ks: three(ks), ...extra });
+  const card = (color: number[]) => [gr([rc([0, 0], [90, 90], 12), sk(WHITE, 6), fl(color)])];
+  const move = (a: number[], b: number[]) => an([kf(0, a), end(59, b)]);
+  const layers: Json[] = [
+    // Not 3D: stays put over everything.
+    { ddd: 0, ty: 4, ind: 1, nm: 'title bar', ip: 0, op: 60, st: 0, sr: 1, ks: ks(), shapes: [gr([rc([100, 188], [180, 10]), fl(WHITE)])] },
+    { ddd: 1, ty: 13, ind: 2, nm: 'camera', ip: 0, op: 60, st: 0, pe: st(260), ks: three({ p: move([20, 40, -250], [200, 130, -230]), a: st([100, 100, 0]) }) },
+    layer(3, { p: st([62, 80, -20]), ry: move([0], [70]) }, { ty: 4, nm: 'turning', shapes: card(RED) }),
+    layer(4, { p: move([130, 100, 60], [130, 100, -70]), rx: st(35), rz: st(20) }, { ty: 4, nm: 'passing', shapes: card(BLUE) }),
+    layer(5, { p: st([110, 130, 20]), ry: st(-40), o: st(60), a: st([50, 50, 0]) }, {
+      ty: 1, nm: 'masked', sw: 100, sh: 100, sc: '#33cc66',
+      hasMask: true, masksProperties: [{ mode: 'a', inv: false, o: st(100), x: st(0), pt: st({ c: true, v: [[0, 0], [100, 0], [50, 100]], i: [[0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0]] }) }],
+    }),
+    layer(6, { p: st([100, 100, 90]), a: st([100, 100, 0]), rx: st(-20), ry: move([-30], [30]) }, { ty: 0, nm: 'back wall', refId: 'wall', w: 200, h: 200 }),
+  ];
+  const wall: Json[] = [1, 2, 3, 4].map((i) => ({ ddd: 0, ty: 4, ind: i, ip: 0, op: 60, st: 0, sr: 1, ks: ks(), shapes: [gr([el([40 * i, 40 * i], [60, 60]), sk(GREEN, 4)])] }));
+  return { ...comp('3d: camera, tilt, mask, precomp, depth order', []), assets: [{ id: 'wall', layers: wall }], layers };
+}
+
 // ─── Write ───────────────────────────────────────────────────────────────
 
 const samples: [string, () => Json][] = [
@@ -503,6 +525,7 @@ const samples: [string, () => Json][] = [
   ['f-style-order', styleOrder],
   ['f-legacy-keyframes', oldFormat],
   ['f-mattes', mattes],
+  ['f-3d', depth],
 ];
 
 for (const [name, make] of samples) {

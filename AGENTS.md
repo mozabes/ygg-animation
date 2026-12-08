@@ -74,6 +74,8 @@ string, never a hash, and sets it before loading).
   touching it or `YggStage`; `check:bindings` fills slots from the element, Vue, Solid and Svelte.
 - `src/player/gpu.ts`: GPU slots (the app's WebGPU drawing) and `shaderSlot`. `npm run build && npm run check:gpu`.
   The library has no WebGPU type dependency: public types borrow the app's.
+- `src/player/space.ts`: 3D layers and cameras (lottie-web's HTML renderer's maths). `warp.ts`: WebGL2 perspective
+  warp for tilted layers. `npm run build && npm run check:3d` after touching either.
 - `src/player/text.ts`: text layers (layout, animators). `bindings.ts`: property slots, overrides.
   `expressions.ts`: AE expression runtime. `bake.ts`: expressions to keyframes.
   `analysis.ts`: static-layer analysis and cost model; `render.ts` `drawCached` uses it.
@@ -102,6 +104,7 @@ npm run storybook    # :6006
 npm run check:bindings   # after npm run build: element, Vue, Svelte, Solid in a real browser
 npm run check:slots      # after npm run build: slot placement, order, clicks and React state in a real browser
 npm run check:gpu        # after npm run build: GPU slots in a browser with WebGPU
+npm run check:3d         # after npm run build: cameras against lottie-web, 3D slots, depth order
 npm run generate:samples
 npm run bench:calibrate  # with dev running: the numbers for COST in src/player/analysis.ts
 FLUSH=gpu npm run bench:render   # with dev running: against lottie-web on the GPU canvas (the site's numbers)

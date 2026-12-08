@@ -5,6 +5,7 @@
 import * as flatbuffers from 'flatbuffers';
 
 import { BlendMode } from '../ygg-animation/blend-mode.js';
+import { CameraLayer, CameraLayerT } from '../ygg-animation/camera-layer.js';
 import { Effect, EffectT } from '../ygg-animation/effect.js';
 import { Expression, ExpressionT } from '../ygg-animation/expression.js';
 import { ImageLayer, ImageLayerT } from '../ygg-animation/image-layer.js';
@@ -195,8 +196,16 @@ expressionsLength():number {
   return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
 }
 
+/**
+ * Placed in depth and seen by its composition's camera.
+ */
+threeD():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 46);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
 static startLayer(builder:flatbuffers.Builder) {
-  builder.startObject(21);
+  builder.startObject(22);
 }
 
 static addContentType(builder:flatbuffers.Builder, contentType:LayerContent) {
@@ -319,6 +328,10 @@ static startExpressionsVector(builder:flatbuffers.Builder, numElems:number) {
   builder.startVector(4, numElems, 4);
 }
 
+static addThreeD(builder:flatbuffers.Builder, threeD:boolean) {
+  builder.addFieldInt8(21, +threeD, +false);
+}
+
 static endLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -351,7 +364,8 @@ unpack(): LayerT {
     this.autoOrient(),
     this.id(),
     this.bb!.createObjList<Effect, EffectT>(this.effects.bind(this), this.effectsLength()),
-    this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength())
+    this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength()),
+    this.threeD()
   );
 }
 
@@ -382,13 +396,14 @@ unpackTo(_o: LayerT): void {
   _o.id = this.id();
   _o.effects = this.bb!.createObjList<Effect, EffectT>(this.effects.bind(this), this.effectsLength());
   _o.expressions = this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength());
+  _o.threeD = this.threeD();
 }
 }
 
 export class LayerT implements flatbuffers.IGeneratedObject {
 constructor(
   public contentType: LayerContent = LayerContent.NONE,
-  public content: ImageLayerT|NullLayerT|PrecompLayerT|ShapeLayerT|SlotLayerT|SolidLayerT|TextLayerT|null = null,
+  public content: CameraLayerT|ImageLayerT|NullLayerT|PrecompLayerT|ShapeLayerT|SlotLayerT|SolidLayerT|TextLayerT|null = null,
   public index: number = 0,
   public uid: number = 0,
   public name: string|Uint8Array|null = null,
@@ -407,7 +422,8 @@ constructor(
   public autoOrient: boolean = false,
   public id: string|Uint8Array|null = null,
   public effects: (EffectT)[] = [],
-  public expressions: (ExpressionT)[] = []
+  public expressions: (ExpressionT)[] = [],
+  public threeD: boolean = false
 ){}
 
 
@@ -442,6 +458,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   Layer.addId(builder, id);
   Layer.addEffects(builder, effects);
   Layer.addExpressions(builder, expressions);
+  Layer.addThreeD(builder, this.threeD);
 
   return Layer.endLayer(builder);
 }

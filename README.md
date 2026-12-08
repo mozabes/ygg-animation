@@ -312,8 +312,37 @@ option of the Svelte action and of `createPlayer(element, ...)`, or the element'
 - Players share one device (`sharedGpuDevice()`), or take yours (`gpuDevice`).
 - Without WebGPU, or if a shader does not compile or a draw throws, the slot stays empty, `onGpuError` says why
   and the rest plays on.
-- A slot cannot read the layers under it. `view` is the identity until files have cameras.
+- A slot cannot read the layers under it.
 - `npm run check:gpu` checks this in a browser. Only Chromium on Linux has been tried.
+
+## 3D layers and cameras
+
+A layer with `"threeD": true` is placed in depth, and a `camera` layer says where it is seen from:
+
+```json
+{ "type": "camera", "name": "cam", "zoom": 600, "position": [400, 300], "positionZ": -600, "lookAt": [400, 300] },
+{ "type": "shape", "name": "card", "threeD": true, "position": [400, 300], "positionZ": 80, "rotationY": 30, ... }
+```
+
+- **Transform:** `positionZ`, `anchorZ`, `scaleZ`, `rotationX`, `rotationY`, `rotation` (about z) and
+  `orientationX/Y/Z`. +z runs away from the viewer, as in After Effects.
+- **Camera:** it sits at its position and turns with its rotations; with `lookAt` (and `lookAtZ`) it also faces that
+  point. A layer at distance `zoom` draws at its own size. Parent it to a null to orbit. The first camera showing in
+  the list is used, so two with different in and out points make a cut. Each composition has its own.
+- **Without a camera**, 3D layers are seen straight on, from the composition's diagonal away (as lottie-web does).
+- **Only 3D layers move** with the camera. Others stay on the screen: titles and controls.
+- **Order:** neighbouring 3D layers paint farthest first. A 2D layer between them breaks the run. Planes that cross
+  are not cut into each other.
+- **Precomps** are flat: what is inside lies on the precomp layer's plane, unless the precomp has its own camera.
+- **Slots** work in 3D: element boxes get CSS `matrix3d`, and GPU slots get the camera as `view` and `projection`.
+  A precomp with a camera cannot have a slot inside.
+- Apps can drive the camera with overrides, like any layer: `{ cam: { 'transform.position': [x, y],
+  'transform.positionZ': -500, 'camera.zoom': 700 } }`.
+- Lottie 3D layers and cameras import. Check older conversions: they dropped the depth.
+- A tilted layer is drawn flat and warped with WebGL2; without it, perspective is lost (a console warning says so).
+  `ygg-animation-rs` draws 3D too.
+- Not there: depth of field, motion blur, lights, 3D motion paths (z eases on its own), orthographic cameras.
+- `npm run check:3d` compares the camera maths with lottie-web's HTML renderer and checks slot placement.
 
 ## Property overrides
 
@@ -339,7 +368,7 @@ the core player (`createPlayer(canvas, bytes, { overrides })`, `player.setOverri
 `player.read(layer, path)`). The value a property has is: keyframes, then its expression, then its
 override. Changing `overrides` redraws without rebuilding anything.
 
-Not supported (the converter drops them and reports each through `onUnsupported`): layer effects (their controls are kept for expressions), and 3D (3D layers play flattened).
+Not supported (the converter drops them and reports each through `onUnsupported`): layer effects (their controls are kept for expressions). Lights and depth of field are dropped; 3D layers and cameras import (see 3D layers and cameras).
 
 ## Formats and numbers
 

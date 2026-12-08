@@ -227,10 +227,30 @@ the composition the slot is in.
 
 A reader with nowhere to put host content leaves the slots empty.
 
+## 17. 3D layers and cameras
+
+The maths are lottie-web's (`TransformProperty` and `HCameraElement` of its HTML renderer), in a space with x
+right, y down and z toward the viewer. The file's z runs the other way, so z values are negated on the way in.
+Matrices below take column vectors; `X`, `Y`, `Z` are lottie-web's `rotateX/Y/Z`.
+
+- **Layer** (`three_d`): `T(px, py, -pz) X(ox) Y(oy) Z(-oz) X(rx) Y(ry) Z(-rz) skew S T(-ax, -ay, az)`, then
+  the parent's. `src/player/space.ts` has the three rotation matrices.
+- **Camera:** `T(w/2, h/2, zoom) Z(oz) Y(-oy) X(-ox) Z(rz) Y(-ry) X(-rx) look T(-px, -py, pz) undo`, where `look`
+  is `X(-tilt) Y(turn)` from the direction to the point looked at, and `undo` inverts each parent in turn. `w, h`
+  is the size of the camera's composition (a precomp's clip size).
+- **Projection:** about the composition's centre, a point at height z toward the viewer is scaled by
+  `zoom / (zoom - z)`. With no camera layer showing: identity view, zoom = the composition's diagonal.
+- **Order:** within each run of neighbouring 3D layers, ascending view-space z of the anchor point (farthest
+  first), ties keeping list order. Hidden layers, matte sources, nulls and cameras do not break a run.
+- A layer is flat, so it reaches the picture through one 3x3 perspective matrix. Masks are applied in layer space,
+  mattes, opacity and blend mode in the picture.
+- Content inside a precomp lies on the precomp layer's plane. A precomp with its own camera is a flat picture to
+  its parent, and cannot contain slots.
+
 `stage.ts`, `render.ts: openFrame`. Checked by `scripts/check-slots.mjs` against the same box drawn as a solid.
 
 ## What is not specified yet
 
-3D layers, mask feather, layer effects (they are kept, and their controls can be read by expressions, but nothing is drawn for them), merge paths and the
+Mask feather, layer effects (they are kept, and their controls can be read by expressions, but nothing is drawn for them), merge paths and the
 zig zag / pucker / offset / twist modifiers. A file that needs one draws without it. These are tracked
 as parity work, not as rendering rules.

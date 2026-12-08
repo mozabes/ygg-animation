@@ -7,6 +7,7 @@ import {
   MaskMode,
   type MaskT,
   type AnimationT,
+  type CameraLayerT,
   type ImageLayerT,
   type LayerT,
   type PrecompLayerT,
@@ -25,7 +26,15 @@ export const solidOf = (l: LayerT) => (l.contentType === LayerContent.SolidLayer
 export const imageOf = (l: LayerT) => (l.contentType === LayerContent.ImageLayer ? (l.content as ImageLayerT) : null);
 export const precompOf = (l: LayerT) => (l.contentType === LayerContent.PrecompLayer ? (l.content as PrecompLayerT) : null);
 export const textOf = (l: LayerT) => (l.contentType === LayerContent.TextLayer ? (l.content as TextLayerT) : null);
+export const cameraOf = (l: LayerT) => (l.contentType === LayerContent.CameraLayer ? (l.content as CameraLayerT) : null);
 export const slotOf = (l: LayerT) => (l.contentType === LayerContent.SlotLayer ? (l.content as SlotLayerT) : null);
+
+/** Does this layer take part in a run of 3D layers that paints by depth? */
+export const joinsDepthRun = (l: LayerT) => l.threeD && !ignoredByDepth(l);
+
+/** Layers that neither paint nor stand between 3D layers. */
+export const ignoredByDepth = (l: LayerT) =>
+  l.hidden || l.isMatteSource || l.contentType === LayerContent.NullLayer || l.contentType === LayerContent.CameraLayer;
 
 /** What an app calls a slot (and overrides call any layer): its `id`, else its `name`. */
 export const slotKey = (l: LayerT) => String(l.id || l.name || '');

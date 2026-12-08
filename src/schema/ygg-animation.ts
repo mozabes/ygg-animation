@@ -10,6 +10,7 @@ export { AnimatedVector, AnimatedVectorT } from './ygg-animation/animated-vector
 export { Animation, AnimationT } from './ygg-animation/animation.js';
 export { BezierHandle, BezierHandleT } from './ygg-animation/bezier-handle.js';
 export { BlendMode } from './ygg-animation/blend-mode.js';
+export { CameraLayer, CameraLayerT } from './ygg-animation/camera-layer.js';
 export { ColorKeyframe, ColorKeyframeT } from './ygg-animation/color-keyframe.js';
 export { ColorStop, ColorStopT } from './ygg-animation/color-stop.js';
 export { ColorValue } from './ygg-animation/color-value.js';

@@ -3,12 +3,16 @@
  * every slot layer, and at every precomp layer with a slot somewhere inside: each run of drawn layers
  * gets a canvas, each slot a box the app fills, and each such precomp a group holding its own canvases,
  * boxes and groups. They are stacked inside the app's element in paint order.
+ *
+ * Where a run of 3D layers has a slot in it, their order can change as the camera moves: each member gets a
+ * surface of its own, and `z-index` follows the order (elements are never moved, so content keeps its state).
  */
-import { hostsSlots, precompOf, slotKey, slotOf } from '../layers.js';
+import { hostsSlots, ignoredByDepth, joinsDepthRun, precompOf, slotKey, slotOf } from '../layers.js';
 import { BlendMode, LayerContent, SlotKind, type AnimationT, type LayerT } from '../schema/ygg-animation.js';
 import { GpuSurface, type GpuDevice, type GpuErrorHandler, type GpuSlotContent } from './gpu.js';
-import { Mat2D } from './matrix.js';
-import type { Ctx2D, OpenFrame } from './render.js';
+import type { Mat2D } from './matrix.js';
+import type { Ctx2D, OpenFrame, Placement } from './render.js';
+import { affineOf, gpuProjection, projectRect, toGpu, IDENTITY4, type Mat3 } from './space.js';
 
 /** A slot of the file, and the box to put its content in. */
 export interface PlayerSlot {
@@ -31,6 +35,9 @@ export interface PlayerSlot {
    */
   readonly element: HTMLElement | null;
 }
+
+/** A part that is one layer of a depth-sorted run. */
+type Sorted = { layer: LayerT; element: HTMLElement };
 
 type Part =
   | { kind: 'run'; canvas: HTMLCanvasElement; ctx: Ctx2D; from: number; to: number }
@@ -63,18 +70,11 @@ export interface StageView {
   frameRate: number;
 }
 
-/** A 2D affine matrix as a column-major 4x4. */
-const mat4 = (m: Mat2D) => new Float32Array([m.a, m.b, 0, 0, m.c, m.d, 0, 0, 0, 0, 1, 0, m.e, m.f, 0, 1]);
-
-/** Composition space to WebGPU clip space. z runs away from the viewer, as in After Effects. */
-function projectionOf({ base: m, width, height }: StageView): Float32Array {
-  const depth = 10000;
-  return new Float32Array([
-    (2 * m.a) / width, (-2 * m.b) / height, 0, 0,
-    (2 * m.c) / width, (-2 * m.d) / height, 0, 0,
-    0, 0, 1 / (2 * depth), 0,
-    (2 * m.e) / width - 1, 1 - (2 * m.f) / height, 0.5, 1,
-  ]);
+/** The CSS transform that puts a box where `h` (layer space to device pixels) has it. */
+function cssTransform(h: Mat3, x: number, y: number, reach: number): string {
+  const m = affineOf(h, reach);
+  if (m) return `matrix(${m.a * x},${m.b * y},${m.c * x},${m.d * y},${m.e * x},${m.f * y})`;
+  return `matrix3d(${[h[0] * x, h[3] * y, 0, h[6], h[1] * x, h[4] * y, 0, h[7], 0, 0, 1, 0, h[2] * x, h[5] * y, 0, h[8]].join(',')})`;
 }
 
 /** CSS's names for the blend modes, in the order of the schema's. */
@@ -86,11 +86,27 @@ const BLEND: Partial<Record<BlendMode, string>> = {
   [BlendMode.Color]: 'color', [BlendMode.Luminosity]: 'luminosity',
 };
 
-const draws = (l: LayerT) => !l.hidden && !l.isMatteSource && l.contentType !== LayerContent.NullLayer && l.contentType !== LayerContent.SlotLayer;
+const draws = (l: LayerT) => !ignoredByDepth(l) && l.contentType !== LayerContent.SlotLayer;
 /** Does the stack have to be cut here? A matte source is never shown, so what is inside it is not either. */
 const cuts = (anim: AnimationT, l: LayerT) => !l.isMatteSource && hostsSlots(anim, l);
 const pathKey = (l: LayerT) => slotKey(l) || `#${l.index}`;
 const MAX_DEPTH = 32;
+
+/** The indexes of the drawn 3D layers that are in a run with a slot, or a precomp holding one. */
+function sortedLayers(anim: AnimationT, layers: LayerT[]): Set<number> {
+  const out = new Set<number>();
+  let run: number[] = [];
+  const flush = () => {
+    if (run.length > 1 && run.some((i) => cuts(anim, layers[i]))) for (const i of run) out.add(i);
+    run = [];
+  };
+  layers.forEach((layer, i) => {
+    if (joinsDepthRun(layer)) run.push(i);
+    else if (!ignoredByDepth(layer)) flush();
+  });
+  flush();
+  return out;
+}
 
 /** Walk the slots of a composition, bottom first. */
 function walkSlots(anim: AnimationT, layers: LayerT[], prefix: string, visit: (layer: LayerT, path: string) => void, depth = 0) {
@@ -138,6 +154,7 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
 
   const build = (layers: LayerT[], into: HTMLElement, prefix: string, depth: number): Part[] => {
     const parts: Part[] = [];
+    const sorted = sortedLayers(anim, layers);
     const append = (el: HTMLElement) => {
       into.appendChild(el);
       if (into === host) added.push(el);
@@ -153,9 +170,14 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
     let end = layers.length;
     for (let i = layers.length - 1; i >= 0; i--) {
       const layer = layers[i];
-      if (!cuts(anim, layer) || depth > MAX_DEPTH) continue;
+      const cut = cuts(anim, layer) && depth <= MAX_DEPTH;
+      if (!cut && !sorted.has(i)) continue;
       run(i + 1, end);
       end = i;
+      if (!cut) {
+        run(i, i + 1);
+        continue;
+      }
       const slot = slotOf(layer);
       if (slot?.kind === SlotKind.Gpu) {
         const element = makeCanvas(';visibility:hidden');
@@ -195,42 +217,83 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
     added.push(canvas);
   }
 
-  const place = (list: Part[], frame: OpenFrame, view: StageView) => {
+  // Which parts stand for one layer of a sorted run: those get re-ordered every frame.
+  const sortedParts = new Map<Part[], Map<Part, Sorted>>();
+  const noteSorted = (list: Part[], layers: LayerT[]) => {
+    const sorted = sortedLayers(anim, layers);
+    const members = new Map<Part, Sorted>();
+    for (const part of list) {
+      if (part.kind === 'run') {
+        if (part.to - part.from === 1 && sorted.has(part.from)) members.set(part, { layer: layers[part.from], element: part.canvas });
+        continue;
+      }
+      const i = layers.indexOf(part.layer);
+      if (sorted.has(i)) members.set(part, { layer: part.layer, element: part.element });
+      if (part.kind === 'group') noteSorted(part.parts, anim.precomps[precompOf(part.layer)!.precomp].layers);
+    }
+    if (members.size) sortedParts.set(list, members);
+  };
+  noteSorted(parts, anim.layers);
+
+  /** `z-index` in paint order: parts keep their place, except that sorted ones trade places among themselves. */
+  const restack = (list: Part[], frame: OpenFrame, layers: LayerT[]) => {
+    const members = sortedParts.get(list);
+    if (!members) return;
+    const rank = new Map(frame.order(0, layers.length).map((layer, i) => [layer, i]));
+    const elementOf = (part: Part) => (part.kind === 'run' ? part.canvas : part.element);
+    for (let i = 0; i < list.length; ) {
+      if (!members.has(list[i])) {
+        elementOf(list[i]).style.zIndex = String(i++);
+        continue;
+      }
+      let end = i;
+      while (end < list.length && members.has(list[end])) end++;
+      const order = list.slice(i, end).sort((a, b) => (rank.get(members.get(a)!.layer) ?? 0) - (rank.get(members.get(b)!.layer) ?? 0));
+      for (const part of order) elementOf(part).style.zIndex = String(i++);
+    }
+  };
+
+  const place = (list: Part[], frame: OpenFrame, view: StageView, layers: LayerT[]) => {
     const { x, y } = view;
+    const reach = 4 * Math.max(anim.width, anim.height);
+    restack(list, frame, layers);
     for (const part of list) {
       if (part.kind === 'run') {
         frame.draw(part.ctx, part.from, part.to);
         continue;
       }
       const { layer, element } = part;
-      const { visible, matrix: m, opacity } = frame.place(layer);
+      const at: Placement = frame.place(layer);
+      const { matrix: h, opacity } = at;
       const inner = part.kind === 'group' ? frame.enter(layer) : null;
-      const shown = visible && (part.kind !== 'gpu' || part.surface.ready);
+      let shown = at.visible && (part.kind !== 'gpu' || part.surface.ready);
+      // A box turned wholly behind the viewer is not drawn. (A GPU slot draws its own 3D scene, which may not be.)
+      const slot = slotOf(layer);
+      if (slot && part.kind === 'slot') shown &&= projectRect(h, 0, 0, slot.width, slot.height).length > 0;
       // Hidden, never removed: the app's content keeps its state while the layer is out.
       element.style.visibility = shown ? '' : 'hidden';
       if (!shown) continue;
       element.style.opacity = String(opacity);
       if (part.kind === 'gpu') {
-        const unbase = view.base.invert();
-        if (!unbase) continue;
         part.surface.render({
           frame: frame.frame,
           time: frame.frame / view.frameRate,
-          model: mat4(Mat2D.mul(unbase, m)),
-          projection: projectionOf(view),
+          model: toGpu(at.model),
+          view: toGpu(at.camera?.view ?? IDENTITY4),
+          projection: gpuProjection(view.base, view.width, view.height, at.camera),
         });
         continue;
       }
       if (part.kind === 'slot') {
-        element.style.transform = `matrix(${m.a * x},${m.b * y},${m.c * x},${m.d * y},${m.e * x},${m.f * y})`;
+        element.style.transform = cssTransform(h, x, y, reach);
         continue;
       }
-      const { clipWidth: w, clipHeight: h } = precompOf(layer)!;
-      if (w > 0 && h > 0) {
-        const corner = (px: number, py: number) => `${(m.a * px + m.c * py + m.e) * x}px ${(m.b * px + m.d * py + m.f) * y}px`;
-        element.style.clipPath = `polygon(${corner(0, 0)},${corner(w, 0)},${corner(w, h)},${corner(0, h)})`;
+      const { clipWidth: w, clipHeight: hgt } = precompOf(layer)!;
+      if (w > 0 && hgt > 0) {
+        const corners = projectRect(h, 0, 0, w, hgt);
+        element.style.clipPath = `polygon(${(corners.length ? corners : [[0, 0]]).map(([px, py]) => `${px * x}px ${py * y}px`).join(',')})`;
       }
-      if (inner) place(part.parts, inner, view);
+      if (inner) place(part.parts, inner, view, anim.precomps[precompOf(layer)!.precomp].layers);
     }
   };
 
@@ -238,7 +301,7 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
     canvases,
     surfaces,
     slots,
-    draw: (frame, view) => place(parts, frame, view),
+    draw: (frame, view) => place(parts, frame, view, anim.layers),
     setGpu(content, device) {
       let wanted = false;
       for (const gpu of gpus) {

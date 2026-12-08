@@ -21,6 +21,7 @@ const KNOWN = {
   masks: 'lottie-web places the inverted-mask rectangle in layer space, so inversion fails for layers with negative coordinates',
   'f-masks': 'lottie-web draws mask expansion as a full-strength stroke that ignores the mask opacity (inverted + opacity + expansion case)',
   'f-mattes': "lottie-web's svg renderer has no inverted luma matte (tt 4); it draws the layer unmatted",
+  'f-3d': "lottie-web's svg and canvas renderers draw 3D layers flat; the player follows its html renderer, compared in check:3d",
 };
 
 const args = process.argv.slice(2);

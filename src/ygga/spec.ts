@@ -84,6 +84,8 @@ export const TRANSFORM: Spec = {
   fields: {
     anchor: vector, position: vector, scale: vector, rotation: scalar, opacity: scalar, skew: scalar, skewAxis: scalar,
     splitPosition: bool, positionX: scalar, positionY: scalar,
+    positionZ: scalar, anchorZ: scalar, scaleZ: scalar, rotationX: scalar, rotationY: scalar,
+    orientationX: scalar, orientationY: scalar, orientationZ: scalar,
   },
 };
 const inlineTransform = { key: 'transform', always: true };
@@ -226,7 +228,7 @@ export const LAYER: Spec = {
   fields: {
     index: num, name: str, id: str,
     parent: { key: 'parentIndex', kind: { k: 'ref' } },
-    inPoint: num, outPoint: num, startTime: num, timeStretch: num, hidden: bool, autoOrient: bool,
+    inPoint: num, outPoint: num, startTime: num, timeStretch: num, hidden: bool, autoOrient: bool, threeD: bool,
     blendMode: en(S.BlendMode), matteType: en(S.MatteType), isMatteSource: bool, matteParent: { kind: { k: 'ref' } },
     masks: list(() => MASK),
     effects: list(() => EFFECT), expressions: list(() => EXPRESSION),
@@ -256,6 +258,7 @@ export const LAYER_KINDS: { name: string; content: S.LayerContent; spec: Spec; a
   },
   { name: 'null', content: S.LayerContent.NullLayer, spec: { name: 'nullLayer', make: () => new S.NullLayerT(), fields: {} } },
   { name: 'slot', content: S.LayerContent.SlotLayer, spec: { name: 'slotLayer', make: () => new S.SlotLayerT(), fields: { kind: en(S.SlotKind), width: num, height: num } } },
+  { name: 'camera', content: S.LayerContent.CameraLayer, spec: { name: 'cameraLayer', make: () => new S.CameraLayerT(), fields: { zoom: scalar, lookAt: vector, lookAtZ: scalar } } },
 ];
 
 const PRECOMP: Spec = { name: 'precomp', make: () => new S.PrecompT(), fields: { id: { ...str, required: true }, layers: { kind: { k: 'list', spec: () => LAYER } } } };

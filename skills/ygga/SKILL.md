@@ -101,6 +101,19 @@ Vue named slots, Solid `slots`, Svelte `data-slot` children, `<ygg-animation>` `
 A GPU slot (`"kind": "gpu"`) is drawn by the app with WebGPU instead, usually a shader over the box. The file
 only says where and when it is; the shader lives in the app (`shaderSlot` in `ygg-animation`).
 
+## 3D and cameras
+
+Set `"threeD": true` on a layer to give it depth (`positionZ`, `rotationX`, `rotationY`; +z is away from the
+viewer), and add a camera:
+
+```json
+{ "type": "camera", "zoom": 600, "position": [400, 300], "positionZ": -600, "lookAt": [400, 300] }
+```
+
+With `position` at the centre and `positionZ` = -`zoom`, layers at z 0 look as they would in 2D. Animate the camera's
+position, or parent it to a 3D null and turn the null to orbit. Layers without `threeD` do not move: use them for
+titles. Keep neighbouring 3D layers together in the list so they sort by depth.
+
 ## Where the details are
 
 - Every field, with defaults, and tested examples:

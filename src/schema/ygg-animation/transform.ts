@@ -135,8 +135,94 @@ positionY<T extends flatbuffers.Table>(obj:any):any|null {
   return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
 }
 
+positionZType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 42);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+positionZ<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 44);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+anchorZType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 46);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+anchorZ<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 48);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+scaleZType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 50);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+/**
+ * Percent. Only seen through a parented child's depth.
+ */
+scaleZ<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 52);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+rotationXType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 54);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+rotationX<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 56);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+rotationYType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 58);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+rotationY<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 60);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+orientationXType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 62);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+/**
+ * A second rotation, applied after the others (After Effects "Orientation").
+ */
+orientationX<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 64);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+orientationYType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 66);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+orientationY<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 68);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
+orientationZType():ScalarValue {
+  const offset = this.bb!.__offset(this.bb_pos, 70);
+  return offset ? this.bb!.readUint8(this.bb_pos + offset) : ScalarValue.NONE;
+}
+
+orientationZ<T extends flatbuffers.Table>(obj:any):any|null {
+  const offset = this.bb!.__offset(this.bb_pos, 72);
+  return offset ? this.bb!.__union(obj, this.bb_pos + offset) : null;
+}
+
 static startTransform(builder:flatbuffers.Builder) {
-  builder.startObject(19);
+  builder.startObject(35);
 }
 
 static addAnchorType(builder:flatbuffers.Builder, anchorType:VectorValue) {
@@ -215,12 +301,76 @@ static addPositionY(builder:flatbuffers.Builder, positionYOffset:flatbuffers.Off
   builder.addFieldOffset(18, positionYOffset, 0);
 }
 
+static addPositionZType(builder:flatbuffers.Builder, positionZType:ScalarValue) {
+  builder.addFieldInt8(19, positionZType, ScalarValue.NONE);
+}
+
+static addPositionZ(builder:flatbuffers.Builder, positionZOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(20, positionZOffset, 0);
+}
+
+static addAnchorZType(builder:flatbuffers.Builder, anchorZType:ScalarValue) {
+  builder.addFieldInt8(21, anchorZType, ScalarValue.NONE);
+}
+
+static addAnchorZ(builder:flatbuffers.Builder, anchorZOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(22, anchorZOffset, 0);
+}
+
+static addScaleZType(builder:flatbuffers.Builder, scaleZType:ScalarValue) {
+  builder.addFieldInt8(23, scaleZType, ScalarValue.NONE);
+}
+
+static addScaleZ(builder:flatbuffers.Builder, scaleZOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(24, scaleZOffset, 0);
+}
+
+static addRotationXType(builder:flatbuffers.Builder, rotationXType:ScalarValue) {
+  builder.addFieldInt8(25, rotationXType, ScalarValue.NONE);
+}
+
+static addRotationX(builder:flatbuffers.Builder, rotationXOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(26, rotationXOffset, 0);
+}
+
+static addRotationYType(builder:flatbuffers.Builder, rotationYType:ScalarValue) {
+  builder.addFieldInt8(27, rotationYType, ScalarValue.NONE);
+}
+
+static addRotationY(builder:flatbuffers.Builder, rotationYOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(28, rotationYOffset, 0);
+}
+
+static addOrientationXType(builder:flatbuffers.Builder, orientationXType:ScalarValue) {
+  builder.addFieldInt8(29, orientationXType, ScalarValue.NONE);
+}
+
+static addOrientationX(builder:flatbuffers.Builder, orientationXOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(30, orientationXOffset, 0);
+}
+
+static addOrientationYType(builder:flatbuffers.Builder, orientationYType:ScalarValue) {
+  builder.addFieldInt8(31, orientationYType, ScalarValue.NONE);
+}
+
+static addOrientationY(builder:flatbuffers.Builder, orientationYOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(32, orientationYOffset, 0);
+}
+
+static addOrientationZType(builder:flatbuffers.Builder, orientationZType:ScalarValue) {
+  builder.addFieldInt8(33, orientationZType, ScalarValue.NONE);
+}
+
+static addOrientationZ(builder:flatbuffers.Builder, orientationZOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(34, orientationZOffset, 0);
+}
+
 static endTransform(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createTransform(builder:flatbuffers.Builder, anchorType:VectorValue, anchorOffset:flatbuffers.Offset, positionType:VectorValue, positionOffset:flatbuffers.Offset, scaleType:VectorValue, scaleOffset:flatbuffers.Offset, rotationType:ScalarValue, rotationOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, skewType:ScalarValue, skewOffset:flatbuffers.Offset, skewAxisType:ScalarValue, skewAxisOffset:flatbuffers.Offset, splitPosition:boolean, positionXType:ScalarValue, positionXOffset:flatbuffers.Offset, positionYType:ScalarValue, positionYOffset:flatbuffers.Offset):flatbuffers.Offset {
+static createTransform(builder:flatbuffers.Builder, anchorType:VectorValue, anchorOffset:flatbuffers.Offset, positionType:VectorValue, positionOffset:flatbuffers.Offset, scaleType:VectorValue, scaleOffset:flatbuffers.Offset, rotationType:ScalarValue, rotationOffset:flatbuffers.Offset, opacityType:ScalarValue, opacityOffset:flatbuffers.Offset, skewType:ScalarValue, skewOffset:flatbuffers.Offset, skewAxisType:ScalarValue, skewAxisOffset:flatbuffers.Offset, splitPosition:boolean, positionXType:ScalarValue, positionXOffset:flatbuffers.Offset, positionYType:ScalarValue, positionYOffset:flatbuffers.Offset, positionZType:ScalarValue, positionZOffset:flatbuffers.Offset, anchorZType:ScalarValue, anchorZOffset:flatbuffers.Offset, scaleZType:ScalarValue, scaleZOffset:flatbuffers.Offset, rotationXType:ScalarValue, rotationXOffset:flatbuffers.Offset, rotationYType:ScalarValue, rotationYOffset:flatbuffers.Offset, orientationXType:ScalarValue, orientationXOffset:flatbuffers.Offset, orientationYType:ScalarValue, orientationYOffset:flatbuffers.Offset, orientationZType:ScalarValue, orientationZOffset:flatbuffers.Offset):flatbuffers.Offset {
   Transform.startTransform(builder);
   Transform.addAnchorType(builder, anchorType);
   Transform.addAnchor(builder, anchorOffset);
@@ -241,6 +391,22 @@ static createTransform(builder:flatbuffers.Builder, anchorType:VectorValue, anch
   Transform.addPositionX(builder, positionXOffset);
   Transform.addPositionYType(builder, positionYType);
   Transform.addPositionY(builder, positionYOffset);
+  Transform.addPositionZType(builder, positionZType);
+  Transform.addPositionZ(builder, positionZOffset);
+  Transform.addAnchorZType(builder, anchorZType);
+  Transform.addAnchorZ(builder, anchorZOffset);
+  Transform.addScaleZType(builder, scaleZType);
+  Transform.addScaleZ(builder, scaleZOffset);
+  Transform.addRotationXType(builder, rotationXType);
+  Transform.addRotationX(builder, rotationXOffset);
+  Transform.addRotationYType(builder, rotationYType);
+  Transform.addRotationY(builder, rotationYOffset);
+  Transform.addOrientationXType(builder, orientationXType);
+  Transform.addOrientationX(builder, orientationXOffset);
+  Transform.addOrientationYType(builder, orientationYType);
+  Transform.addOrientationY(builder, orientationYOffset);
+  Transform.addOrientationZType(builder, orientationZType);
+  Transform.addOrientationZ(builder, orientationZOffset);
   return Transform.endTransform(builder);
 }
 
@@ -298,6 +464,54 @@ unpack(): TransformT {
     this.positionYType(),
     (() => {
       const temp = unionToScalarValue(this.positionYType(), this.positionY.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.positionZType(),
+    (() => {
+      const temp = unionToScalarValue(this.positionZType(), this.positionZ.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.anchorZType(),
+    (() => {
+      const temp = unionToScalarValue(this.anchorZType(), this.anchorZ.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.scaleZType(),
+    (() => {
+      const temp = unionToScalarValue(this.scaleZType(), this.scaleZ.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.rotationXType(),
+    (() => {
+      const temp = unionToScalarValue(this.rotationXType(), this.rotationX.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.rotationYType(),
+    (() => {
+      const temp = unionToScalarValue(this.rotationYType(), this.rotationY.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.orientationXType(),
+    (() => {
+      const temp = unionToScalarValue(this.orientationXType(), this.orientationX.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.orientationYType(),
+    (() => {
+      const temp = unionToScalarValue(this.orientationYType(), this.orientationY.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })(),
+    this.orientationZType(),
+    (() => {
+      const temp = unionToScalarValue(this.orientationZType(), this.orientationZ.bind(this));
       if(temp === null) { return null; }
       return temp.unpack()
   })()
@@ -361,6 +575,54 @@ unpackTo(_o: TransformT): void {
       if(temp === null) { return null; }
       return temp.unpack()
   })();
+  _o.positionZType = this.positionZType();
+  _o.positionZ = (() => {
+      const temp = unionToScalarValue(this.positionZType(), this.positionZ.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.anchorZType = this.anchorZType();
+  _o.anchorZ = (() => {
+      const temp = unionToScalarValue(this.anchorZType(), this.anchorZ.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.scaleZType = this.scaleZType();
+  _o.scaleZ = (() => {
+      const temp = unionToScalarValue(this.scaleZType(), this.scaleZ.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.rotationXType = this.rotationXType();
+  _o.rotationX = (() => {
+      const temp = unionToScalarValue(this.rotationXType(), this.rotationX.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.rotationYType = this.rotationYType();
+  _o.rotationY = (() => {
+      const temp = unionToScalarValue(this.rotationYType(), this.rotationY.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.orientationXType = this.orientationXType();
+  _o.orientationX = (() => {
+      const temp = unionToScalarValue(this.orientationXType(), this.orientationX.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.orientationYType = this.orientationYType();
+  _o.orientationY = (() => {
+      const temp = unionToScalarValue(this.orientationYType(), this.orientationY.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
+  _o.orientationZType = this.orientationZType();
+  _o.orientationZ = (() => {
+      const temp = unionToScalarValue(this.orientationZType(), this.orientationZ.bind(this));
+      if(temp === null) { return null; }
+      return temp.unpack()
+  })();
 }
 }
 
@@ -384,7 +646,23 @@ constructor(
   public positionXType: ScalarValue = ScalarValue.NONE,
   public positionX: AnimatedScalarT|StaticScalarT|null = null,
   public positionYType: ScalarValue = ScalarValue.NONE,
-  public positionY: AnimatedScalarT|StaticScalarT|null = null
+  public positionY: AnimatedScalarT|StaticScalarT|null = null,
+  public positionZType: ScalarValue = ScalarValue.NONE,
+  public positionZ: AnimatedScalarT|StaticScalarT|null = null,
+  public anchorZType: ScalarValue = ScalarValue.NONE,
+  public anchorZ: AnimatedScalarT|StaticScalarT|null = null,
+  public scaleZType: ScalarValue = ScalarValue.NONE,
+  public scaleZ: AnimatedScalarT|StaticScalarT|null = null,
+  public rotationXType: ScalarValue = ScalarValue.NONE,
+  public rotationX: AnimatedScalarT|StaticScalarT|null = null,
+  public rotationYType: ScalarValue = ScalarValue.NONE,
+  public rotationY: AnimatedScalarT|StaticScalarT|null = null,
+  public orientationXType: ScalarValue = ScalarValue.NONE,
+  public orientationX: AnimatedScalarT|StaticScalarT|null = null,
+  public orientationYType: ScalarValue = ScalarValue.NONE,
+  public orientationY: AnimatedScalarT|StaticScalarT|null = null,
+  public orientationZType: ScalarValue = ScalarValue.NONE,
+  public orientationZ: AnimatedScalarT|StaticScalarT|null = null
 ){}
 
 
@@ -398,6 +676,14 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const skewAxis = builder.createObjectOffset(this.skewAxis);
   const positionX = builder.createObjectOffset(this.positionX);
   const positionY = builder.createObjectOffset(this.positionY);
+  const positionZ = builder.createObjectOffset(this.positionZ);
+  const anchorZ = builder.createObjectOffset(this.anchorZ);
+  const scaleZ = builder.createObjectOffset(this.scaleZ);
+  const rotationX = builder.createObjectOffset(this.rotationX);
+  const rotationY = builder.createObjectOffset(this.rotationY);
+  const orientationX = builder.createObjectOffset(this.orientationX);
+  const orientationY = builder.createObjectOffset(this.orientationY);
+  const orientationZ = builder.createObjectOffset(this.orientationZ);
 
   return Transform.createTransform(builder,
     this.anchorType,
@@ -418,7 +704,23 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     this.positionXType,
     positionX,
     this.positionYType,
-    positionY
+    positionY,
+    this.positionZType,
+    positionZ,
+    this.anchorZType,
+    anchorZ,
+    this.scaleZType,
+    scaleZ,
+    this.rotationXType,
+    rotationX,
+    this.rotationYType,
+    rotationY,
+    this.orientationXType,
+    orientationX,
+    this.orientationYType,
+    orientationY,
+    this.orientationZType,
+    orientationZ
   );
 }
 }

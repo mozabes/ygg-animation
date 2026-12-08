@@ -106,7 +106,9 @@ enum Feature : ubyte {
   /// Zig zag, offset path, pucker & bloat, twist, merge paths, mask feather, box text, text on a path.
   Shaping = 4,
   /// Slot layers.
-  Slots = 5
+  Slots = 5,
+  /// 3D layers and camera layers.
+  ThreeD = 6
 }
 
 enum ZigZagPoint : byte { Corner = 1, Smooth = 2 }
@@ -300,6 +302,18 @@ table Transform {
   split_position: bool = false;
   position_x: ScalarValue;
   position_y: ScalarValue;
+  // The rest apply to 3D layers (`Layer.three_d`) and cameras. +z runs away from the viewer, as in After
+  // Effects. `rotation` is the rotation about z. All angles are in degrees.
+  position_z: ScalarValue;
+  anchor_z: ScalarValue;
+  /// Percent. Only seen through a parented child's depth.
+  scale_z: ScalarValue;
+  rotation_x: ScalarValue;
+  rotation_y: ScalarValue;
+  /// A second rotation, applied after the others (After Effects "Orientation").
+  orientation_x: ScalarValue;
+  orientation_y: ScalarValue;
+  orientation_z: ScalarValue;
 }
 
 // ─── Shapes ─────────────────────────────────────────────────────────
@@ -574,6 +588,16 @@ table SlotLayer {
   kind: SlotKind = Element;
 }
 
+/// A viewpoint for the 3D layers of its composition; the first one visible in the layer list is used. It sits at the
+/// layer's position (x, y, `position_z`) and turns with `rotation_x`, `rotation_y`, `rotation` and the orientation.
+table CameraLayer {
+  /// The distance, in composition pixels, at which a layer draws at its own size.
+  zoom: ScalarValue;
+  /// When present, the camera also turns to face this point.
+  look_at: VectorValue;
+  look_at_z: ScalarValue;
+}
+
 union LayerContent {
   ShapeLayer,
   SolidLayer,
@@ -581,7 +605,8 @@ union LayerContent {
   PrecompLayer,
   TextLayer,
   NullLayer,
-  SlotLayer
+  SlotLayer,
+  CameraLayer
 }
 
 table Layer {
@@ -616,6 +641,8 @@ table Layer {
   effects: [Effect];
   /// Expressions that drive properties of this layer.
   expressions: [Expression];
+  /// Placed in depth and seen by its composition's camera.
+  three_d: bool = false;
 }
 
 // ─── Text ───────────────────────────────────────────────────────────

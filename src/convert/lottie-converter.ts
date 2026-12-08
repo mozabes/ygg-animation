@@ -17,6 +17,7 @@ import {
   PrecompLayerT,
   TextLayerT,
   NullLayerT,
+  CameraLayerT,
   ShapeItem,
   ScalarValue,
   VectorValue,
@@ -75,6 +76,10 @@ interface LottieAsset {
 }
 
 interface LottieLayer {
+  /** 1 for a 3D layer. */
+  ddd?: number;
+  /** A camera layer's zoom. */
+  pe?: any;
   ty: number;
   ind?: number;
   nm?: string;
@@ -278,7 +283,44 @@ function vectorOrNone(prop: any, dflt: [number, number]): { type: VectorValue; v
   return c;
 }
 
-function convertTransform(ks: any): TransformT {
+/** One component of a vector property as a property of its own (Lottie keeps x, y and z together). */
+function component(prop: any, axis: number, dflt: number): any {
+  if (prop === undefined || prop === null) return null;
+  if (!isAnimated(prop)) return { k: (Array.isArray(prop.k) ? prop.k[axis] : undefined) ?? dflt };
+  return {
+    a: 1,
+    k: keyframesWithValues(prop.k).map(({ kf, value }) => ({
+      t: kf.t,
+      s: [(Array.isArray(value) ? value[axis] : undefined) ?? dflt],
+      h: kf.h,
+      ...(kf.o && kf.i ? { o: { x: pickAxis(kf.o.x, axis), y: pickAxis(kf.o.y, axis) }, i: { x: pickAxis(kf.i.x, axis), y: pickAxis(kf.i.y, axis) } } : {}),
+    })),
+  };
+}
+const pickAxis = (v: any, axis: number) => (Array.isArray(v) ? (v[axis] ?? v[0]) : v);
+
+/** The z parts of a 3D layer's or a camera's transform. */
+function depthTransform(ks: any): Partial<TransformT> {
+  const fields: [string, any, number][] = [
+    ['positionZ', ks.p?.s === true ? ks.p.z : component(ks.p, 2, 0), 0],
+    ['anchorZ', component(ks.a, 2, 0), 0],
+    ['scaleZ', component(ks.s, 2, 100), 100],
+    ['rotationX', ks.rx, 0],
+    ['rotationY', ks.ry, 0],
+    ['orientationX', component(ks.or, 0, 0), 0],
+    ['orientationY', component(ks.or, 1, 0), 0],
+    ['orientationZ', component(ks.or, 2, 0), 0],
+  ];
+  const out: Record<string, unknown> = {};
+  for (const [name, prop, dflt] of fields) {
+    const c = scalarOrNone(prop, dflt);
+    out[`${name}Type`] = c.type;
+    out[name] = c.value;
+  }
+  return out as Partial<TransformT>;
+}
+
+function convertTransform(ks: any, threeD = false): TransformT {
   ks = ks ?? {};
   const anchor = vectorOrNone(ks.a, [0, 0]);
   const split = ks.p?.s === true;
@@ -311,6 +353,7 @@ function convertTransform(ks: any): TransformT {
     positionX: px.value,
     positionYType: py.type,
     positionY: py.value,
+    ...(threeD ? depthTransform(ks) : {}),
   });
 }
 
@@ -666,6 +709,10 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
   shapePath = [];
   const shapes = convertShapes(l.shapes ?? [], opts);
   noteTransform('transform.', l.ks);
+  if (l.ddd === 1) {
+    note('transform.', 'rotationX', l.ks?.rx);
+    note('transform.', 'rotationY', l.ks?.ry);
+  }
   note('', 'timeRemap', l.tm);
   const masks: MaskT[] = [];
   (l.masksProperties ?? []).forEach((m: any) => {
@@ -691,7 +738,9 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
     inPoint: l.ip,
     outPoint: l.op,
     startTime: l.st ?? 0,
-    transform: convertTransform(l.ks),
+    // A camera's `a` is the point it looks at, not an anchor.
+    transform: convertTransform(l.ty === 13 ? { ...l.ks, a: undefined } : l.ks, l.ty === 13 || l.ddd === 1),
+    threeD: l.ddd === 1 && l.ty !== 13,
     blendMode: (l.bm ?? 0) as BlendMode,
     matteType: (l.tt ?? 0) as MatteType,
     masks,
@@ -724,6 +773,19 @@ function layerContent(l: LottieLayer, tm: { type: ScalarValue; value: any } | nu
         contentType: LayerContent.TextLayer,
         content: new TextLayerT(convertTextDocuments(l.t), (l.t?.a ?? []).filter(isLiveAnimator).map(convertTextAnimator), convertTextPath(l.t?.p)),
       };
+    case 13: {
+      const zoom = scalarOrNone(l.pe, -1);
+      const at = l.ks?.a ? convertVectorProp(l.ks.a) : null;
+      const atZ = scalarOrNone(component(l.ks?.a, 2, 0), 0);
+      return {
+        contentType: LayerContent.CameraLayer,
+        content: make(CameraLayerT, {
+          zoomType: zoom.type, zoom: zoom.value,
+          lookAtType: at?.type ?? VectorValue.NONE, lookAt: at?.value ?? null,
+          lookAtZType: atZ.type, lookAtZ: atZ.value,
+        }),
+      };
+    }
     default:
       return { contentType: LayerContent.NullLayer, content: new NullLayerT() };
   }

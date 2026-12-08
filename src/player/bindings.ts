@@ -13,6 +13,7 @@
  * Properties are addressed by path (the same strings `Expression.path` stores):
  *   transform.position | transform.opacity | ...      the layer transform
  *   timeRemap                                         a precomp layer's time remap
+ *   camera.zoom | camera.lookAt | camera.lookAtZ      a camera layer's own properties
  *   shapes/<seg>/<seg>.<field>                        a shape item's property (`color`, `size`, `path`, ...)
  *   shapes/<seg>.transform.<field>                    a group's transform
  *   masks/<seg>.<field>                               a mask property (`path`, `opacity`, `expansion`)
@@ -21,7 +22,7 @@
  * A `<seg>` is `#n` (the n-th) or a name.
  */
 import type { EffectControlT, GroupShapeT, LayerT, MaskT, ShapeT, TextDocumentT } from '../schema/ygg-animation.js';
-import { precompOf, shapesOf, textOf } from '../layers.js';
+import { cameraOf, precompOf, shapesOf, textOf } from '../layers.js';
 import { StaticColorT, StaticPathT, StaticScalarT, StaticVectorT } from '../schema/ygg-animation.js';
 import { ColorValue, PathValue, ScalarValue, VectorValue } from '../schema/ygg-animation.js';
 import type { SubPath } from './geometry.js';
@@ -64,7 +65,7 @@ export interface Slot {
 }
 
 const COLOR_KEYS = new Set(['color', 'fillColor', 'strokeColor']);
-const VECTOR_KEYS = new Set(['anchor', 'position', 'scale', 'size', 'startPoint', 'endPoint', 'vector']);
+const VECTOR_KEYS = new Set(['anchor', 'position', 'scale', 'size', 'startPoint', 'endPoint', 'vector', 'lookAt']);
 
 export function kindOf(key: string): PropKind {
   if (COLOR_KEYS.has(key)) return 'color';
@@ -92,6 +93,10 @@ export function locate(layer: LayerT, path: string): Target | null {
   if (path === 'timeRemap') {
     const pl = precompOf(layer);
     return pl ? { owner: pl, key: 'timeRemap' } : null;
+  }
+  if (path.startsWith('camera.')) {
+    const camera = cameraOf(layer);
+    return camera ? { owner: camera, key: path.slice(7) } : null;
   }
   if (path.startsWith('transform.')) return layer.transform ? { owner: layer.transform, key: path.slice(10) } : null;
   const dot = path.indexOf('.');
@@ -134,7 +139,7 @@ function typeKeyOf(owner: any, key: string): string | null {
 function readBase(slot: Slot, frame: number): unknown {
   switch (slot.kind) {
     case 'scalar':
-      return resolveScalar(slot.origType, slot.origValue, frame, slot.key === 'opacity' ? 100 : 0);
+      return resolveScalar(slot.origType, slot.origValue, frame, slot.key === 'opacity' || slot.key === 'scaleZ' ? 100 : 0);
     case 'vector':
       return resolveVector(slot.origType, slot.origValue, frame, slot.key === 'scale' ? [100, 100] : [0, 0]);
     case 'color':
