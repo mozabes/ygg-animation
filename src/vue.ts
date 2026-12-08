@@ -11,16 +11,27 @@
  * Events: `ready` (player), `loop`, `complete`, `frame` (number), `error`. A template ref gives
  * `play`, `pause`, `stop`, `seek`, `playMarker`, `read` and `player`. `overrides` is watched
  * deeply. Other attributes (class, style) go to the canvas.
+ *
+ * For a file with slots, give a named slot for each one to fill (its name, or "precomp/name"). Each gets
+ * the slot's `name`, `path`, `width` and `height`. With any of these the component renders a `div` rather
+ * than a canvas.
+ *
+ *   <YggAnimation src="/anim.yggab" autoplay>
+ *     <template #card><Chart /></template>
+ *   </YggAnimation>
  */
-import { defineComponent, h, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
+import { defineComponent, h, mergeProps, onBeforeUnmount, onMounted, ref, shallowRef, Teleport, toRaw, watch } from 'vue';
 import type { PropType } from 'vue';
 import { createController } from './controller.js';
 import type { YggController, YggControllerOptions, YggOptions } from './controller.js';
+import type { PlayerSlot } from './player/player.js';
 
 export type { YggController, YggOptions } from './controller.js';
 
 export const YggAnimation = defineComponent({
   name: 'YggAnimation',
+  // With slots there is more than one root, so class and style are passed on by hand.
+  inheritAttrs: false,
   props: {
     src: { type: String, default: undefined },
     animation: { type: Object as PropType<NonNullable<YggOptions['animation']>>, default: undefined },
@@ -43,8 +54,11 @@ export const YggAnimation = defineComponent({
     label: { type: String, default: undefined },
   },
   emits: ['ready', 'loop', 'complete', 'frame', 'error'],
-  setup(props, { emit, expose }) {
-    const canvas = ref<HTMLCanvasElement>();
+  setup(props, { emit, expose, slots, attrs }) {
+    const surface = ref<HTMLElement>();
+    const boxes = shallowRef<readonly PlayerSlot[]>([]);
+    // Decided once: a canvas cannot turn into an element under a running player.
+    const slotted = Object.keys(slots).length > 0;
     let controller: YggController | null = null;
 
     // toRaw: a reactive proxy around an animation would be slow to read on every frame.
@@ -66,6 +80,7 @@ export const YggAnimation = defineComponent({
       images: props.images ? { ...props.images } : undefined,
       imageBase: props.imageBase,
       imageLoader: props.imageLoader,
+      onSlots: (next) => (boxes.value = next),
       onReady: (player) => emit('ready', player),
       onLoop: () => emit('loop'),
       onComplete: () => emit('complete'),
@@ -74,7 +89,7 @@ export const YggAnimation = defineComponent({
     });
 
     onMounted(() => {
-      controller = createController(canvas.value!, options());
+      controller = createController(surface.value!, options());
       controller.start();
     });
     // Registered before the general watcher, so a changed key inside the same object is applied.
@@ -94,6 +109,15 @@ export const YggAnimation = defineComponent({
       },
     });
 
-    return () => h('canvas', { ref: canvas, role: 'img', 'aria-label': props.label, style: { display: 'block', width: '100%' } });
+    const root = (tag: string, role: string) => h(tag, mergeProps({ ref: surface, role, 'aria-label': props.label, style: { display: 'block', width: '100%' } }, attrs));
+    if (!slotted) return () => root('canvas', 'img');
+    return () => [
+      root('div', 'group'),
+      ...boxes.value.map((box, i) => {
+        const content = slots[box.path] ?? slots[box.name];
+        const { element, ...info } = box;
+        return content && element ? h(Teleport, { to: element, key: `${i}:${box.path}` }, content(info)) : null;
+      }),
+    ];
   },
 });

@@ -6,6 +6,7 @@ import {
   LayerContent,
   MaskMode,
   type MaskT,
+  type AnimationT,
   type ImageLayerT,
   type LayerT,
   type PrecompLayerT,
@@ -28,6 +29,17 @@ export const slotOf = (l: LayerT) => (l.contentType === LayerContent.SlotLayer ?
 
 /** What an app calls a slot (and overrides call any layer): its `id`, else its `name`. */
 export const slotKey = (l: LayerT) => String(l.id || l.name || '');
+
+/** Is this a slot, or a precomp with one somewhere inside it? */
+export function hostsSlots(anim: AnimationT, layer: LayerT, seen = new Set<number>()): boolean {
+  if (layer.contentType === LayerContent.SlotLayer) return true;
+  const index = precompOf(layer)?.precomp;
+  if (index === undefined || seen.has(index)) return false;
+  seen.add(index);
+  const found = !!anim.precomps[index]?.layers.some((l) => hostsSlots(anim, l, seen));
+  seen.delete(index);
+  return found;
+}
 
 const drawn = new WeakMap<MaskT[], MaskT[]>();
 

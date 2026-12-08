@@ -163,7 +163,7 @@ function compute(env: AnalysisEnv, layer: LayerT, depth: number): LayerAnalysis 
       for (const child of comp.layers) {
         // A transform that moves (a null parent's too) changes the inside.
         if (containsAnimation(child.transform) || env.bindings?.isDynamic(child)) return NEVER;
-        if (child.contentType === LayerContent.NullLayer) continue;
+        if (child.contentType === LayerContent.NullLayer || child.contentType === LayerContent.SlotLayer) continue;
         const a = analyzeLayer(env, child, depth + 1);
         // A child that isn't static, or that appears or disappears, makes the inside change.
         if (!a.isStatic) return NEVER;

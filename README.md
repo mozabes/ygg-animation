@@ -219,7 +219,35 @@ import { PlayerProvider, YggStage } from 'ygg-animation/react';
 </PlayerProvider>;
 ```
 
-Without React, give the player an empty element instead of a canvas and put content in each slot's box:
+The other bindings do the same in their own way:
+
+```vue
+<YggAnimation src="/anim.yggab" autoplay>
+  <template #card><Chart /></template>
+</YggAnimation>
+```
+
+```tsx
+// Solid
+<YggAnimation src="/anim.yggab" autoplay slots={{ card: () => <Chart /> }} />
+```
+
+```svelte
+<!-- Svelte: the action goes on an element, and moves each marked child into its box -->
+<div use:ygg={{ src: '/anim.yggab', autoplay: true }}>
+  <div data-slot="card"><Chart /></div>
+</div>
+```
+
+```html
+<ygg-animation src="/anim.yggab" autoplay><my-chart slot="card"></my-chart></ygg-animation>
+```
+
+Vue and Solid render a `div` instead of a canvas when you give them slot content. In Svelte keep `{#if}` and
+`{#each}` inside the `data-slot` children, since the children are moved. The element shows each child once, so
+for a precomp used twice, give a child per path.
+
+Without a framework, give the player an empty element instead of a canvas and put content in each slot's box:
 
 ```ts
 const player = createPlayer(document.querySelector('#stage'), bytes);
@@ -228,13 +256,20 @@ for (const slot of player.slots) if (slot.name === 'card') slot.element.append(m
 
 The player puts one canvas for each run of layers and one box for each slot inside that element.
 
+Slots can be in precomps, at any depth. A precomp used more than once gives a box each time: they share a
+`name`, and each has its own `path` through the precomp layers (`left/card`, `right/card`). Content given for a
+path wins over content given for a name. The precomp layers' transforms, timing, opacity, blend mode and clip
+rectangle all apply to your content.
+
 - A box is `width` x `height` CSS pixels before the layer's transform, so lay content out in composition units.
 - Canvases ignore the pointer, so content stays clickable even where a layer above covers it.
 - A blend mode on a layer above a slot only blends with the layers drawn since that slot. Nothing the player
   draws can read or filter the pixels of your content.
-- A slot has no masks, matte or blend mode, cannot be a matte source, and belongs to the root composition.
-- On a canvas (`YggCanvas`, `createPlayer(canvas, ...)`, `<ygg-animation>` and the Vue, Svelte and Solid
-  bindings) the file plays with its slots empty. The Rust runtime refuses files with slots.
+- A slot has no masks, matte or blend mode and cannot be a matte source. A precomp with a slot inside has no
+  masks or matte either, since neither can cut your content.
+- On a canvas (`YggCanvas`, `createPlayer(canvas, ...)`, or a Vue, Solid or Svelte binding given no content)
+  the file plays with its slots empty.
+- The Rust runtime plays these files with slots empty; its scene lists where each one is (`Scene::slots`).
 
 ## Property overrides
 

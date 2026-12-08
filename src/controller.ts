@@ -4,7 +4,7 @@
  * Solid and Svelte bindings are thin layers over this, so they behave the same way.
  */
 import { createPlayerFromAnimation, decode } from './player/player.js';
-import type { Fit, PlayerOptions, YggPlayer } from './player/player.js';
+import type { Fit, PlayerOptions, PlayerSlot, YggPlayer } from './player/player.js';
 import type { AnimationT } from './schema/ygg-animation.js';
 import type { Overrides } from './player/bindings.js';
 import { parseYgga } from './ygga/index.js';
@@ -29,6 +29,8 @@ export interface YggEvents {
   onLoop?: () => void;
   onComplete?: () => void;
   onFrame?: (frame: number) => void;
+  /** The slot boxes of a new player, to put content in; empty just before a player is thrown away. */
+  onSlots?: (slots: readonly PlayerSlot[]) => void;
   /** Loading or setting up failed. Without a handler the error is logged. */
   onError?: (error: unknown) => void;
 }
@@ -84,7 +86,13 @@ export interface YggController {
   destroy(): void;
 }
 
-export function createController(canvas: HTMLCanvasElement, initial: YggControllerOptions = {}): YggController {
+/**
+ * What to play into: a canvas; an element, for a file with slots; or a choice between them made once the
+ * animation is known, with the element to watch for being on screen.
+ */
+export type YggTarget = HTMLElement | { watch: Element; pick: (animation: AnimationT) => HTMLElement };
+
+export function createController(target: YggTarget, initial: YggControllerOptions = {}): YggController {
   let options: YggControllerOptions = { ...initial };
   let player: YggPlayer | null = null;
   let abort: AbortController | null = null;
@@ -104,6 +112,8 @@ export function createController(canvas: HTMLCanvasElement, initial: YggControll
     abort?.abort();
     abort = null;
     generation++;
+    // Content comes out of the boxes before they are removed.
+    if (player?.slots.length) options.onSlots?.([]);
     player?.destroy();
     player = null;
   };
@@ -120,8 +130,9 @@ export function createController(canvas: HTMLCanvasElement, initial: YggControll
     const controller = (abort = new AbortController());
     const finish = (anim: AnimationT) => {
       if (mine !== generation) return Promise.resolve();
-      canvas.style.aspectRatio = `${anim.width} / ${anim.height}`;
-      const made = createPlayerFromAnimation(canvas, anim, {
+      const surface = 'pick' in target ? target.pick(anim) : target;
+      surface.style.aspectRatio = `${anim.width} / ${anim.height}`;
+      const made = createPlayerFromAnimation(surface, anim, {
         autoplay: false,
         loop: options.loop ?? false,
         speed: options.speed,
@@ -138,6 +149,7 @@ export function createController(canvas: HTMLCanvasElement, initial: YggControll
         imageLoader: options.imageLoader,
       });
       player = made;
+      if (made.slots.length) options.onSlots?.(made.slots);
       made.onFrame = (frame) => options.onFrame?.(frame);
       made.onLoop = () => options.onLoop?.();
       made.onComplete = () => {
@@ -180,7 +192,7 @@ export function createController(canvas: HTMLCanvasElement, initial: YggControll
           if (!visible) player.pause();
           else if (wantsPlay) player.play();
         });
-        observer.observe(canvas);
+        observer.observe('pick' in target ? target.watch : target);
       }
       build();
     },

@@ -90,11 +90,13 @@ content, layers after it paint under.
 { "type": "slot", "name": "card", "width": 320, "height": 200, "anchor": [160, 100], "position": [480, 270] }
 ```
 
-It animates like any layer (position, scale, rotation, opacity, parent, in and out points). Rules the check
-enforces: a unique `id` or `name`, a width and height, root composition only, no masks, matte or blend mode.
+It animates like any layer (position, scale, rotation, opacity, parent, in and out points), and may be inside a
+precomp at any depth. Rules the check enforces: an `id` or `name` unique within its composition, a width and
+height, no masks, matte or blend mode; and no masks or matte on a precomp layer that has a slot inside.
 `--preview` shows nothing where a slot is: to check the layout, temporarily change `"type": "slot"` to
-`"type": "solid"` with a `"color"`, preview, and change it back. The app fills it with `YggStage` (React) or by
-giving `createPlayer` an element; elsewhere it stays empty, and the Rust runtime refuses the file.
+`"type": "solid"` with a `"color"`, preview, and change it back. The app fills it by name (React `YggStage`,
+Vue named slots, Solid `slots`, Svelte `data-slot` children, `<ygg-animation>` `slot="..."` children, or
+`player.slots`); a slot nothing fills stays empty.
 
 ## Where the details are
 

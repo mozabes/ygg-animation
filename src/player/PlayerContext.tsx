@@ -196,7 +196,8 @@ export function YggCanvas({ style, className }: { style?: React.CSSProperties; c
 const NO_SLOTS: readonly PlayerSlot[] = [];
 
 /**
- * Use instead of YggCanvas for a file with slots: `slots` maps a slot's name to what goes in it, and
+ * Use instead of YggCanvas for a file with slots: `slots` maps a slot's name (or its path, "left/card",
+ * for one inside a precomp) to what goes in it, and
  * each is rendered into the animation's layer stack, moving and fading with its layer. The content stays
  * mounted while its layer is out of sight (hidden), and is yours: state, events and context work as usual.
  *
@@ -222,7 +223,10 @@ export function YggStage({ slots, style, className }: { slots?: Record<string, R
   return (
     <>
       <div ref={ref} className={className} style={style} />
-      {hosted.map((s) => (s.element && slots?.[s.name] != null ? createPortal(slots[s.name], s.element, s.name) : null))}
+      {hosted.map((s, i) => {
+        const content = slots?.[s.path] ?? slots?.[s.name];
+        return s.element && content != null ? createPortal(content, s.element, `${i}:${s.path}`) : null;
+      })}
     </>
   );
 }

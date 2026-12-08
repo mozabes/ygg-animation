@@ -11,12 +11,16 @@
  * `playMarker`, `read`. Events: `ready`, `loop`, `complete`, `error`. Style it like an `<img>`: it is
  * a block that takes the animation's aspect ratio; the canvas is `::part(canvas)`.
  *
+ * For a file with slots, a child with `slot="card"` fills the slot called card:
+ *
+ *   <ygg-animation src="/anim.yggab" autoplay><my-chart slot="card"></my-chart></ygg-animation>
+ *
  * It pauses when scrolled out of view, and does not autoplay for people who prefer reduced motion.
  */
 import { createController } from './controller.js';
 import type { YggController, YggControllerOptions } from './controller.js';
 import type { Fit, YggPlayer } from './player/player.js';
-import type { AnimationT } from './schema/ygg-animation.js';
+import { Feature, type AnimationT } from './schema/ygg-animation.js';
 import type { Overrides } from './player/bindings.js';
 
 // On a server there is no HTMLElement; the class must still be definable so importing is safe.
@@ -28,6 +32,8 @@ export class YggAnimationElement extends Base {
   }
 
   private canvas!: HTMLCanvasElement;
+  /** Used in place of the canvas for a file with slots. */
+  private stage!: HTMLElement;
   private controller!: YggController;
   private _animation: AnimationT | null = null;
   private _overrides: Overrides | null = null;
@@ -35,9 +41,18 @@ export class YggAnimationElement extends Base {
   constructor() {
     super();
     const root = this.attachShadow({ mode: 'open' });
-    root.innerHTML = '<style>:host{display:block;position:relative}canvas{display:block;width:100%;height:auto}</style><canvas part="canvas" role="img"></canvas>';
+    root.innerHTML = '<style>:host{display:block;position:relative}canvas{display:block;width:100%;height:auto}.stage{width:100%}[hidden]{display:none!important}</style><canvas part="canvas" role="img"></canvas><div part="stage" class="stage" role="group" hidden></div>';
     this.canvas = root.querySelector('canvas')!;
-    this.controller = createController(this.canvas);
+    this.stage = root.querySelector('.stage')!;
+    this.controller = createController({
+      watch: this,
+      pick: (anim) => {
+        const slotted = anim.requiredFeatures.includes(Feature.Slots);
+        this.canvas.hidden = slotted;
+        this.stage.hidden = !slotted;
+        return slotted ? this.stage : this.canvas;
+      },
+    });
   }
 
   // ─── Properties ───
@@ -185,8 +200,10 @@ export class YggAnimationElement extends Base {
 
   private syncLabel() {
     const label = this.getAttribute('label');
-    if (label) this.canvas.setAttribute('aria-label', label);
-    else this.canvas.removeAttribute('aria-label');
+    for (const el of [this.canvas, this.stage]) {
+      if (label) el.setAttribute('aria-label', label);
+      else el.removeAttribute('aria-label');
+    }
   }
 
   /** The attributes and properties as controller options; events become DOM events. */
@@ -204,6 +221,14 @@ export class YggAnimationElement extends Base {
       expressions: this.expressions,
       cache: cache === 'false' ? false : cache === 'fast' ? 'fast' : 'exact',
       overrides: this._overrides,
+      onSlots: (slots) => {
+        // A child with slot="name" (or slot="precomp/name") is shown in that box, by the browser's own slotting.
+        for (const s of slots) {
+          const byPath = Object.assign(document.createElement('slot'), { name: s.path });
+          if (s.path !== s.name) byPath.append(Object.assign(document.createElement('slot'), { name: s.name }));
+          s.element!.append(byPath);
+        }
+      },
       onReady: () => emit('ready'),
       onLoop: () => emit('loop'),
       onComplete: () => emit('complete'),

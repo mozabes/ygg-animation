@@ -5,16 +5,22 @@
  *
  *   <YggAnimation src="/anim.yggab" autoplay loop label="A flower" onComplete={done} />
  *
+ * For a file with slots, `slots` maps a slot's name (or "precomp/name") to a function giving its content;
+ * the component then renders a `div` rather than a canvas:
+ *
+ *   <YggAnimation src="/anim.yggab" autoplay slots={{ card: () => <Chart /> }} />
+ *
  * Every prop is reactive. `onController` hands over `play`, `pause`, `stop`, `seek`, `playMarker`,
  * `read` and `player`. `class` and `style` go to the canvas. `overrides` is compared by identity.
  * Written without JSX, so it needs no Solid compiler step of its own; it renders on the server as
- * an empty canvas.
+ * an empty canvas (or `div`).
  */
-import { createComponent, createEffect, onSettled, untrack } from 'solid-js';
-import { dynamic } from '@solidjs/web';
+import { createComponent, createEffect, createMemo, createSignal, onSettled, untrack } from 'solid-js';
+import { dynamic, Portal } from '@solidjs/web';
 import type { JSX } from '@solidjs/web';
 import { createController } from './controller.js';
 import type { YggController, YggControllerOptions } from './controller.js';
+import type { PlayerSlot } from './player/player.js';
 
 export type { YggController, YggControllerOptions, YggOptions, YggEvents } from './controller.js';
 
@@ -24,6 +30,8 @@ export interface YggAnimationProps extends YggControllerOptions {
   class?: string;
   style?: JSX.CSSProperties;
   onController?: (controller: YggController) => void;
+  /** Content for the file's slots. Whether it is given at all is decided when the component is made. */
+  slots?: Record<string, (slot: PlayerSlot) => JSX.Element>;
 }
 
 const KEYS = [
@@ -32,25 +40,31 @@ const KEYS = [
 ] as const;
 
 const Canvas = /* @__PURE__ */ dynamic(() => 'canvas' as const);
+const Div = /* @__PURE__ */ dynamic(() => 'div' as const);
 
 export function YggAnimation(props: YggAnimationProps): JSX.Element {
-  let canvas: HTMLCanvasElement | undefined;
+  let surface: HTMLElement | undefined;
+  const slotted = untrack(() => props.slots !== undefined);
+  const [boxes, setBoxes] = createSignal<readonly PlayerSlot[]>([], { ownedWrite: true });
   let controller: YggController | undefined;
   // Reading each prop here is what makes the effect below follow it.
-  const options = (): YggControllerOptions => Object.fromEntries(KEYS.map((k) => [k, props[k]])) as YggControllerOptions;
+  const options = (): YggControllerOptions => ({
+    ...(Object.fromEntries(KEYS.map((k) => [k, props[k]])) as YggControllerOptions),
+    onSlots: (next) => setBoxes(() => next),
+  });
 
   createEffect(options, (next) => controller?.update(next));
   onSettled(() => {
-    const made = createController(canvas!, untrack(options));
+    const made = createController(surface!, untrack(options));
     controller = made;
     made.start();
     untrack(() => props.onController)?.(made);
     return () => made.destroy();
   });
 
-  return createComponent(Canvas, {
-    role: 'img',
-    ref: (el: HTMLCanvasElement) => (canvas = el),
+  const root = createComponent((slotted ? Div : Canvas) as typeof Canvas, {
+    role: slotted ? 'group' : 'img',
+    ref: (el: HTMLElement) => (surface = el),
     get 'aria-label'() {
       return props.label;
     },
@@ -61,4 +75,20 @@ export function YggAnimation(props: YggAnimationProps): JSX.Element {
       return { display: 'block', width: '100%', ...props.style };
     },
   });
+  if (!slotted) return root;
+
+  // The boxes change only with the player.
+  const portals = createMemo(() =>
+    boxes().map((box) => {
+      const content = untrack(() => props.slots?.[box.path] ?? props.slots?.[box.name]);
+      if (!content || !box.element) return null;
+      return createComponent(Portal, {
+        mount: box.element,
+        get children() {
+          return untrack(() => content(box));
+        },
+      });
+    }),
+  );
+  return [root, portals] as unknown as JSX.Element;
 }

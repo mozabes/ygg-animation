@@ -17,7 +17,7 @@ describe('slot layers', () => {
     expect(anim.requiredFeatures).toEqual([Feature.Slots]);
     const back = deserialize(packAnimation(anim));
     expect(slotOf(back.layers[0])).toMatchObject({ width: 80, height: 40 });
-    expect(unhostedSlots(back)).toEqual([{ name: 'card', width: 80, height: 40, element: null }]);
+    expect(unhostedSlots(back)).toEqual([{ name: 'card', path: 'card', width: 80, height: 40, element: null }]);
     expect(writeYgga(back)).toMatchObject({ layers: [{ type: 'slot', width: 80, height: 40 }] });
   });
 
@@ -34,7 +34,27 @@ describe('slot layers', () => {
     expect(errors(doc({ ...slot, blendMode: 'multiply' }))[0]).toMatch(/blend mode/);
     expect(errors(doc({ ...slot, masks: [{ path: { closed: true, points: [[0, 0], [1, 0], [1, 1]] } }] }))[0]).toMatch(/masks/);
     expect(errors(doc(slot, { type: 'solid', width: 5, height: 5, color: '#fff', matteType: 'alpha' })).join()).toMatch(/slot cannot be a matte source/);
-    expect(errors({ ...doc(), precomps: [{ id: 'p', layers: [slot] }] })[0]).toMatch(/root composition/);
+  });
+
+  it('may be in precomps at any depth, listed once for each use', () => {
+    const nested = {
+      ...doc({ type: 'precomp', name: 'left', refId: 'outer' }, { type: 'precomp', id: 'right', refId: 'outer' }),
+      precomps: [
+        { id: 'outer', layers: [{ type: 'precomp', name: 'mid', refId: 'inner' }] },
+        { id: 'inner', layers: [slot] },
+      ],
+    };
+    expect(errors(nested)).toEqual([]);
+    const anim = deserialize(packAnimation(parseYgga(nested)));
+    expect(anim.requiredFeatures).toEqual([Feature.Slots]);
+    expect(unhostedSlots(anim).map((s) => s.path)).toEqual(['right/mid/card', 'left/mid/card']);
+  });
+
+  it('keep masks and mattes off a precomp that has one inside', () => {
+    const with_ = (layer: object) => ({ ...doc({ type: 'precomp', refId: 'p', ...layer }), precomps: [{ id: 'p', layers: [slot] }] });
+    expect(errors(with_({ masks: [{ path: { closed: true, points: [[0, 0], [1, 0], [1, 1]] } }] }))[0]).toMatch(/precomp with a slot inside cannot have masks/);
+    expect(errors(with_({ isMatteSource: true }))[0]).toMatch(/cannot be a matte source/);
+    expect(errors(with_({ blendMode: 'multiply' }))).toEqual([]);
   });
 
   it('warn that a blended layer above a slot cannot blend through it', () => {

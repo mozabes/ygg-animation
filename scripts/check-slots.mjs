@@ -38,10 +38,36 @@ const doc = (middle) => parseYgga({
 const slotted = doc({ type: 'slot' });
 const painted = doc({ type: 'solid', color: RED });
 
+// Two uses of a precomp holding a precomp holding the box: transforms, time, opacity and clips stack up.
+const nest = (middle) => parseYgga({
+  width: 200, height: 150, outPoint: 60,
+  layers: [
+    { type: 'solid', name: 'over', width: 200, height: 12, color: '#2c6fe8', position: [0, 66] },
+    { type: 'precomp', name: 'left', refId: 'outer', anchor: [50, 40], position: [55, 75], clipWidth: 90, clipHeight: 66,
+      rotation: { keys: [{ t: 0, v: 0 }, { t: 59, v: 25 }] }, opacity: 70 },
+    { type: 'precomp', name: 'right', refId: 'outer', anchor: [50, 40], position: [145, 75], scale: [90, 110], startTime: 10, timeStretch: 1.5 },
+    { type: 'solid', name: 'under', width: 200, height: 150, color: '#101820' },
+  ],
+  precomps: [
+    { id: 'outer', layers: [
+      { type: 'precomp', name: 'mid', refId: 'inner', position: [10, 5], skew: 8, clipWidth: 80, clipHeight: 70, opacity: 85, outPoint: 40 },
+      { type: 'solid', name: 'floor', width: 100, height: 80, color: '#243040' },
+    ] },
+    { id: 'inner', layers: [
+      { type: 'solid', name: 'dot', width: 10, height: 10, color: '#2c6fe8', position: [20, 20] },
+      { name: 'card', width: 60, height: 40, anchor: [30, 20], position: [40, 35],
+        rotation: { keys: [{ t: 0, v: 0 }, { t: 40, v: 60 }] }, ...middle },
+    ] },
+  ],
+});
+
 function Card() {
   const [n, setN] = useState(0);
   return h('button', { id: 'card', onClick: () => setN(n + 1), 'data-n': n,
     style: { width: '100%', height: '100%', border: 0, padding: 0, background: RED, display: 'block' } });
+}
+function Painted({ id }) {
+  return h('div', { 'data-which': id, style: { width: '100%', height: '100%', background: RED } });
 }
 function Expose() {
   const ctx = usePlayerContext();
@@ -53,7 +79,12 @@ const canvas = document.getElementById('ref');
 canvas.style.width = '500px';
 canvas.style.height = '300px';
 const reference = createPlayerFromAnimation(canvas, painted, { cache: false });
-window.referenceSeek = (f) => reference.seek(f);
+let current = reference;
+window.referenceSeek = (f) => current.seek(f);
+window.referenceNest = () => {
+  current.destroy();
+  current = createPlayerFromAnimation(canvas, nest({ type: 'solid', color: RED }), { cache: false });
+};
 // The same file with its slot, on a plain canvas.
 window.canvasSlots = createPlayerFromAnimation(document.createElement('canvas'), slotted).slots.map((s) => [s.name, s.element]);
 
@@ -63,6 +94,9 @@ const render = (anim, width) => reactRoot.render(h(PlayerProvider, { anim, autop
 render(slotted, 500);
 window.resize = (w) => render(slotted, w);
 window.reload = () => render(doc({ type: 'slot' }), 500);
+const nested = nest({ type: 'slot' });
+window.nest = () => reactRoot.render(h(PlayerProvider, { anim: nested, autoplay: false, options: { cache: false } },
+  h(YggStage, { style: { width: 500, height: 300 }, slots: { card: h(Painted, { id: 'any' }), 'left/mid/card': h(Painted, { id: 'left' }) } }), h(Expose)));
 window.unmount = () => reactRoot.unmount();
 `);
 put('index.html', `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><style>body{margin:0;background:#000}#app{position:absolute;left:0;top:0}canvas#ref{position:absolute;left:0;top:320px;display:block}</style><div id="app"></div><canvas id="ref"></canvas><script type="module" src="./main.js"></script>`);
@@ -156,6 +190,26 @@ for (const dpr of [1, 2]) {
   await page.waitForFunction(() => document.getElementById('card')?.dataset.n === '0', { timeout: 5000 }).catch(() => {});
   check('a new animation replaces the stage, with one of each', await page.evaluate(() =>
     document.querySelectorAll('#card').length === 1 && document.querySelectorAll('#app canvas').length === 2));
+
+  await page.evaluate(() => { window.nest(); window.referenceNest(); });
+  await page.waitForSelector('[data-which="left"]');
+  check('a precomp used twice gets a box each, filled by path before name', await page.evaluate(() =>
+    [...document.querySelectorAll('[data-ygg-slot]')].map((b) => `${b.dataset.yggSlot}=${b.firstElementChild?.dataset.which}`).sort().join() === 'left/mid/card=left,right/mid/card=any'));
+  await page.evaluate(() => window.seek(0));
+  check('a box inside a group takes the pointer', await page.evaluate(() => {
+    const box = document.querySelector('[data-ygg-slot="right/mid/card"]');
+    window.seek(30);
+    const p = new DOMMatrix(getComputedStyle(box).transform).transformPoint(new DOMPoint(30, 20));
+    return box.contains(document.elementFromPoint(p.x, p.y));
+  }));
+  for (const frame of [0, 15, 30, 45, 59]) {
+    await page.evaluate((f) => { window.seek(f); window.referenceSeek(f); }, frame);
+    const d = await difference(page);
+    // Group edges are clipped by CSS rather than the canvas, which anti-aliases a little differently.
+    check(`dpr ${dpr}, nested frame ${frame}: matches the painted version (${(d * 100).toFixed(3)}% differ)`, d < 0.002);
+  }
+  await page.evaluate(() => { window.seek(15); window.referenceSeek(18); });
+  check('nested: a three-frame mismatch is caught', (await difference(page)) >= 0.002);
 
   await page.evaluate(() => window.unmount());
   check('unmounting removes everything', await page.evaluate(() => document.querySelectorAll('#app *').length === 0));

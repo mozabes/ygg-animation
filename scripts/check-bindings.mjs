@@ -1,5 +1,5 @@
 // The <ygg-animation> element and the Vue, Solid and Svelte bindings in a real browser, from the
-// built package (`npm run build` first): each draws, follows changed props, and cleans up.
+// built package (`npm run build` first): each draws, follows changed props, fills slots, and cleans up.
 //   node scripts/check-bindings.mjs
 import { mkdirSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -84,8 +84,78 @@ import App from './App.svelte';
 mount(App, { target: document.getElementById('app') });
 `);
 
+// ─── The same four, filling a slot that is inside a precomp ───
+
+writeFileSync(path.join(app, 'public/s.ygga'), JSON.stringify({
+  width: 200, height: 100, outPoint: 60,
+  layers: [
+    { type: 'precomp', name: 'deck', refId: 'deck', position: [20, 10] },
+    { type: 'solid', width: 200, height: 100, color: '#101820' },
+  ],
+  precomps: [{ id: 'deck', layers: [{ type: 'slot', name: 'card', width: 40, height: 30, position: [30, 20] }] }],
+}));
+// A button that counts its clicks, filling the box.
+const button = `
+const button = () => {
+  const b = Object.assign(document.createElement('button'), { id: 'card', onclick: () => (b.dataset.n = Number(b.dataset.n) + 1) });
+  b.dataset.n = 0;
+  b.style.cssText = 'display:block;width:100%;height:100%;border:0;padding:0';
+  return b;
+};
+`;
+put('element-slots.js', `${common}${button}
+import 'ygg-animation/element';
+const el = document.createElement('ygg-animation');
+el.addEventListener('error', note('error'));
+el.src = '/s.ygga'; el.autoplay = true; el.loop = true;
+el.append(Object.assign(button(), { slot: 'card' }));
+document.getElementById('app').append(el);
+window.set = (p) => Object.assign(el, p);
+window.unmount = () => el.remove();
+`);
+put('vue-slots.js', `${common}
+import { createApp, h, reactive, ref } from 'vue';
+import { YggAnimation } from 'ygg-animation/vue';
+const props = reactive({ src: '/s.ygga', autoplay: true, loop: true });
+const Card = { setup() { const n = ref(0); return () => h('button', { id: 'card', 'data-n': n.value, onClick: () => n.value++, style: 'display:block;width:100%;height:100%;border:0;padding:0' }); } };
+const app = createApp({ render: () => h(YggAnimation, { ...props, class: 'mine', onError: note('error') }, { 'deck/card': () => h(Card) }) });
+app.mount('#app');
+window.set = (p) => Object.assign(props, p);
+window.unmount = () => app.unmount();
+window.extra = () => !!document.querySelector('div.mine');
+`);
+put('solid-slots.js', `${common}${button}
+import { createComponent, createSignal } from 'solid-js';
+import { render } from '@solidjs/web';
+import { YggAnimation } from 'ygg-animation/solid';
+const [src, setSrc] = createSignal('/s.ygga');
+const live = { autoplay: true, loop: true, onError: note('error'), slots: { card: button } };
+Object.defineProperty(live, 'src', { enumerable: true, get: () => src() });
+const dispose = render(() => createComponent(YggAnimation, live), document.getElementById('app'));
+window.set = (p) => setSrc(p.src);
+window.unmount = () => dispose();
+`);
+put('Slots.svelte', `<script>
+  import { ygg } from 'ygg-animation/svelte';
+  let src = $state('/s.ygga');
+  let shown = $state(true);
+  let n = $state(0);
+  window.set = (p) => (src = p.src);
+  window.unmount = () => (shown = false);
+</script>
+{#if shown}<div use:ygg={{ src, autoplay: true, loop: true, onError: () => window.log.push('error') }}>
+  <div data-slot="card" style="width: 100%; height: 100%"><button id="card" data-n={n} onclick={() => n++} style="display:block;width:100%;height:100%;border:0;padding:0" aria-label="card"></button></div>
+</div>{/if}
+`);
+put('svelte-slots.js', `${common}
+import { mount } from 'svelte';
+import App from './Slots.svelte';
+mount(App, { target: document.getElementById('app') });
+`);
+
 const NAMES = ['element', 'vue', 'solid', 'svelte'];
-for (const n of NAMES) put(`${n}.html`, `<!doctype html><meta charset="utf-8"><div id="app" style="width:300px"></div><script type="module" src="./${n}.js"></script>`);
+const SLOTTED = NAMES.map((n) => `${n}-slots`);
+for (const n of [...NAMES, ...SLOTTED]) put(`${n}.html`, `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><div id="app" style="width:300px"></div><script type="module" src="./${n}.js"></script>`);
 
 const svelte = {
   name: 'svelte-compile',
@@ -98,7 +168,7 @@ const config = {
   plugins: [svelte],
   resolve: { conditions: ['browser', 'module', 'import', 'default'] },
   define: { __VUE_OPTIONS_API__: false, __VUE_PROD_DEVTOOLS__: false, __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: false },
-  build: { outDir: path.join(app, 'dist'), emptyOutDir: true, rollupOptions: { input: Object.fromEntries(NAMES.map((n) => [n, path.join(app, `${n}.html`)])) } },
+  build: { outDir: path.join(app, 'dist'), emptyOutDir: true, rollupOptions: { input: Object.fromEntries([...NAMES, ...SLOTTED].map((n) => [n, path.join(app, `${n}.html`)])) } },
 };
 await build(config);
 const server = await preview({ ...config, preview: { port: 5199, strictPort: true } });
@@ -146,6 +216,49 @@ for (const name of NAMES) {
   // The 404 above is expected.
   const unexpected = problems.filter((p) => !p.includes('404'));
   check(`no errors or warnings (${unexpected.join(' | ').slice(0, 300)})`, unexpected.length === 0);
+  console.log(`${name}: checked`);
+  await page.close();
+}
+for (const name of SLOTTED) {
+  const page = await browser.newPage();
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') problems.push(m.text()); });
+  const check = (what, ok) => { if (!ok) { failed++; console.log(`  FAIL ${name}: ${what}`); } };
+  const wait = (fn) => page.waitForFunction(fn, { timeout: 5000 }).then(() => true, () => false);
+  await page.goto(`http://localhost:5199/${name}.html`);
+
+  // Where the box is: the composition is shown 1.5x, and the slot is at (50, 30) in it, 40 x 30.
+  const placed = () => {
+    const b = document.getElementById('card');
+    if (!b || !b.checkVisibility({ visibilityProperty: true })) return false;
+    const r = b.getBoundingClientRect();
+    const app = document.getElementById('app').getBoundingClientRect();
+    return Math.abs(r.x - app.x - 75) < 1 && Math.abs(r.y - app.y - 45) < 1 && Math.abs(r.width - 60) < 1 && Math.abs(r.height - 45) < 1;
+  };
+  const click = async () => {
+    const r = await page.evaluate(() => document.getElementById('card').getBoundingClientRect().toJSON());
+    await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+  };
+  const clicked = (n) => page.waitForFunction((n) => document.getElementById('card')?.dataset.n === n, { timeout: 5000 }, n).then(() => true, () => false);
+
+  check('shows the content in its box', await wait(placed));
+  await click();
+  check('the content is clickable', await clicked('1'));
+  if (name === 'vue-slots') check('class goes to the element', await page.evaluate(() => window.extra()));
+
+  await page.evaluate(() => window.set({ src: '/a.yggab' }));
+  check('a file without the slot hides the content', await wait(() => !document.getElementById('card')?.checkVisibility({ visibilityProperty: true })));
+  await page.evaluate(() => window.set({ src: '/s.ygga' }));
+  check('and it comes back with the slot', await wait(placed));
+  await page.evaluate(() => (window.before = Number(document.getElementById('card').dataset.n)));
+  await click();
+  check('still clickable', await wait(() => Number(document.getElementById('card').dataset.n) === window.before + 1));
+
+  await page.evaluate(() => window.unmount());
+  check('unmounting removes it', await wait(() => !document.getElementById('card')));
+  check(`no errors or warnings (${problems.join(' | ').slice(0, 300)})`, problems.length === 0);
+  check('no load errors', await page.evaluate(() => !window.log.includes('error')));
   console.log(`${name}: checked`);
   await page.close();
 }

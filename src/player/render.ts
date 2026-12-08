@@ -338,25 +338,48 @@ export interface Placement {
 }
 
 /**
- * The root composition at one frame, for a player that spreads it over several surfaces: draw a run of
- * its layers (`layers[from]` up to, not including, `layers[to]`) on one, or ask where a layer is.
- * Parents and mattes are found in the whole composition whichever run is drawn.
+ * A composition at one frame, for a player that spreads it over several surfaces: draw a run of its
+ * layers (`layers[from]` up to, not including, `layers[to]`) on one, ask where a layer is, or open the
+ * composition inside a precomp layer. Parents and mattes are found in the whole composition whichever run
+ * is drawn.
  */
-export function openFrame(env: RenderEnv, base: Mat2D, frame: number) {
-  const comp = makeComp(env, base, env.anim.layers, frame);
+export interface OpenFrame {
+  draw(ctx: Ctx2D, from: number, to: number): void;
+  place(layer: LayerT): Placement;
+  /** The inside of a precomp layer, at its own time and in its place. null if it has no composition. */
+  enter(layer: LayerT): OpenFrame | null;
+}
+
+export function openFrame(env: RenderEnv, base: Mat2D, frame: number, layers: LayerT[] = env.anim.layers): OpenFrame {
+  const comp = makeComp(env, base, layers, frame);
   return {
-    draw(ctx: Ctx2D, from: number, to: number) {
+    draw(ctx, from, to) {
       clearSurface(ctx, env);
       for (let i = to - 1; i >= from; i--) renderLayer(ctx, env, comp, comp.layers[i], 1, false);
     },
-    place(layer: LayerT): Placement {
+    place(layer) {
       comp.bindings?.prepare(layer, frame);
       const matrix = layerWorld(comp, layer);
       const opacity = Math.max(0, Math.min(1, opacityOf(layer.transform, frame)));
       const visible = !layer.hidden && frame >= layer.inPoint && frame < layer.outPoint && opacity > 0;
       return { visible, matrix, opacity };
     },
+    enter(layer) {
+      const pl = precompOf(layer);
+      const pc = pl && env.anim.precomps[pl.precomp];
+      if (!pc) return null;
+      comp.bindings?.prepare(layer, frame);
+      return openFrame(env, layerWorld(comp, layer), innerFrame(env, layer, frame), pc.layers);
+    },
   };
+}
+
+/** The time inside a precomp layer's composition when the outer one is at `frame`. */
+function innerFrame(env: RenderEnv, layer: LayerT, frame: number): number {
+  const pl = precompOf(layer)!;
+  if (pl.timeRemapType === ScalarValue.NONE || !pl.timeRemap) return (frame - layer.startTime) / (layer.timeStretch || 1);
+  const inner = resolveScalar(pl.timeRemapType, pl.timeRemap, frame, 0) * env.anim.frameRate;
+  return inner === layer.outPoint ? layer.outPoint - 1 : inner;
 }
 
 // ─── Transforms ──────────────────────────────────────────────────────────
@@ -753,13 +776,7 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
       const pl = precompOf(layer)!;
       const pc = env.anim.precomps[pl.precomp];
       if (!pc) break;
-      let inner: number;
-      if (pl.timeRemapType !== ScalarValue.NONE && pl.timeRemap) {
-        inner = resolveScalar(pl.timeRemapType, pl.timeRemap, frame, 0) * env.anim.frameRate;
-        if (inner === layer.outPoint) inner = layer.outPoint - 1;
-      } else {
-        inner = (frame - layer.startTime) / (layer.timeStretch || 1);
-      }
+      const inner = innerFrame(env, layer, frame);
       ctx.save();
       if (pl.clipWidth > 0 && pl.clipHeight > 0) {
         setWorld(ctx, world);

@@ -210,12 +210,17 @@ of rendering that is not portable).
 ## 16. Slots
 
 A slot layer is a box from `0 0` to `width height` in layer space that the host fills. The renderer draws
-nothing for it. A host that fills slots cuts the root composition at each one: the layers below and above go to
+nothing for it. A host that fills slots cuts the composition at each one: the layers below and above go to
 separate surfaces stacked around the host's content, which takes the layer's matrix (with parents), opacity,
 timing and `hidden`. Parents and matte sources are found in the whole composition, whichever surface a layer is
-on. Blend modes act only within one surface. A slot has no masks, matte or blend mode and is not a matte source;
-slots in precomps are not defined. A reader that cannot honour `Feature.Slots` may refuse the file or, if it
-draws one surface, leave the slots empty.
+on. Blend modes act only within one surface. A slot has no masks, matte or blend mode and is not a matte source.
+
+A precomp layer with a slot anywhere inside is cut at too, and becomes a group of its own surfaces and boxes:
+isolated, composited with the layer's opacity and blend mode, and clipped to its clip rectangle. It has no masks
+or matte and is not a matte source. Each use of a precomp has its own boxes, told apart by the path of precomp
+layers to them (`id`, else `name`, else `#index`, joined with `/`).
+
+A reader with nowhere to put host content leaves the slots empty.
 
 `stage.ts`, `render.ts: openFrame`. Checked by `scripts/check-slots.mjs` against the same box drawn as a solid.
 

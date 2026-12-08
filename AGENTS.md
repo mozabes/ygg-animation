@@ -69,8 +69,9 @@ string, never a hash, and sets it before loading).
   above them; modifiers apply top-down; styles draw bottom-up in their own group's space.
   Layers: parenting, timing, masks, mattes, isolation, precomps, solids, images.
 - `src/player/player.ts`: playback (DPR, fit, loop, segments, direction, events).
-- `src/player/stage.ts`: slot layers. Given an element, the player cuts the root composition at each slot into
-  canvases and boxes. `npm run build && npm run check:slots` after touching it or `YggStage`.
+- `src/player/stage.ts`: slot layers. Given an element, the player cuts compositions at each slot into canvases
+  and boxes, with a group for each precomp that has a slot inside. `npm run build && npm run check:slots` after
+  touching it or `YggStage`; `check:bindings` fills slots from the element, Vue, Solid and Svelte.
 - `src/player/text.ts`: text layers (layout, animators). `bindings.ts`: property slots, overrides.
   `expressions.ts`: AE expression runtime. `bake.ts`: expressions to keyframes.
   `analysis.ts`: static-layer analysis and cost model; `render.ts` `drawCached` uses it.

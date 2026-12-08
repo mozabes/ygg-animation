@@ -4,7 +4,7 @@
  * and keyframes that cannot be evaluated. Paths follow the object shape, like `layers[2].parentIndex`.
  */
 import * as S from '../schema/ygg-animation.js';
-import { imageOf, precompOf, slotKey, slotOf, textOf } from '../layers.js';
+import { hostsSlots, imageOf, precompOf, slotKey, slotOf, textOf } from '../layers.js';
 import type { YggaIssue } from './ygga.js';
 
 export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
@@ -76,11 +76,16 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
         }
       });
       const matte = l.matteType === S.MatteType.None ? undefined : l.matteParent !== -1 ? byIndex.get(l.matteParent) : (byIndex.get(l.index - 1) ?? comp.layers[i - 1]);
-      if (matte && slotOf(matte)) err(`${at}.matteType`, `${who}: a slot cannot be a matte source`);
+      if (matte && hostsSlots(anim, matte)) err(`${at}.matteType`, `${who}: ${slotOf(matte) ? 'a slot' : 'a precomp with a slot inside'} cannot be a matte source`);
       const slot = slotOf(l);
+      if (!slot && hostsSlots(anim, l)) {
+        // The app's content cannot be cut by a mask or matte.
+        if (l.masks.length) err(`${at}.masks`, `${who}: a precomp with a slot inside cannot have masks`);
+        if (l.matteType !== S.MatteType.None) err(`${at}.matteType`, `${who}: a precomp with a slot inside cannot have a matte`);
+        if (l.isMatteSource) err(`${at}.isMatteSource`, `${who}: a precomp with a slot inside cannot be a matte source`);
+      }
       if (slot) {
         const key = slotKey(l);
-        if (owner || comp.path !== 'layers') err(`${at}.type`, `${who}: slots can only be in the root composition for now, not in a precomp`);
         if (!key) err(`${at}.id`, `${who}: a slot needs an "id" or "name" for the app to fill it by`);
         else if (comp.layers.some((o, j) => j < i && slotOf(o) && slotKey(o) === key)) err(`${at}.id`, `${who}: two slots are called "${key}"`);
         if (!(slot.width > 0 && slot.height > 0)) err(`${at}.width`, `${who}: a slot needs a width and a height above 0`);
@@ -88,7 +93,7 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
         if (l.matteType !== S.MatteType.None) err(`${at}.matteType`, `${who}: a slot cannot have a matte`);
         if (l.isMatteSource) err(`${at}.isMatteSource`, `${who}: a slot cannot be a matte source`);
         if (l.blendMode !== S.BlendMode.Normal) err(`${at}.blendMode`, `${who}: a slot cannot have a blend mode`);
-      } else if (!owner && l.blendMode !== S.BlendMode.Normal && comp.layers.slice(i + 1).some((o) => slotOf(o))) {
+      } else if (l.blendMode !== S.BlendMode.Normal && !hostsSlots(anim, l) && comp.layers.slice(i + 1).some((o) => hostsSlots(anim, o))) {
         warn(`${at}.blendMode`, `${who}: it is above a slot, so it only blends with the layers drawn since that slot`);
       }
       const il = imageOf(l);

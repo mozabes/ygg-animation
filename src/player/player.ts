@@ -61,7 +61,7 @@ export interface PlayerOptions extends ImageSources {
 export interface YggPlayer {
   /** The canvas drawn to. When the player was given an element instead, the bottom canvas it made there. */
   canvas: HTMLCanvasElement;
-  /** The file's slots, bottom first. Fill a slot by putting content in its `element`. */
+  /** The file's slots, including those inside precomps, bottom first. Fill one by putting content in its `element`. */
   readonly slots: readonly PlayerSlot[];
   /** Resolves once images and embedded fonts have loaded (the first frames draw without them). */
   ready: Promise<void>;
@@ -158,9 +158,8 @@ export function createPlayer(target: HTMLCanvasElement | HTMLElement, data: Uint
 export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElement, anim: AnimationT, options: PlayerOptions = {}): YggPlayer {
   checkSupported(anim);
   const stage: Stage | null = 'getContext' in target ? null : createStage(target, anim);
-  const canvas = stage ? stage.runs[0].canvas : (target as HTMLCanvasElement);
+  const canvas = stage ? stage.canvases[0] : (target as HTMLCanvasElement);
   const ctx = canvas.getContext('2d') as Ctx2D;
-  const surfaces = stage?.runs.map((r) => ({ ...r, ctx: r.canvas.getContext('2d') as Ctx2D }));
   // Device pixels to CSS pixels, for the slot boxes.
   let cssX = 1;
   let cssY = 1;
@@ -322,7 +321,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     const h = Math.max(1, Math.round(cssH * dpr));
     // Only touch the backing store when it changes; assigning width clears and resets the context.
     let resized = w !== env.width || h !== env.height;
-    for (const { canvas: c } of surfaces ?? [{ canvas }]) {
+    for (const c of stage?.canvases ?? [canvas]) {
       if (c.width !== w) resized = !!(c.width = w);
       if (c.height !== h) resized = !!(c.height = h);
     }
@@ -351,9 +350,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     const frame = Math.min(f, anim.outPoint - 1e-4);
     if (!stage) return renderFrame(ctx, env, base, frame);
     // Every surface and slot box is updated here, in one task, so they stay in step.
-    const open = openFrame(env, base, frame);
-    for (const s of surfaces!) open.draw(s.ctx, s.from, s.to);
-    stage.place(open, cssX, cssY);
+    stage.draw(openFrame(env, base, frame), cssX, cssY);
   }
 
   function tick(now: number) {
