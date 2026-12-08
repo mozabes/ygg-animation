@@ -57,7 +57,8 @@
     "bench:render": "node bench/render.mjs samples/showcase",
     "prepare": "npm run build && npm run build:cli",
     "check:bindings": "node scripts/check-bindings.mjs",
-    "check:slots": "node scripts/check-slots.mjs"
+    "check:slots": "node scripts/check-slots.mjs",
+    "check:gpu": "node scripts/check-gpu.mjs"
   },
   "dependencies": {
     "flatbuffers": "^24.3.25"

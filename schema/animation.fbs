@@ -555,6 +555,14 @@ table TextPath {
 /// Draws nothing; exists to be a parent.
 table NullLayer {}
 
+/// What the app puts in a slot.
+enum SlotKind : byte {
+  /// Its own UI (DOM elements), in the box.
+  Element = 0,
+  /// WebGPU drawing, on a surface over the whole picture: the box places it but does not clip it.
+  Gpu = 1
+}
+
 /// A place in the layer stack for content the app supplies: a box from (0, 0) to (width, height) in layer
 /// space. The layers below and above it are drawn on separate surfaces. A slot nothing fills draws nothing.
 /// The app addresses it by the layer's `id`, or its `name` when that is empty. It has no masks, matte or
@@ -563,6 +571,7 @@ table NullLayer {}
 table SlotLayer {
   width: float;
   height: float;
+  kind: SlotKind = Element;
 }
 
 union LayerContent {

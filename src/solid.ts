@@ -36,7 +36,7 @@ export interface YggAnimationProps extends YggControllerOptions {
 
 const KEYS = [
   'src', 'animation', 'autoplay', 'loop', 'speed', 'direction', 'segment', 'marker', 'fit', 'subframes', 'expressions',
-  'cache', 'dpr', 'overrides', 'images', 'imageBase', 'imageLoader', 'onReady', 'onLoop', 'onComplete', 'onFrame', 'onError',
+  'cache', 'dpr', 'overrides', 'images', 'gpu', 'gpuDevice', 'onGpuError', 'imageBase', 'imageLoader', 'onReady', 'onLoop', 'onComplete', 'onFrame', 'onError',
 ] as const;
 
 const Canvas = /* @__PURE__ */ dynamic(() => 'canvas' as const);
@@ -44,7 +44,7 @@ const Div = /* @__PURE__ */ dynamic(() => 'div' as const);
 
 export function YggAnimation(props: YggAnimationProps): JSX.Element {
   let surface: HTMLElement | undefined;
-  const slotted = untrack(() => props.slots !== undefined);
+  const slotted = untrack(() => props.slots !== undefined || props.gpu != null);
   const [boxes, setBoxes] = createSignal<readonly PlayerSlot[]>([], { ownedWrite: true });
   let controller: YggController | undefined;
   // Reading each prop here is what makes the effect below follow it.

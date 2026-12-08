@@ -72,6 +72,8 @@ string, never a hash, and sets it before loading).
 - `src/player/stage.ts`: slot layers. Given an element, the player cuts compositions at each slot into canvases
   and boxes, with a group for each precomp that has a slot inside. `npm run build && npm run check:slots` after
   touching it or `YggStage`; `check:bindings` fills slots from the element, Vue, Solid and Svelte.
+- `src/player/gpu.ts`: GPU slots (the app's WebGPU drawing) and `shaderSlot`. `npm run build && npm run check:gpu`.
+  The library has no WebGPU type dependency: public types borrow the app's.
 - `src/player/text.ts`: text layers (layout, animators). `bindings.ts`: property slots, overrides.
   `expressions.ts`: AE expression runtime. `bake.ts`: expressions to keyframes.
   `analysis.ts`: static-layer analysis and cost model; `render.ts` `drawCached` uses it.
@@ -99,6 +101,7 @@ npm run golden       # with dev running: player output vs golden/*.png; `node sc
 npm run storybook    # :6006
 npm run check:bindings   # after npm run build: element, Vue, Svelte, Solid in a real browser
 npm run check:slots      # after npm run build: slot placement, order, clicks and React state in a real browser
+npm run check:gpu        # after npm run build: GPU slots in a browser with WebGPU
 npm run generate:samples
 npm run bench:calibrate  # with dev running: the numbers for COST in src/player/analysis.ts
 FLUSH=gpu npm run bench:render   # with dev running: against lottie-web on the GPU canvas (the site's numbers)

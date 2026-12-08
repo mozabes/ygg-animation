@@ -220,6 +220,11 @@ isolated, composited with the layer's opacity and blend mode, and clipped to its
 or matte and is not a matte source. Each use of a precomp has its own boxes, told apart by the path of precomp
 layers to them (`id`, else `name`, else `#index`, joined with `/`).
 
+A slot's `kind` says what goes in it. `Element`: the host's UI, in the box. `Gpu`: the host's GPU drawing, on a
+transparent surface the size of the picture; the layer's matrix places it (it is the model matrix) and does not
+clip it. The surface is composited with the layer's opacity, premultiplied, normal blending. It gets the time of
+the composition the slot is in.
+
 A reader with nowhere to put host content leaves the slots empty.
 
 `stage.ts`, `render.ts: openFrame`. Checked by `scripts/check-slots.mjs` against the same box drawn as a solid.

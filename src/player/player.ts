@@ -14,6 +14,7 @@ import { embeddedFonts } from './text.js';
 import { createLayerCache, clearLayerCache, openFrame, renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
 import { createStage, unhostedSlots, type PlayerSlot, type Stage } from './stage.js';
 export type { PlayerSlot } from './stage.js';
+import { sharedGpuDevice, type GpuDevice, type GpuErrorHandler, type GpuSlotContent } from './gpu.js';
 
 // ─── Types ───────────────────────────────────────────────────────────────
 
@@ -56,6 +57,15 @@ export interface PlayerOptions extends ImageSources {
    * (slightly softer); false turns caching off.
    */
   cache?: 'exact' | 'fast' | false;
+  /**
+   * WebGPU drawing for the file's GPU slots, by slot path or name (see `shaderSlot`). Needs the player to
+   * have been given an element rather than a canvas.
+   */
+  gpu?: Record<string, GpuSlotContent> | null;
+  /** Draw GPU slots with this device instead of the page's shared one. */
+  gpuDevice?: GpuDevice;
+  /** A GPU slot cannot be drawn (no WebGPU, a shader that does not compile, an exception). Default: logged. */
+  onGpuError?: GpuErrorHandler;
 }
 
 export interface YggPlayer {
@@ -86,6 +96,8 @@ export interface YggPlayer {
   read(layer: string, path: string, frame?: number): unknown;
   /** What the layer cache holds right now (for tuning and tests). */
   stats(): { cachedLayers: number; cacheBytes: number; builds: number; hits: number; gaveUp: number };
+  /** Replace what draws the GPU slots (null: nothing) and redraw. Resolves once they can draw. */
+  setGpuSlots(content: Record<string, GpuSlotContent> | null): Promise<void>;
   /** Replace the property overrides (pass null to clear) and redraw. */
   setOverrides(overrides: Overrides | null): void;
   /**
@@ -157,7 +169,11 @@ export function createPlayer(target: HTMLCanvasElement | HTMLElement, data: Uint
 
 export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElement, anim: AnimationT, options: PlayerOptions = {}): YggPlayer {
   checkSupported(anim);
-  const stage: Stage | null = 'getContext' in target ? null : createStage(target, anim);
+  const onGpuError: GpuErrorHandler =
+    options.onGpuError ?? ((e, slot) => console.warn(`ygg-animation: GPU slot${slot ? ` "${slot.path}"` : ''}: ${e.message}`));
+  const stage: Stage | null = 'getContext' in target ? null : createStage(target, anim, onGpuError);
+  let gpuContent = options.gpu ?? null;
+  let device: GpuDevice | null = null;
   const canvas = stage ? stage.canvases[0] : (target as HTMLCanvasElement);
   const ctx = canvas.getContext('2d') as Ctx2D;
   // Device pixels to CSS pixels, for the slot boxes.
@@ -203,14 +219,37 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
   // The first frame is drawn below, at once. Draw it again only if something it lacked has arrived:
   // on a scene with thousands of layers an unneeded redraw costs more than the first one.
   const fonts = embeddedFonts(anim);
-  const ready = Promise.all([store.loadAll(), fonts]).then(() => {
+  const loaded = Promise.all([store.loadAll(), fonts]).then(() => {
     if (!destroyed && (fonts || store.loaded.size > 0)) draw();
   });
+
+  /** Hand the GPU slots their content, getting a device first if any has some. */
+  async function connectGpu(): Promise<void> {
+    if (!stage || destroyed) return;
+    const content = gpuContent;
+    if (!stage.setGpu(content, device) || device) return;
+    try {
+      const got = await (options.gpuDevice ?? sharedGpuDevice());
+      if (destroyed || device) return;
+      device = got;
+      // A lost device takes its pipelines with it: start again on a new one, unless it was destroyed on purpose.
+      void (got as { lost?: Promise<{ reason: string }> }).lost?.then((info) => {
+        if (destroyed || device !== got) return;
+        device = null;
+        stage.setGpu(gpuContent, null);
+        if (info.reason !== 'destroyed' && !options.gpuDevice) void connectGpu();
+      });
+      stage.setGpu(gpuContent, device);
+      draw();
+    } catch (e) {
+      if (!destroyed) onGpuError(e as Error, null);
+    }
+  }
 
   const player: YggPlayer = {
     canvas,
     slots: stage?.slots ?? unhostedSlots(anim),
-    ready,
+    ready: loaded,
     speed: options.speed ?? 1,
     direction: options.direction ?? 1,
     loop: options.loop ?? true,
@@ -270,6 +309,13 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     setImage: (id, source) => store.set(id, source),
     imageIds: store.ids,
 
+    async setGpuSlots(content) {
+      gpuContent = content;
+      const connected = connectGpu();
+      draw();
+      await connected;
+    },
+
     setOverrides(overrides) {
       if (!overrides && !env.bindings) return;
       ensureBindings().setOverrides(overrides);
@@ -321,7 +367,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     const h = Math.max(1, Math.round(cssH * dpr));
     // Only touch the backing store when it changes; assigning width clears and resets the context.
     let resized = w !== env.width || h !== env.height;
-    for (const c of stage?.canvases ?? [canvas]) {
+    for (const c of stage?.surfaces ?? [canvas]) {
       if (c.width !== w) resized = !!(c.width = w);
       if (c.height !== h) resized = !!(c.height = h);
     }
@@ -350,7 +396,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     const frame = Math.min(f, anim.outPoint - 1e-4);
     if (!stage) return renderFrame(ctx, env, base, frame);
     // Every surface and slot box is updated here, in one task, so they stay in step.
-    stage.draw(openFrame(env, base, frame), cssX, cssY);
+    stage.draw(openFrame(env, base, frame), { x: cssX, y: cssY, base, width: env.width, height: env.height, frameRate: anim.frameRate });
   }
 
   function tick(now: number) {
@@ -387,6 +433,9 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
   observer?.observe(target);
 
   measure();
+  if (gpuContent) {
+    player.ready = Promise.all([loaded, connectGpu()]).then(() => {});
+  }
   draw();
   if (options.autoplay) player.play();
   return player;

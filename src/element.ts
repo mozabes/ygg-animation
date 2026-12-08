@@ -11,6 +11,8 @@
  * `playMarker`, `read`. Events: `ready`, `loop`, `complete`, `error`. Style it like an `<img>`: it is
  * a block that takes the animation's aspect ratio; the canvas is `::part(canvas)`.
  *
+ * GPU slots are filled through the `gpu` property.
+ *
  * For a file with slots, a child with `slot="card"` fills the slot called card:
  *
  *   <ygg-animation src="/anim.yggab" autoplay><my-chart slot="card"></my-chart></ygg-animation>
@@ -37,6 +39,7 @@ export class YggAnimationElement extends Base {
   private controller!: YggController;
   private _animation: AnimationT | null = null;
   private _overrides: Overrides | null = null;
+  private _gpu: YggControllerOptions['gpu'] = null;
 
   constructor() {
     super();
@@ -79,6 +82,15 @@ export class YggAnimationElement extends Base {
   set overrides(o: Overrides | null) {
     this._overrides = o;
     this.controller.setOverrides(o);
+  }
+
+  /** WebGPU drawing for the file's GPU slots, by name or path. */
+  get gpu(): YggControllerOptions['gpu'] {
+    return this._gpu;
+  }
+  set gpu(content: YggControllerOptions['gpu']) {
+    this._gpu = content;
+    this.controller.setGpuSlots(content);
   }
 
   get autoplay(): boolean {
@@ -221,12 +233,14 @@ export class YggAnimationElement extends Base {
       expressions: this.expressions,
       cache: cache === 'false' ? false : cache === 'fast' ? 'fast' : 'exact',
       overrides: this._overrides,
+      gpu: this._gpu,
       onSlots: (slots) => {
         // A child with slot="name" (or slot="precomp/name") is shown in that box, by the browser's own slotting.
         for (const s of slots) {
+          if (!s.element) continue;
           const byPath = Object.assign(document.createElement('slot'), { name: s.path });
           if (s.path !== s.name) byPath.append(Object.assign(document.createElement('slot'), { name: s.name }));
-          s.element!.append(byPath);
+          s.element.append(byPath);
         }
       },
       onReady: () => emit('ready'),

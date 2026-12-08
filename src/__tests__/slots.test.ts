@@ -17,8 +17,15 @@ describe('slot layers', () => {
     expect(anim.requiredFeatures).toEqual([Feature.Slots]);
     const back = deserialize(packAnimation(anim));
     expect(slotOf(back.layers[0])).toMatchObject({ width: 80, height: 40 });
-    expect(unhostedSlots(back)).toEqual([{ name: 'card', path: 'card', width: 80, height: 40, element: null }]);
+    expect(unhostedSlots(back)).toEqual([{ kind: 'element', name: 'card', path: 'card', width: 80, height: 40, element: null }]);
     expect(writeYgga(back)).toMatchObject({ layers: [{ type: 'slot', width: 80, height: 40 }] });
+  });
+
+  it('say when they are for WebGPU', () => {
+    const anim = deserialize(packAnimation(parseYgga(doc({ ...slot, kind: 'gpu' }))));
+    expect(anim.requiredFeatures).toEqual([Feature.Slots]);
+    expect(unhostedSlots(anim)[0].kind).toBe('gpu');
+    expect(writeYgga(anim)).toMatchObject({ layers: [{ type: 'slot', kind: 'gpu' }] });
   });
 
   it('are addressed by id, else name', () => {

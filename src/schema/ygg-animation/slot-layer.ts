@@ -4,13 +4,15 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { SlotKind } from '../ygg-animation/slot-kind.js';
 
 
 /**
  * A place in the layer stack for content the app supplies: a box from (0, 0) to (width, height) in layer
  * space. The layers below and above it are drawn on separate surfaces. A slot nothing fills draws nothing.
  * The app addresses it by the layer's `id`, or its `name` when that is empty. It has no masks, matte or
- * blend mode, cannot be a matte source, and belongs to the root composition.
+ * blend mode and cannot be a matte source. It may be in the root composition or any precomp; a precomp
+ * layer with a slot somewhere inside likewise has no masks or matte and is not a matte source.
  */
 export class SlotLayer implements flatbuffers.IUnpackableObject<SlotLayerT> {
   bb: flatbuffers.ByteBuffer|null = null;
@@ -40,8 +42,13 @@ height():number {
   return offset ? this.bb!.readFloat32(this.bb_pos + offset) : 0.0;
 }
 
+kind():SlotKind {
+  const offset = this.bb!.__offset(this.bb_pos, 8);
+  return offset ? this.bb!.readInt8(this.bb_pos + offset) : SlotKind.Element;
+}
+
 static startSlotLayer(builder:flatbuffers.Builder) {
-  builder.startObject(2);
+  builder.startObject(3);
 }
 
 static addWidth(builder:flatbuffers.Builder, width:number) {
@@ -52,22 +59,28 @@ static addHeight(builder:flatbuffers.Builder, height:number) {
   builder.addFieldFloat32(1, height, 0.0);
 }
 
+static addKind(builder:flatbuffers.Builder, kind:SlotKind) {
+  builder.addFieldInt8(2, kind, SlotKind.Element);
+}
+
 static endSlotLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
 }
 
-static createSlotLayer(builder:flatbuffers.Builder, width:number, height:number):flatbuffers.Offset {
+static createSlotLayer(builder:flatbuffers.Builder, width:number, height:number, kind:SlotKind):flatbuffers.Offset {
   SlotLayer.startSlotLayer(builder);
   SlotLayer.addWidth(builder, width);
   SlotLayer.addHeight(builder, height);
+  SlotLayer.addKind(builder, kind);
   return SlotLayer.endSlotLayer(builder);
 }
 
 unpack(): SlotLayerT {
   return new SlotLayerT(
     this.width(),
-    this.height()
+    this.height(),
+    this.kind()
   );
 }
 
@@ -75,20 +88,23 @@ unpack(): SlotLayerT {
 unpackTo(_o: SlotLayerT): void {
   _o.width = this.width();
   _o.height = this.height();
+  _o.kind = this.kind();
 }
 }
 
 export class SlotLayerT implements flatbuffers.IGeneratedObject {
 constructor(
   public width: number = 0.0,
-  public height: number = 0.0
+  public height: number = 0.0,
+  public kind: SlotKind = SlotKind.Element
 ){}
 
 
 pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   return SlotLayer.createSlotLayer(builder,
     this.width,
-    this.height
+    this.height,
+    this.kind
   );
 }
 }

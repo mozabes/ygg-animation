@@ -98,6 +98,9 @@ height, no masks, matte or blend mode; and no masks or matte on a precomp layer 
 Vue named slots, Solid `slots`, Svelte `data-slot` children, `<ygg-animation>` `slot="..."` children, or
 `player.slots`); a slot nothing fills stays empty.
 
+A GPU slot (`"kind": "gpu"`) is drawn by the app with WebGPU instead, usually a shader over the box. The file
+only says where and when it is; the shader lives in the app (`shaderSlot` in `ygg-animation`).
+
 ## Where the details are
 
 - Every field, with defaults, and tested examples:

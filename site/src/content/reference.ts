@@ -34,7 +34,7 @@ const SUMMARY: Record<string, string> = {
   precompLayer: 'Another animation from the precomps list, drawn inside this layer (type "precomp").',
   textLayer: 'Text drawn from glyph outlines (type "text").',
   nullLayer: 'Draws nothing; exists to be a parent (type "null").',
-  slotLayer: 'A box in the layer stack that the app fills with its own content (type "slot"), addressed by the layer\'s id or name. May be inside precomps; no masks, mattes or blend mode.',
+  slotLayer: 'A box in the layer stack that the app fills with its own content (type "slot"), addressed by the layer\'s id or name. Its kind is element (UI) or gpu (WebGPU drawing). May be inside precomps; no masks, mattes or blend mode.',
   transform: 'The five controls every layer or group has, written inline on the layer, group, repeater or text animator that owns them.',
   mask: 'A path that cuts the layer it is on.',
   group: 'Shapes bundled with their paint, with their own transform.',

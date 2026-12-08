@@ -2,6 +2,7 @@ import React, { useRef, useEffect, useState, useMemo, useContext, createContext,
 import { createPortal } from 'react-dom';
 import type { Overrides } from './bindings.js';
 import type { ImageInput } from './images.js';
+import type { GpuSlotContent } from './gpu.js';
 import { createPlayer, createPlayerFromAnimation, type PlayerOptions, type PlayerSlot, type YggPlayer } from './player.js';
 import type { AnimationT } from '../schema/ygg-animation.js';
 
@@ -52,7 +53,7 @@ interface PlayerProviderProps {
   anim?: AnimationT | null;
   autoplay?: boolean;
   /** Passed through to the player (loop, speed, segment, fit, ...). */
-  options?: Omit<PlayerOptions, 'autoplay' | 'overrides' | 'images'>;
+  options?: Omit<PlayerOptions, 'autoplay' | 'overrides' | 'images' | 'gpu'>;
   /**
    * Property overrides: layer id (or name) -> property path -> value or `(base, { frame, time }) => value`.
    * Changing this prop updates the picture without recreating the player, so it is cheap to drive
@@ -203,7 +204,13 @@ const NO_SLOTS: readonly PlayerSlot[] = [];
  *
  *   <YggStage slots={{ card: <Chart /> }} style={{ width: 640 }} />
  */
-export function YggStage({ slots, style, className }: { slots?: Record<string, React.ReactNode>; style?: React.CSSProperties; className?: string }) {
+export function YggStage({ slots, gpu, style, className }: {
+  slots?: Record<string, React.ReactNode>;
+  /** WebGPU drawing for the file's GPU slots (see `shaderSlot`). Define each outside the render: a new one starts over. */
+  gpu?: Record<string, GpuSlotContent> | null;
+  style?: React.CSSProperties;
+  className?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const ctx = usePlayerContext();
   const [hosted, setHosted] = useState(NO_SLOTS);
@@ -219,6 +226,10 @@ export function YggStage({ slots, style, className }: { slots?: Record<string, R
       ctx.registerCanvas(null);
     };
   }, [ctx]);
+
+  useEffect(() => {
+    void ctx.getPlayer()?.setGpuSlots(gpu ?? null);
+  }, [ctx, gpu, hosted]);
 
   return (
     <>

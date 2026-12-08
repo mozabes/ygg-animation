@@ -64,7 +64,8 @@ const needsRebuild = (a: YggOptions, b: YggOptions) =>
   (a.cache ?? 'exact') !== (b.cache ?? 'exact') ||
   (a.subframes ?? true) !== (b.subframes ?? true) ||
   a.dpr !== b.dpr ||
-  a.imageBase !== b.imageBase;
+  a.imageBase !== b.imageBase ||
+  a.gpuDevice !== b.gpuDevice;
 
 export interface YggController {
   /** The underlying player, once the animation has loaded. */
@@ -81,6 +82,7 @@ export interface YggController {
   seek(frame: number): void;
   playMarker(name: string): boolean;
   setOverrides(overrides: Overrides | null): void;
+  setGpuSlots(content: YggOptions['gpu']): void;
   read(layer: string, path: string, frame?: number): unknown;
   /** Release the player and observers. `start()` may be called again. */
   destroy(): void;
@@ -147,6 +149,9 @@ export function createController(target: YggTarget, initial: YggControllerOption
         images: options.images,
         imageBase: options.imageBase,
         imageLoader: options.imageLoader,
+        gpu: options.gpu,
+        gpuDevice: options.gpuDevice,
+        onGpuError: options.onGpuError ?? ((e) => fail(e)),
       });
       player = made;
       if (made.slots.length) options.onSlots?.(made.slots);
@@ -212,6 +217,7 @@ export function createController(target: YggTarget, initial: YggControllerOption
       for (const id of new Set([...Object.keys(prev.images ?? {}), ...Object.keys(options.images ?? {})])) {
         if (options.images?.[id] !== prev.images?.[id]) void p.setImage(id, options.images?.[id] ?? null);
       }
+      if ((options.gpu ?? null) !== (prev.gpu ?? null)) void p.setGpuSlots(options.gpu ?? null);
       if (options.marker && options.marker !== prev.marker && p.playMarker(options.marker)) wantsPlay = true;
     },
     play,
@@ -234,6 +240,10 @@ export function createController(target: YggTarget, initial: YggControllerOption
     setOverrides(overrides) {
       options = { ...options, overrides };
       player?.setOverrides(overrides);
+    },
+    setGpuSlots(gpu) {
+      options = { ...options, gpu };
+      void player?.setGpuSlots(gpu ?? null);
     },
     read(layer, path, frame) {
       return player?.read(layer, path, frame);

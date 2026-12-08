@@ -92,8 +92,15 @@ writeFileSync(path.join(app, 'public/s.ygga'), JSON.stringify({
     { type: 'precomp', name: 'deck', refId: 'deck', position: [20, 10] },
     { type: 'solid', width: 200, height: 100, color: '#101820' },
   ],
-  precomps: [{ id: 'deck', layers: [{ type: 'slot', name: 'card', width: 40, height: 30, position: [30, 20] }] }],
+  precomps: [{ id: 'deck', layers: [
+    { type: 'slot', name: 'card', width: 40, height: 30, position: [30, 20] },
+    { type: 'slot', kind: 'gpu', name: 'glow', width: 40, height: 30, position: [100, 20] },
+  ] }],
 }));
+const gpu = `
+import { shaderSlot } from 'ygg-animation';
+const gpu = { glow: shaderSlot('@fragment fn fs(in: VertexOut) -> @location(0) vec4f { return vec4f(0.0, 1.0, 0.0, 1.0); }') };
+`;
 // A button that counts its clicks, filling the box.
 const button = `
 const button = () => {
@@ -103,33 +110,34 @@ const button = () => {
   return b;
 };
 `;
-put('element-slots.js', `${common}${button}
+put('element-slots.js', `${common}${button}${gpu}
 import 'ygg-animation/element';
 const el = document.createElement('ygg-animation');
 el.addEventListener('error', note('error'));
 el.src = '/s.ygga'; el.autoplay = true; el.loop = true;
 el.append(Object.assign(button(), { slot: 'card' }));
+el.gpu = gpu;
 document.getElementById('app').append(el);
 window.set = (p) => Object.assign(el, p);
 window.unmount = () => el.remove();
 `);
-put('vue-slots.js', `${common}
+put('vue-slots.js', `${common}${gpu}
 import { createApp, h, reactive, ref } from 'vue';
 import { YggAnimation } from 'ygg-animation/vue';
 const props = reactive({ src: '/s.ygga', autoplay: true, loop: true });
 const Card = { setup() { const n = ref(0); return () => h('button', { id: 'card', 'data-n': n.value, onClick: () => n.value++, style: 'display:block;width:100%;height:100%;border:0;padding:0' }); } };
-const app = createApp({ render: () => h(YggAnimation, { ...props, class: 'mine', onError: note('error') }, { 'deck/card': () => h(Card) }) });
+const app = createApp({ render: () => h(YggAnimation, { ...props, gpu, class: 'mine', onError: note('error') }, { 'deck/card': () => h(Card) }) });
 app.mount('#app');
 window.set = (p) => Object.assign(props, p);
 window.unmount = () => app.unmount();
 window.extra = () => !!document.querySelector('div.mine');
 `);
-put('solid-slots.js', `${common}${button}
+put('solid-slots.js', `${common}${button}${gpu}
 import { createComponent, createSignal } from 'solid-js';
 import { render } from '@solidjs/web';
 import { YggAnimation } from 'ygg-animation/solid';
 const [src, setSrc] = createSignal('/s.ygga');
-const live = { autoplay: true, loop: true, onError: note('error'), slots: { card: button } };
+const live = { autoplay: true, loop: true, gpu, onError: note('error'), slots: { card: button } };
 Object.defineProperty(live, 'src', { enumerable: true, get: () => src() });
 const dispose = render(() => createComponent(YggAnimation, live), document.getElementById('app'));
 window.set = (p) => setSrc(p.src);
@@ -137,13 +145,15 @@ window.unmount = () => dispose();
 `);
 put('Slots.svelte', `<script>
   import { ygg } from 'ygg-animation/svelte';
+  import { shaderSlot } from 'ygg-animation';
+  const gpu = { glow: shaderSlot('@fragment fn fs(in: VertexOut) -> @location(0) vec4f { return vec4f(0.0, 1.0, 0.0, 1.0); }') };
   let src = $state('/s.ygga');
   let shown = $state(true);
   let n = $state(0);
   window.set = (p) => (src = p.src);
   window.unmount = () => (shown = false);
 </script>
-{#if shown}<div use:ygg={{ src, autoplay: true, loop: true, onError: () => window.log.push('error') }}>
+{#if shown}<div use:ygg={{ src, gpu, autoplay: true, loop: true, onError: () => window.log.push('error') }}>
   <div data-slot="card" style="width: 100%; height: 100%"><button id="card" data-n={n} onclick={() => n++} style="display:block;width:100%;height:100%;border:0;padding:0" aria-label="card"></button></div>
 </div>{/if}
 `);
@@ -173,7 +183,11 @@ const config = {
 await build(config);
 const server = await preview({ ...config, preview: { port: 5199, strictPort: true } });
 
-const browser = await puppeteer.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium', headless: true });
+const browser = await puppeteer.launch({
+  executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium',
+  headless: true,
+  args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan'], // for the GPU slot
+});
 let failed = 0;
 for (const name of NAMES) {
   const page = await browser.newPage();
@@ -242,7 +256,23 @@ for (const name of SLOTTED) {
   };
   const clicked = (n) => page.waitForFunction((n) => document.getElementById('card')?.dataset.n === n, { timeout: 5000 }, n).then(() => true, () => false);
 
+  // The GPU slot's box is at (120, 30) in the composition: look at its middle.
+  const glowing = async () => {
+    for (let tries = 0; tries < 50; tries++) {
+      const at = await page.evaluate(() => document.getElementById('app').getBoundingClientRect().toJSON());
+      const shot = await page.screenshot({ clip: { x: at.x + 210, y: at.y + 67, width: 1, height: 1 }, encoding: 'base64' });
+      const [r, g] = await page.evaluate(async (s) => {
+        const c = new OffscreenCanvas(1, 1).getContext('2d');
+        c.drawImage(await createImageBitmap(await (await fetch(`data:image/png;base64,${s}`)).blob()), 0, 0);
+        return [...c.getImageData(0, 0, 1, 1).data];
+      }, shot);
+      if (g > 240 && r < 20) return true;
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    return false;
+  };
   check('shows the content in its box', await wait(placed));
+  check('draws the GPU slot', await glowing());
   await click();
   check('the content is clickable', await clicked('1'));
   if (name === 'vue-slots') check('class goes to the element', await page.evaluate(() => window.extra()));
@@ -251,6 +281,7 @@ for (const name of SLOTTED) {
   check('a file without the slot hides the content', await wait(() => !document.getElementById('card')?.checkVisibility({ visibilityProperty: true })));
   await page.evaluate(() => window.set({ src: '/s.ygga' }));
   check('and it comes back with the slot', await wait(placed));
+  check('and so does the GPU slot', await glowing());
   await page.evaluate(() => (window.before = Number(document.getElementById('card').dataset.n)));
   await click();
   check('still clickable', await wait(() => Number(document.getElementById('card').dataset.n) === window.before + 1));

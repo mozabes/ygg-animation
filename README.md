@@ -269,7 +269,51 @@ rectangle all apply to your content.
   masks or matte either, since neither can cut your content.
 - On a canvas (`YggCanvas`, `createPlayer(canvas, ...)`, or a Vue, Solid or Svelte binding given no content)
   the file plays with its slots empty.
-- The Rust runtime plays these files with slots empty; its scene lists where each one is (`Scene::slots`).
+- The Rust runtime plays these files with slots empty; its scene lists where each one is (`Scene::slots`), and a
+  host can draw GPU slots through `ygg-wgpu`'s `set_slot_painter`.
+
+### GPU slots
+
+With `"kind": "gpu"` the slot is drawn with WebGPU, by the app. Fill its box with a fragment shader:
+
+```ts
+import { shaderSlot } from 'ygg-animation';
+
+// Define it once, outside any render function: a new one starts over.
+const glow = shaderSlot(`@fragment fn fs(in: VertexOut) -> @location(0) vec4f {
+  let a = 0.5 + 0.5 * sin(slot.time * 3.0 + in.uv.x * 6.0);
+  return vec4f(in.uv * a, a, a);   // premultiplied alpha
+}`);
+```
+
+The shader gets `in.uv` across the box and the uniform `slot`: `time` (seconds), `frame`, `size`, `resolution`,
+`model`, `view`, `projection` and `params` (16 numbers from the `params` option, read each frame).
+
+For your own geometry, passes or compute, write the content yourself. It is called once per slot to set up, and
+returns what draws a frame:
+
+```ts
+const scene: GpuSlotContent = ({ device, format }) => {
+  const pipeline = makePipeline(device, format);
+  return ({ encoder, target, projection, view, model, time }) => {
+    const pass = encoder.beginRenderPass({ colorAttachments: [{ view: target, loadOp: 'clear', storeOp: 'store' }] });
+    // projection * view * model puts layer-space points where the slot layer is
+    pass.end();
+  };
+};
+```
+
+Hand it over by slot name or path: `<YggStage gpu={{ glow }} />`, the `gpu` prop in Vue and Solid, the `gpu`
+option of the Svelte action and of `createPlayer(element, ...)`, or the element's `gpu` property.
+
+- Each GPU slot has a canvas over the whole picture. The box places it and does not clip it.
+- The layer's opacity and timing, and the opacity, blend mode and clip of precomps around it, are applied for you.
+- `time` is that of the composition the slot is in. Draw from it, not from the clock, so seeking works.
+- Players share one device (`sharedGpuDevice()`), or take yours (`gpuDevice`).
+- Without WebGPU, or if a shader does not compile or a draw throws, the slot stays empty, `onGpuError` says why
+  and the rest plays on.
+- A slot cannot read the layers under it. `view` is the identity until files have cameras.
+- `npm run check:gpu` checks this in a browser. Only Chromium on Linux has been tried.
 
 ## Property overrides
 

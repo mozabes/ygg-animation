@@ -4,6 +4,8 @@
  */
 export { createPlayer, createPlayerFromAnimation, decode, deserialize } from './player/player.js';
 export type { YggPlayer, PlayerOptions, PlayerSlot, Fit, ImageInput } from './player/player.js';
+export { shaderSlot, sharedGpuDevice, SHADER_PRELUDE } from './player/gpu.js';
+export type { GpuSlotContent, GpuSlotSetup, GpuSlotFrame, GpuDraw, ShaderSlotOptions, GpuDevice } from './player/gpu.js';
 export { renderFrame, SurfacePool, transformMatrix } from './player/render.js';
 export type { RenderEnv, Ctx2D } from './player/render.js';
 export { Mat2D } from './player/matrix.js';

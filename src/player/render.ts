@@ -344,6 +344,8 @@ export interface Placement {
  * is drawn.
  */
 export interface OpenFrame {
+  /** This composition's own time, in frames. */
+  readonly frame: number;
   draw(ctx: Ctx2D, from: number, to: number): void;
   place(layer: LayerT): Placement;
   /** The inside of a precomp layer, at its own time and in its place. null if it has no composition. */
@@ -353,6 +355,7 @@ export interface OpenFrame {
 export function openFrame(env: RenderEnv, base: Mat2D, frame: number, layers: LayerT[] = env.anim.layers): OpenFrame {
   const comp = makeComp(env, base, layers, frame);
   return {
+    frame,
     draw(ctx, from, to) {
       clearSurface(ctx, env);
       for (let i = to - 1; i >= from; i--) renderLayer(ctx, env, comp, comp.layers[i], 1, false);
