@@ -198,6 +198,11 @@ export function holdsStill(env: AnalysisEnv, layer: LayerT): boolean {
   return result;
 }
 
+/** Does a layer's transform (opacity included) change from frame to frame? */
+export function transformMoves(env: AnalysisEnv, layer: LayerT): boolean {
+  return containsAnimation(layer.transform) || !!env.bindings?.isDynamic(layer);
+}
+
 /** Should a static layer with this direct cost and this box be cached? */
 export function worthCaching(cost: number, boxPixels: number): boolean {
   return cost > (COST.blit + boxPixels * COST.blitPerPixel) * 1.5;

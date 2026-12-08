@@ -49,7 +49,7 @@ import {
   type Camera, type Mat3, type Mat4,
 } from './space.js';
 import { drawWarped, keepPicture, keptBytes, type Kept } from './warp.js';
-import { analyzeLayer, holdsStill, worthCaching } from './analysis.js';
+import { analyzeLayer, holdsStill, transformMoves, worthCaching } from './analysis.js';
 import type { LoadedImage } from './images.js';
 import type { Bindings } from './bindings.js';
 import { drawSystemText, textShapes, usesSystemFont } from './text.js';
@@ -209,6 +209,8 @@ export interface PlaneEntry {
   picture: Kept;
   /** The tick it was last drawn on. */
   drawn: number;
+  /** For a run of layers drawn together: which part it is and what was showing. */
+  shows?: string;
 }
 
 export interface CacheEntry {
@@ -407,6 +409,8 @@ export interface OpenFrame {
 interface Flat {
   env: RenderEnv;
   toDevice: Mat3;
+  /** Its content holds still, so pictures of it can be kept. */
+  keep: boolean;
 }
 
 interface Opened {
@@ -421,6 +425,16 @@ export function openFrame(env: RenderEnv, base: Mat2D, frame: number): OpenFrame
   if (env.cache) env.cache.tick++;
   const comp = makeComp(env, base, env.anim.layers, frame, env.anim);
   return opened(env, { comp, flat: null, outer: null, camera: null });
+}
+
+/** Is everything a composition draws the same every frame, where it is put as well as what it is? */
+function stillInside(env: RenderEnv, comp: Comp): boolean {
+  return comp.layers.every((layer) => {
+    if (layer.hidden || !draws(layer)) return true;
+    if (!holdsStill(env, layer)) return false;
+    for (let at: LayerT | undefined = layer, n = 0; at && n < 64; at = parentOf(comp, at), n++) if (transformMoves(env, at)) return false;
+    return true;
+  });
 }
 
 /** Zero everything that makes depth: what is inside a precomp lies on its plane. */
@@ -441,10 +455,30 @@ function opened(env: RenderEnv, state: Opened): OpenFrame {
       const { width: w, height: h } = flat.env;
       const screen = polygonBox(projectRect(flat.toDevice, 0, 0, w, h), env);
       if (!screen) return;
-      const buf = env.pool.acquire({ x: 0, y: 0, w, h });
-      for (const layer of paintOrder(comp, from, to)) renderLayer(buf.ctx, flat.env, comp, layer, 1, false);
+      const layers = paintOrder(comp, from, to);
       toDevice(ctx);
-      drawWarped(ctx, buf.canvas, buf.box, flat.toDevice, screen);
+      if (!layers.length) return;
+      // Content that holds still changes only as layers come and go: keep the picture of it.
+      const key = layers[0];
+      const shows = flat.keep ? `${from}-${to} ${w}x${h} ${comp.layers.map((l) => (frame >= l.inPoint && frame < l.outPoint ? 1 : 0)).join('')}` : '';
+      const version = env.bindings?.version ?? 0;
+      const entry = flat.keep ? env.cache!.planes.get(key) : undefined;
+      if (entry && entry.shows === shows && entry.version === version && entry.picture.valid()) {
+        entry.drawn = env.cache!.tick;
+        env.cache!.planes.delete(key); // to the back of the queue
+        env.cache!.planes.set(key, entry);
+        entry.picture.draw(ctx, flat.toDevice, screen);
+        return;
+      }
+      const buf = env.pool.acquire({ x: 0, y: 0, w, h });
+      for (const layer of layers) renderLayer(buf.ctx, flat.env, comp, layer, 1, false);
+      if (flat.keep) dropPlane(env.cache!, key);
+      const picture = flat.keep && roomFor(env, keptBytes(buf.box)) ? keepPicture(buf.canvas, buf.box) : null;
+      if (picture) {
+        env.cache!.planes.set(key, { version, scale: 0, bounds: buf.box, picture, drawn: env.cache!.tick, shows });
+        env.cache!.bytes += picture.bytes;
+        picture.draw(ctx, flat.toDevice, screen);
+      } else drawWarped(ctx, buf.canvas, buf.box, flat.toDevice, screen);
       env.pool.release(buf);
     },
     place(layer) {
@@ -469,11 +503,12 @@ function opened(env: RenderEnv, state: Opened): OpenFrame {
       // A precomp that is only moved, turned and scaled is drawn straight into the picture.
       const direct = flat ? null : layer.threeD ? affineOf(matrix, reachOf(comp)) : layerWorld(comp, layer);
       if (direct) return opened(env, { comp: makeComp(env, direct, pc.layers, time, size), flat: null, outer: model, camera });
-      const scale = rasterScale(matrix, { x: 0, y: 0, w: size.width, h: size.height }, env);
+      const keep = !!env.cache && stillInside(env, makeComp(env, new Mat2D(), pc.layers, time, size));
+      const scale = rasterScale(matrix, { x: 0, y: 0, w: size.width, h: size.height }, env, keep);
       const flatEnv = { ...env, width: Math.ceil(size.width * scale), height: Math.ceil(size.height * scale), cache: undefined };
       return opened(env, {
         comp: makeComp(env, new Mat2D(scale, 0, 0, scale, 0, 0), pc.layers, time, size),
-        flat: { env: flatEnv, toDevice: mul3(matrix, [1 / scale, 0, 0, 0, 1 / scale, 0, 0, 0, 1]) },
+        flat: { env: flatEnv, toDevice: mul3(matrix, [1 / scale, 0, 0, 0, 1 / scale, 0, 0, 0, 1]), keep },
         outer: model,
         camera,
       });

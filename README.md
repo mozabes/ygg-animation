@@ -342,8 +342,8 @@ A layer with `"threeD": true` is placed in depth, and a `camera` layer says wher
 - A tilted layer is drawn flat and warped with WebGL2; without it, perspective is lost (a console warning says so).
   `ygg-animation-rs` draws 3D too.
 - **Cost:** a tilted layer is drawn flat, uploaded and warped. While its content holds still (it may move, turn and
-  fade) the picture is kept on the GPU and only warped again; content that animates, and what is inside a tilted
-  precomp that holds a slot, is redrawn every frame. Kept pictures take up to 96–384 MB of GPU memory, by display
+  fade) the picture is kept on the GPU and only warped again; content that animates is redrawn every frame, as is
+  everything vector in a tilted precomp that holds a slot if any of it animates or moves. Kept pictures take up to 96–384 MB of GPU memory, by display
   size; layers that don't fit are redrawn. `cache: false` turns keeping off. A flat picture is capped at twice the
   frame's pixels, so a very large plane running past the camera softens up close. Where a slot shares a run of 3D
   layers, each of them gets a canvas of its own.

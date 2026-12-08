@@ -122,6 +122,21 @@ const moving = () => parseYgga({
   precomps: [{ id: 'c', layers: [{ type: 'solid', width: 100, height: 30, color: '#3ad17a' }, { type: 'solid', width: 120, height: 90, color: '#2c6fe8' }] }],
 });
 
+// A tilted precomp with a slot inside: its still vector content is one kept picture.
+const stagedScene = () => parseYgga({
+  width: 400, height: 300, frameRate: 60, outPoint: 60,
+  layers: [
+    { type: 'camera', name: 'cam', zoom: 400, position: { keys: [{ t: 0, v: [300, 80] }, { t: 40, v: [120, 190] }] }, positionZ: -380, lookAt: [200, 150] },
+    { type: 'precomp', name: 'deck', refId: 'c', threeD: true, anchor: [100, 75], position: [200, 150], rotationY: { keys: [{ t: 0, v: -40 }, { t: 40, v: 35 }] }, clipWidth: 200, clipHeight: 150 },
+  ],
+  precomps: [{ id: 'c', layers: [
+    { type: 'solid', name: 'late', width: 40, height: 40, color: '#ffd9a0', position: [150, 100], inPoint: 20 },
+    { type: 'shape', name: 'ring', position: [60, 60], shapes: [{ type: 'ellipse', size: [90, 90] }, { type: 'stroke', color: '#3ad17a', width: 12 }] },
+    { type: 'slot', name: 'box', width: 80, height: 50, position: [90, 30] },
+    { type: 'solid', width: 200, height: 150, color: '#2c6fe8' },
+  ] }],
+});
+
 const host = document.getElementById('app');
 const canvas = document.getElementById('ref');
 let players = [];
@@ -208,6 +223,23 @@ window.keptChange = async (what) => {
     else await p.setImage('pic', picture('#d1a13a'));
   }
   await settle();
+};
+window.stagedStart = async () => {
+  stop();
+  size(host);
+  canvas.style.display = 'none';
+  const other = document.createElement('div');
+  other.id = 'other';
+  other.style.cssText = 'position:absolute;left:0;top:320px;width:400px;height:300px';
+  document.body.append(other);
+  keeping = createPlayerFromAnimation(host, stagedScene(), { autoplay: false });
+  fresh = createPlayerFromAnimation(other, stagedScene(), { autoplay: false, cache: false });
+  players = [keeping, fresh];
+};
+window.stagedEnd = () => {
+  stop();
+  document.getElementById('other').remove();
+  canvas.style.display = 'block';
 };
 window.pairNames = Object.keys(pairs);
 window.sceneNames = Object.keys(scenes);
@@ -305,6 +337,14 @@ for (const what of ['colour', 'image']) {
   await page.evaluate((w) => window.keptChange(w), what);
   await same(`a changed ${what} reaches a kept picture`);
 }
+
+await page.evaluate(() => window.stagedStart());
+for (const frame of [0, 3, 19, 20, 33, 3]) {
+  const kept = await page.evaluate((f) => window.keptAt(f), frame);
+  await same(`a tilted precomp with a slot: kept matches fresh at frame ${frame}`);
+  check('and is kept', kept > 0, `${kept} kept`);
+}
+await page.evaluate(() => window.stagedEnd());
 
 const centre = async () => {
   const png = await page.screenshot({ encoding: 'base64', clip: { x: 200, y: 150, width: 1, height: 1 } });
