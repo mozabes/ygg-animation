@@ -250,7 +250,12 @@ export function clearLayerCache(env: RenderEnv) {
   if (!env.cache) return;
   for (const entry of env.cache.entries.values()) dropSurface(env, entry);
   env.cache.entries.clear();
-  for (const layer of [...env.cache.planes.keys()]) dropPlane(env.cache, layer);
+  clearPlanes(env);
+}
+
+/** Release the pictures kept for tilted layers only: the 2D cache holds nothing that an image arriving changes. */
+export function clearPlanes(env: RenderEnv) {
+  for (const layer of [...(env.cache?.planes.keys() ?? [])]) dropPlane(env.cache!, layer);
 }
 
 function dropPlane(cache: LayerCache, layer: LayerT) {
@@ -586,6 +591,10 @@ function compSize(env: RenderEnv, layer: LayerT): Size {
 
 function renderComp(ctx: Ctx2D, env: RenderEnv, base: Mat2D, layers: LayerT[], frame: number, alpha: number, size: Size) {
   const comp = makeComp(env, base, layers, frame, size);
+  if (!hasDepth(layers)) {
+    for (let i = layers.length - 1; i >= 0; i--) renderLayer(ctx, env, comp, layers[i], alpha, false);
+    return;
+  }
   for (const layer of paintOrder(comp, 0, layers.length)) renderLayer(ctx, env, comp, layer, alpha, false);
 }
 
@@ -633,6 +642,14 @@ const reachOf = (comp: Comp) => 4 * Math.max(comp.width, comp.height);
  * The layers from `from` to `to` in the order they paint: bottom of the list first, except that a run of
  * neighbouring 3D layers paints farthest first (ties keep list order), as After Effects does.
  */
+/** Whether a composition has any 3D layer, looked up once: without one there is nothing to sort. */
+const deep = new WeakMap<LayerT[], boolean>();
+const hasDepth = (layers: LayerT[]) => {
+  let known = deep.get(layers);
+  if (known === undefined) deep.set(layers, (known = layers.some((l) => l.threeD)));
+  return known;
+};
+
 function paintOrder(comp: Comp, from: number, to: number): LayerT[] {
   const out: LayerT[] = [];
   let run: { layer: LayerT; depth: number }[] = [];

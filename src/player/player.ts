@@ -11,7 +11,7 @@ import { installExpressions } from './expressions.js';
 import { ImageStore, type ImageInput, type ImageSources } from './images.js';
 export type { ImageInput } from './images.js';
 import { embeddedFonts } from './text.js';
-import { createLayerCache, clearLayerCache, openFrame, renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
+import { createLayerCache, clearLayerCache, clearPlanes, openFrame, renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
 import { createStage, unhostedSlots, type PlayerSlot, type Stage } from './stage.js';
 export type { PlayerSlot } from './stage.js';
 import { sharedGpuDevice, type GpuDevice, type GpuErrorHandler, type GpuSlotContent } from './gpu.js';
@@ -190,7 +190,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
   };
   const store = new ImageStore(anim, { images: { ...options.images }, imageBase: options.imageBase, imageLoader: options.imageLoader }, () => {
     if (destroyed) return;
-    clearLayerCache(env); // pictures kept for tilted layers may show the old image
+    clearPlanes(env); // pictures kept for tilted layers may show the old image
     draw();
   });
   env.images = store.loaded;
@@ -223,7 +223,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
   const fonts = embeddedFonts(anim);
   const loaded = Promise.all([store.loadAll(), fonts]).then(() => {
     if (destroyed || !(fonts || store.loaded.size > 0)) return;
-    clearLayerCache(env);
+    clearPlanes(env);
     draw();
   });
 

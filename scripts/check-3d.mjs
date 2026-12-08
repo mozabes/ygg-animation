@@ -241,6 +241,24 @@ window.stagedEnd = () => {
   document.getElementById('other').remove();
   canvas.style.display = 'block';
 };
+// A file with no 3D must not start WebGL or WebGPU, on a canvas or an element.
+window.flatOnly = async () => {
+  stop();
+  size(host, canvas);
+  const asked = [];
+  const protos = [HTMLCanvasElement.prototype, OffscreenCanvas.prototype];
+  const real = protos.map((p) => p.getContext);
+  protos.forEach((p, i) => { p.getContext = function (kind, ...rest) { asked.push(kind); return real[i].call(this, kind, ...rest); }; });
+  const file = () => parseYgga({ width: 400, height: 300, frameRate: 60, outPoint: 60, layers: [
+    { type: 'precomp', refId: 'c', rotation: 20, position: [60, 20] },
+    { type: 'solid', width: 400, height: 300, color: '#2c6fe8', opacity: 50 },
+  ], precomps: [{ id: 'c', layers: [{ type: 'shape', position: [100, 100], shapes: [{ type: 'ellipse', size: [90, 90] }, { type: 'fill', color: '#3ad17a' }] }] }] });
+  players = [createPlayerFromAnimation(canvas, file(), { autoplay: false }), createPlayerFromAnimation(host, file(), { autoplay: false })];
+  for (const frame of [0, 1, 2, 3]) for (const p of players) p.seek(frame);
+  await settle();
+  protos.forEach((p, i) => { p.getContext = real[i]; });
+  return { others: asked.filter((k) => k !== '2d'), canvases: host.querySelectorAll('canvas').length };
+};
 window.pairNames = Object.keys(pairs);
 window.sceneNames = Object.keys(scenes);
 `);
@@ -345,6 +363,10 @@ for (const frame of [0, 3, 19, 20, 33, 3]) {
   check('and is kept', kept > 0, `${kept} kept`);
 }
 await page.evaluate(() => window.stagedEnd());
+
+const flat2d = await page.evaluate(() => window.flatOnly());
+check('a 2D file starts no WebGL or WebGPU', flat2d.others.length === 0, flat2d.others.join(','));
+check('and an element holds one canvas', flat2d.canvases === 1, `${flat2d.canvases}`);
 
 const centre = async () => {
   const png = await page.screenshot({ encoding: 'base64', clip: { x: 200, y: 150, width: 1, height: 1 } });
