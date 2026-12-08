@@ -13,7 +13,7 @@ const example = (name: string) => readFileSync(`src/content/examples/${name}.ygg
 
 const short = `# ygg-animation
 
-> A vector animation format: readable text (.ygga, JSON) for authoring, a compact binary (.yggab) for shipping, fast players, and a converter for Lottie files. Written to be easy for agents to author: precise validation errors, one example per feature.
+> A vector animation format: readable text (.ygga, JSON) for authoring, a compact binary (.yggab) for shipping, fast players, and a converter for Lottie files. Animations can hold 3D layers and a camera, and slots for the app's own UI and WebGPU shaders. Written to be easy for agents to author: precise validation errors, one example per feature.
 
 - [Full reference for agents](${BASE}/llms-full.txt): the rules, every field, and ${catalog.length} tested examples in one file
 - [Reference page](${BASE}/agents/reference)
@@ -40,6 +40,35 @@ for (const t of tables()) {
   for (const f of [...t.fields, ...t.extra]) out.push(`- ${f.name}${f.required ? ' (required)' : ''}: ${f.type}${f.default ? ` = ${f.default}` : ''}`);
   out.push('');
 }
+out.push('## 3D layers and cameras\n');
+out.push([
+  '- `{ "type": "camera", "zoom": 800, "position": [320, 180], "positionZ": -800, "lookAt": [320, 180] }`. With `position` at the centre of a composition and `positionZ` = -`zoom`, layers at z 0 look as they would in 2D.',
+  '- `zoom` is the distance at which a layer draws at its own size. `lookAt` (with `lookAtZ`) turns the camera to face a point; without it, it looks forward and turns with its rotations.',
+  '- To orbit, give a null `"threeD": true` at the centre, parent the camera to it (with only `positionZ`), and animate the null\'s `rotationY`.',
+  '- The first camera showing in the list is used. With none, 3D layers are seen straight on. Each composition has its own.',
+  '- Neighbouring 3D layers paint farthest first; a 2D layer between them breaks the group. Layers are flat: crossing ones are not cut, and none turns to face the camera.',
+  '- What is inside a precomp lies on the precomp layer\'s plane, unless the precomp has its own camera (and then it can hold no slot).',
+  '- No depth of field, motion blur, lights or orthographic camera.',
+  '- Overrides: `transform.position`, `transform.positionZ`, `transform.rotationY`, `camera.zoom`, `camera.lookAt`.',
+  '- A tilted layer whose content holds still is cheap to move the camera around; one whose content animates is redrawn every frame.',
+].join('\n') + '\n');
+out.push('## Slots: the app\'s UI and shaders\n');
+out.push('A slot only shows content when the player is given an element, not a canvas. Slots work inside precomps; a precomp used twice gives two boxes with the same name and different paths (`left/card`).\n');
+out.push('```ts\n' + [
+  "// React",
+  "<PlayerProvider data={bytes}><YggStage slots={{ card: <Chart /> }} gpu={{ glow }} /></PlayerProvider>",
+  "",
+  "// Plain JavaScript",
+  "const player = createPlayer(element, bytes, { gpu: { glow } });",
+  "for (const slot of player.slots) if (slot.name === 'card') slot.element.append(myChart);",
+  "",
+  "// A fragment shader for a gpu slot. in.uv spans the box; slot.time, slot.size, slot.params ... are uniforms.",
+  "const glow = shaderSlot(`@fragment fn fs(in: VertexOut) -> @location(0) vec4f {",
+  "  return vec4f(in.uv, 0.5 + 0.5 * sin(slot.time), 1.0);   // premultiplied alpha",
+  "}`);",
+].join('\n') + '\n```\n');
+out.push('Vue: a template per slot name (`<template #card>`). Solid: `slots={{ card: () => <Chart /> }}`. Svelte: `use:ygg` on an element, with children marked `data-slot="card"`. Element: `<ygg-animation><my-chart slot="card"></my-chart></ygg-animation>`, and set its `gpu` property for shaders.\n');
+out.push('Art paints over or under slot content but never filters or samples it, and never blocks the pointer. Without WebGPU a gpu slot stays empty.\n');
 out.push('## Examples (all valid; each plays as written)\n');
 for (const c of catalog) {
   out.push(`### ${c.title}: ${c.shows}\n`);

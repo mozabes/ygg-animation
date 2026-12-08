@@ -4,6 +4,7 @@ import { parseYgga } from 'ygg-animation';
 import { Anim } from '../components/Anim';
 import { Callout } from '../components/Callout';
 import { Code } from '../components/Code';
+import { MixDemo } from '../components/MixDemo';
 import { Playground } from '../components/Playground';
 import { example } from './examples';
 import orbitsUrl from '../../../samples/showcase/orbits.yggab?url';
@@ -563,7 +564,7 @@ export const lessons: Lesson[] = [
         />
         <p>A value can also be a function of what the property would have been: <code>(base, {'{ frame, time }'}) =&gt; base + wobble</code>. An override wins over an expression, which wins over keyframes. Changing the object redraws immediately; nothing is rebuilt.</p>
         <Callout kind="agent">
-          <p>Layers are addressed by <code>id</code> or <code>name</code>. Paths: <code>transform.position|anchor|scale|rotation|opacity|skew</code>, <code>shapes/#i/#j.color|opacity|size|position|path|width</code>, <code>masks/#i.path|opacity|expansion</code>, <code>text.text|size|fill</code>. The same API exists on the core player: <code>setOverrides()</code> and <code>read()</code>.</p>
+          <p>Layers are addressed by <code>id</code> or <code>name</code>. Paths: <code>transform.position|anchor|scale|rotation|opacity|skew</code>, <code>shapes/#i/#j.color|opacity|size|position|path|width</code>, <code>masks/#i.path|opacity|expansion</code>, <code>text.text|size|fill</code>, <code>camera.zoom|lookAt</code>. The same API exists on the core player: <code>setOverrides()</code> and <code>read()</code>.</p>
         </Callout>
       </>
     ),
@@ -622,6 +623,138 @@ export const lessons: Lesson[] = [
         </table></div>
         <Callout kind="agent">
           <p>Author in <code>.ygga</code>, ship <code>.yggab</code>. <code>npx ygga --check file.ygga</code> validates; <code>npx ygga file.ygga</code> builds the binary; <code>npx ygga --text file.yggab</code> goes back. Player options: <code>cache</code> (<code>'exact'</code> default, <code>'fast'</code>, <code>false</code>), <code>subframes</code>, <code>dpr</code>.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'mixing',
+    title: 'Mixing vector art, your UI and shaders',
+    group: 'Beyond 2D',
+    blurb: 'Three kinds of content in one stack, under one camera.',
+    body: () => (
+      <>
+        <p className="lede">An animation can hold more than vector art. Leave a place in the stack for a real component, another for a WebGPU shader, and keep drawing above and below them.</p>
+        <MixDemo />
+        <p>That is one <code>.ygga</code> file: a background, a floor and a ring, a slot for the card, a GPU slot for the shader, a dot in front, and a camera. The card is ordinary React; the file only says where it goes.</p>
+        <h2>Three kinds of content</h2>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Kind</th><th>Who draws it</th><th>What the camera does to it</th></tr></thead>
+          <tbody>
+            <tr><td>Vector layers</td><td>the player, on 2D canvases</td><td>warps each tilted layer into perspective</td></tr>
+            <tr><td>Element slot</td><td>the browser: your components</td><td>places the box with a CSS 3D transform; it stays interactive</td></tr>
+            <tr><td>GPU slot</td><td>your WebGPU code</td><td>hands your shader the same view and projection</td></tr>
+          </tbody>
+        </table></div>
+        <h2>The stack</h2>
+        <p>List order is paint order, top first, as for any layers. With 3D layers next to each other, depth decides instead, and your content trades places with the art as the camera goes round.</p>
+        <p>The pieces stay separate surfaces. Art can paint over your component, but cannot blur, tint or sample it, and a shader cannot read what is under it.</p>
+        <h2>What it costs</h2>
+        <p>A file with no slots and no 3D layers starts no WebGL or WebGPU and plays on one canvas. With slots, the player adds at most one canvas below, between and above them.</p>
+        <p><Link to="/learn/three-d">Cameras and depth →</Link>{' · '}<Link to="/learn/slots">Components →</Link>{' · '}<Link to="/learn/gpu-slots">Shaders →</Link></p>
+      </>
+    ),
+  },
+  {
+    slug: 'three-d',
+    title: '3D layers and cameras',
+    group: 'Beyond 2D',
+    blurb: 'Give layers depth, then move the viewpoint.',
+    body: () => (
+      <>
+        <p className="lede">Layers are flat sheets. Give them depth and a camera, and the sheets can stand at different distances, tilt, and pass each other.</p>
+        <P name="camera" label="Three shapes and a floor, seen by a camera that swings from side to side" rows={26} />
+        <h2>Depth is opt-in</h2>
+        <p>A layer with <code>"threeD": true</code> takes <code>positionZ</code>, <code>rotationX</code> and <code>rotationY</code>. Positive z is away from you. Layers without it stay flat on the screen, like the red frame above: right for titles and controls.</p>
+        <h2>The camera is a layer</h2>
+        <p>A <code>camera</code> layer sits at its position and looks forward, or at its <code>lookAt</code> point. A layer at distance <code>zoom</code> from it draws at its own size. Parent it to a 3D null and turn the null to orbit, as above. With no camera, 3D layers are seen straight on.</p>
+        <h2>Order follows depth</h2>
+        <p>3D layers next to each other in the list paint farthest first. A 2D layer between them splits them into two groups. Layers are flat, so two that cross are not cut into each other, and none turns to face the camera by itself.</p>
+        <Callout kind="agent">
+          <p>Put the camera at the centre with <code>positionZ</code> = -<code>zoom</code> and layers at z 0 look as they would in 2D. Overrides drive it like any layer: <code>transform.position</code>, <code>transform.positionZ</code>, <code>camera.zoom</code>, <code>camera.lookAt</code>. Each composition has its own camera. Lottie 3D layers and cameras import.</p>
+        </Callout>
+        <p>While its content holds still, a tilted layer is drawn once and only re-angled as the camera moves. Art that animates while tilted is redrawn every frame, so keep large tilted layers still where you can.</p>
+      </>
+    ),
+  },
+  {
+    slug: 'slots',
+    title: 'Your components in the stack',
+    group: 'Beyond 2D',
+    blurb: 'Real UI between the layers, in any binding.',
+    body: () => (
+      <>
+        <p className="lede">A slot is a layer you fill. With art A, a slot and art C, your content paints over A and under C, and moves, turns and fades with the slot layer.</p>
+        <Code lang="ts" code={`{ "type": "slot", "name": "card", "width": 320, "height": 200, "position": [480, 260] }`} />
+        <h2>Components</h2>
+        <p>In React, use <code>YggStage</code> and map slot names to content. State, events and context work as usual, and it stays mounted while its layer is out of sight.</p>
+        <Code
+          lang="ts"
+          code={`<PlayerProvider data={bytes}>
+  <YggStage slots={{ card: <Chart /> }} style={{ width: 640 }} />
+</PlayerProvider>`}
+        />
+        <p>Vue takes named templates, Solid a <code>slots</code> prop, Svelte children marked <code>data-slot</code>, and the <code>&lt;ygg-animation&gt;</code> tag children with a <code>slot</code> attribute. Without a framework, give <code>createPlayer</code> an empty element and fill each box in <code>player.slots</code>.</p>
+        <h2>What a slot can't do</h2>
+        <ul>
+          <li>A slot has no masks, matte or blend mode, and nothing in the animation can read or filter your content.</li>
+          <li>Art never blocks the pointer, even where it covers your content.</li>
+          <li>On a plain canvas the file plays with its slots empty.</li>
+          <li>A precomp with its own camera can't hold a slot.</li>
+        </ul>
+        <Callout kind="agent">
+          <p>Slots work inside precomps. A precomp used twice gives two boxes that share a <code>name</code> and differ in <code>path</code> (<code>left/card</code>). Lay content out in composition units: the box is <code>width</code> × <code>height</code> CSS pixels before the layer's transform.</p>
+        </Callout>
+      </>
+    ),
+  },
+  {
+    slug: 'gpu-slots',
+    title: 'Shaders and WebGPU scenes',
+    group: 'Beyond 2D',
+    blurb: 'A layer your own GPU code draws.',
+    body: () => (
+      <>
+        <p className="lede">A slot with <code>"kind": "gpu"</code> is drawn by your WebGPU code, in its place among the layers.</p>
+        <Code lang="ts" code={`{ "type": "slot", "kind": "gpu", "name": "glow", "width": 240, "height": 240, "position": [320, 60] }`} />
+        <h2>A fragment shader</h2>
+        <p><code>shaderSlot</code> fills the box with one. Make it once, outside any render function.</p>
+        <Code
+          lang="ts"
+          code={`import { shaderSlot } from 'ygg-animation';
+
+const glow = shaderSlot(\`@fragment fn fs(in: VertexOut) -> @location(0) vec4f {
+  let a = 0.5 + 0.5 * sin(slot.time * 3.0 + in.uv.x * 6.0);
+  return vec4f(in.uv * a, a, a);   // premultiplied alpha
+}\`, { params: () => [intensity] });   // up to 16 numbers, in slot.params
+
+<YggStage gpu={{ glow }} />`}
+        />
+        <p>The shader gets <code>in.uv</code> across the box and a uniform named <code>slot</code>: <code>time</code> in seconds, <code>frame</code>, <code>size</code>, <code>resolution</code>, <code>model</code>, <code>view</code>, <code>projection</code> and <code>params</code>.</p>
+        <h2>A whole scene</h2>
+        <p>For your own geometry, passes or compute, write the content yourself. It sets up once and returns what draws a frame.</p>
+        <Code
+          lang="ts"
+          code={`const scene: GpuSlotContent = ({ device, format }) => {
+  const pipeline = makePipeline(device, format);
+  return ({ encoder, target, projection, view, model, time }) => {
+    // projection * view * model puts layer-space points where the slot layer is
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view: target, loadOp: 'clear', storeOp: 'store' }],
+    });
+    // ... draw
+    pass.end();
+  };
+};`}
+        />
+        <ul>
+          <li>Draw from the <code>time</code> you are given, not the clock, so seeking works.</li>
+          <li>The box places your drawing and does not clip it.</li>
+          <li>Players share one device, or take yours with <code>gpuDevice</code>.</li>
+          <li>Without WebGPU, or if a draw fails, the slot stays empty, <code>onGpuError</code> says why and the rest plays on. Tried in Chromium on Linux.</li>
+        </ul>
+        <Callout kind="agent">
+          <p>The <code>gpu</code> map is keyed by slot name or path: a prop on <code>YggStage</code> and the Vue and Solid components, an option of the Svelte action and <code>createPlayer(element, ...)</code>, a property on the element.</p>
         </Callout>
       </>
     ),

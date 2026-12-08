@@ -1,0 +1,36 @@
+{
+  "width": 400,
+  "height": 300,
+  "frameRate": 60,
+  "outPoint": 240,
+  "layers": [
+    { "type": "shape", "name": "frame", "shapes": [
+      { "type": "rect", "position": [200, 150], "size": [376, 276], "roundness": 12 },
+      { "type": "stroke", "color": "#e8452c", "width": 3 }
+    ] },
+    { "type": "camera", "name": "cam", "parent": "rig", "zoom": 520, "positionZ": -520 },
+    { "type": "null", "name": "rig", "threeD": true, "position": [200, 150],
+      "rotationY": { "keys": [
+        { "t": 0, "v": -35, "ease": "easeInOut" },
+        { "t": 120, "v": 35, "ease": "easeInOut" },
+        { "t": 240, "v": -35 }
+      ] },
+      "rotationX": -12 },
+    { "type": "shape", "name": "near", "threeD": true, "position": [150, 170], "positionZ": -80, "shapes": [
+      { "type": "ellipse", "size": [80, 80] },
+      { "type": "fill", "color": "#f2b33d" }
+    ] },
+    { "type": "shape", "name": "middle", "threeD": true, "position": [215, 150], "shapes": [
+      { "type": "rect", "size": [150, 110], "roundness": 14 },
+      { "type": "fill", "color": "#2748d6" }
+    ] },
+    { "type": "shape", "name": "far", "threeD": true, "position": [250, 120], "positionZ": 100, "shapes": [
+      { "type": "polystar", "points": 5, "outerRadius": 80, "innerRadius": 36 },
+      { "type": "fill", "color": "#2f9e6b" }
+    ] },
+    { "type": "shape", "name": "floor", "threeD": true, "position": [200, 245], "rotationX": 90, "shapes": [
+      { "type": "rect", "size": [320, 220], "roundness": 20 },
+      { "type": "fill", "color": "#8a8f9c", "opacity": 35 }
+    ] }
+  ]
+}

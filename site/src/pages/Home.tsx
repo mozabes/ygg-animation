@@ -135,6 +135,15 @@ export function Home() {
           <Tabs />
         </div>
 
+        <Ruler label="Beyond flat art" from={30} />
+        <h2 className="section-title">One stack for your UI, your shaders and your art.</h2>
+        <div className="grid-3" style={{ marginBottom: 16 }}>
+          <div className="card"><h3>Your UI, inside</h3><p>A <code>slot</code> layer is a place for real elements. Your React, Vue, Svelte or Solid components sit between the art, move with it, and stay clickable.</p></div>
+          <div className="card"><h3>Your shaders too</h3><p>A GPU slot is drawn by your own WebGPU code: one fragment shader, or a whole scene. It never reads or filters your UI.</p></div>
+          <div className="card"><h3>One camera</h3><p>Give layers depth and add a camera. Vector art, elements and GPU scenes share the same view. A 2D file starts no WebGL or WebGPU.</p></div>
+        </div>
+        <p style={{ marginBottom: 0 }}><Link to="/learn/mixing">See all three in one animation →</Link></p>
+
         <Ruler label="Examples" from={36} />
         <div className="gallery">
           {[[loader, 'loader'], [orbits, 'orbits'], [aurora, 'aurora'], [skyline, 'skyline'], [swarm, 'swarm']].map(([src, name]) => {

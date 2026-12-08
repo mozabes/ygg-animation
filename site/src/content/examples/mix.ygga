@@ -1,0 +1,36 @@
+{
+  "width": 640,
+  "height": 360,
+  "frameRate": 60,
+  "outPoint": 480,
+  "layers": [
+    { "type": "shape", "name": "corners", "shapes": [
+      { "type": "rect", "position": [320, 180], "size": [612, 332], "roundness": 14 },
+      { "type": "stroke", "color": "#5a6a99", "width": 2 }
+    ] },
+    { "type": "camera", "name": "cam", "parent": "rig", "zoom": 800, "positionZ": -800 },
+    { "type": "null", "name": "rig", "threeD": true, "position": [320, 180], "rotationX": -6,
+      "rotationY": { "keys": [
+        { "t": 0, "v": -24, "ease": "easeInOut" },
+        { "t": 240, "v": 24, "ease": "easeInOut" },
+        { "t": 480, "v": -24 }
+      ] } },
+    { "type": "shape", "name": "dot", "threeD": true, "position": [330, 258], "positionZ": -120, "shapes": [
+      { "type": "ellipse", "size": [44, 44] },
+      { "type": "fill", "color": "#ffd9a0" }
+    ] },
+    { "type": "slot", "name": "card", "threeD": true, "width": 230, "height": 150,
+      "anchor": [115, 75], "position": [200, 170], "positionZ": -30, "rotationY": 18 },
+    { "type": "slot", "kind": "gpu", "name": "glow", "threeD": true, "width": 240, "height": 240,
+      "anchor": [120, 120], "position": [440, 170], "positionZ": 40 },
+    { "type": "shape", "name": "ring", "threeD": true, "position": [320, 180], "positionZ": 110, "shapes": [
+      { "type": "ellipse", "size": [330, 330] },
+      { "type": "stroke", "color": "#ffb454", "width": 7 }
+    ] },
+    { "type": "shape", "name": "floor", "threeD": true, "position": [320, 335], "rotationX": 90, "shapes": [
+      { "type": "rect", "size": [520, 360], "roundness": 24 },
+      { "type": "fill", "color": "#2748d6", "opacity": 35 }
+    ] },
+    { "type": "solid", "name": "background", "width": 640, "height": 360, "color": "#0f1530" }
+  ]
+}

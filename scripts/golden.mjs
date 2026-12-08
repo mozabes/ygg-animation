@@ -20,7 +20,7 @@ const url = opt('url', 'http://localhost:5186/');
 const limit = Number(opt("threshold", 0.3));
 mkdirSync('golden', { recursive: true });
 
-const browser = await puppeteer.launch({ executablePath: opt('chromium', '/usr/bin/chromium'), headless: true, args: ['--no-sandbox'] });
+const browser = await puppeteer.launch({ executablePath: opt('chromium', '/usr/bin/chromium'), headless: true, args: ['--no-sandbox', '--enable-unsafe-swiftshader'] }); // WebGL (3D layers) where there is no GPU, as in CI
 const page = await browser.newPage();
 await page.goto(url, { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => window.__ygg);

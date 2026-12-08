@@ -4,6 +4,9 @@ const NOW = [
   ['.ygga text format', 'Friendly JSON with a validator that names the path and the fix. Round-trips every file. Layers are typed, assets are referenced by id, and files carry a format version.'],
   ['Binary formats', '.yggab (FlatBuffers) and .yggabz (gzip). Compressed, about half the size of a .lottie file on real files.'],
   ['Canvas 2D player', 'Layers, shapes, masks, mattes, blend modes, precomps, gradients, trim, repeater, text, images, markers.'],
+  ['Slots', 'Your own components inside the layer stack, at any precomp depth, in React, Vue, Svelte, Solid, the custom element and plain JavaScript.'],
+  ['GPU slots', 'Your WebGPU shader or scene as a layer. Tried in Chromium on Linux; other browsers and phones are untested.'],
+  ['3D layers and cameras', 'Depth, tilt and a camera shared by vector art, your elements and GPU slots. Camera maths checked against lottie-web. No depth of field, lights or intersecting layers.'],
   ['Expressions', 'After Effects expressions, run compiled; or baked into keyframes so a file ships no code.'],
   ['Property overrides', 'Drive any property from code, live.'],
   ['Layer caching', 'Static layers drawn once, chosen by a fixed cost model.'],
@@ -18,7 +21,7 @@ const NOW = [
   ['For agents', 'llms.txt, a generated reference, and a live playground.'],
 ];
 const NEXT = [
-  ['Rust runtime', 'Reads .yggab, evaluates any frame, and draws it on the CPU (tiny-skia) or the GPU (wgpu: Vulkan, Metal, DX12). Its golden frames are compared with the player\'s: the CPU backend matches all 99; the GPU backend matches 95 and the other four differ only in edge anti-aliasing. Text layers, running expressions and the newer shaping and text layout features are still to do (it refuses files that use those features rather than drawing them wrong), and the code is not published yet.', 'in progress'],
+  ['Rust runtime', 'Reads .yggab, evaluates any frame, and draws it on the CPU (tiny-skia) or the GPU (wgpu: Vulkan, Metal, DX12). Its golden frames are compared with the player\'s: the CPU backend matches all 105 it can draw; the GPU backend matches 101 and the other four differ only in edge anti-aliasing. It draws 3D layers and cameras, and a host can fill GPU slots. Text layers, running expressions and the newer shaping and text layout features are still to do (it refuses files that use those features rather than drawing them wrong), and the code is not published yet.', 'in progress'],
   ['Rust in the browser', 'The same runtime compiled to WebAssembly, drawing with WebGPU from the same shaders. It builds and matches the same golden frames in Chromium; experimental, not packaged, and not yet tried in other browsers.', 'experimental'],
   ['Mask-heavy files', 'Masked solid layers are now painted with one offscreen surface or none. Large masked and matted groups still take a surface the size of the frame; shrinking those to what they hold is next.'],
   ['Merged static layers', 'A tool that prepares an asset before shipping: mark still art to be cached, or bake it into the file as a picture.'],

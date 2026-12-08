@@ -17,5 +17,7 @@ export const catalog: { name: string; title: string; shows: string }[] = [
   { name: 'merge-paths', title: 'Merge paths', shows: 'mergePaths "subtract": the first shape in the list minus the one below it, then filled and stroked.' },
   { name: 'feather', title: 'Mask feather', shows: 'A mask with an animated feather: [x, y].' },
   { name: 'box-text', title: 'Box text', shows: 'A text document with boxSize and boxPosition, drawn with a browser font declared in fonts.' },
+  { name: 'camera', title: '3D and cameras', shows: 'threeD layers at different depths, a camera parented to a turning 3D null, and a 2D layer that stays put.' },
+  { name: 'mix', title: 'Slots in 3D', shows: 'An element slot and a gpu slot among vector layers, all seen by one camera.' },
   { name: 'expressions', title: 'Expressions', shows: 'A position computed by a JavaScript expression ($bm_rt, value, time).' },
 ];

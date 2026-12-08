@@ -163,4 +163,6 @@ export const rules = [
   'Keys must have `t` and `v`. Morphing paths need the same point count in each key.',
   `Transform fields (${TRANSFORM_NAMES}) are written directly on layers, groups, repeaters, transform shapes and text animators.`,
   'Expressions assign `$bm_rt` and run as JavaScript (only run files you trust).',
+  '3D is opt-in: a layer with `"threeD": true` takes `positionZ`, `rotationX`, `rotationY` (+z is away from the viewer) and is seen by the composition\'s `camera` layer. Layers without it stay flat on the screen.',
+  'A `slot` layer is a box the app fills with its own UI, or with WebGPU drawing when `"kind": "gpu"`. It draws nothing by itself and takes no masks, matte or blend mode.',
 ];
