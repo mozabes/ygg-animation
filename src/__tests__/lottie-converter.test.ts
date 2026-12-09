@@ -700,3 +700,16 @@ function flattenShapes(anim: AnimationT): ShapeT[] {
   }
   return result;
 }
+
+describe('mattes', () => {
+  it('take the layer above in the list when there is no tp, whatever the indices', async () => {
+    const { convertLottie } = await import('../convert/lottie-converter.js');
+    const layer = (nm: string, ind: number, extra: object = {}) => ({ ty: 3, nm, ind, ip: 0, op: 10, st: 0, ks: {}, ...extra });
+    const anim = convertLottie({
+      v: '5.7.0', w: 10, h: 10, fr: 30, ip: 0, op: 10,
+      // Indices count up the list here, so `ind - 1` would name the wrong layer.
+      layers: [layer('matte', 3, { td: 1 }), layer('matted', 2, { tt: 1 }), layer('other', 1), layer('picked', 4, { tp: 1, tt: 2 })],
+    } as never);
+    expect(anim.layers.map((l) => l.matteParent)).toEqual([-1, 3, -1, 1]);
+  });
+});

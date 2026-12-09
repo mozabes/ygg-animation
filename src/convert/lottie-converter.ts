@@ -744,7 +744,7 @@ function convertEffects(ef: any[] | undefined, expressions: ExpressionT[]): Effe
   return out;
 }
 
-function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
+function convertLayer(l: LottieLayer, opts: ConvertOptions, above?: LottieLayer): LayerT {
   if (l.ty === 5) {
     if (l.t?.m?.g > 1 && (l.t?.a ?? []).some(isLiveAnimator)) opts.onUnsupported?.('text anchor grouping other than characters (treated as characters)');
     for (const a of l.t?.a ?? []) for (const k of ['bl', 'fh', 'fs', 'fb']) if (a.a?.[k]) opts.onUnsupported?.(`text animator property ${k}`);
@@ -792,7 +792,9 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
     timeStretch: l.sr ?? 1,
     hidden: l.hd === true,
     isMatteSource: l.td === 1,
-    matteParent: l.tp ?? -1,
+    // lottie-web's SVG renderer takes the matte from the layer above in the list when there is no `tp`
+    // (its canvas renderer uses `ind - 1`, which agrees only when indices count down the list).
+    matteParent: l.tp ?? (l.tt && above?.ind !== undefined ? above.ind : -1),
     autoOrient: l.ao === 1,
     effects,
     expressions,
@@ -1070,8 +1072,8 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
     frameRate: json.fr,
     inPoint: json.ip,
     outPoint: json.op,
-    layers: json.layers.map((l) => convertLayer(l, opts)),
-    precomps: precompAssets.map((a) => new PrecompT(a.id, a.layers!.map((l) => convertLayer(l, opts)))),
+    layers: json.layers.map((l, i, all) => convertLayer(l, opts, all[i - 1])),
+    precomps: precompAssets.map((a) => new PrecompT(a.id, a.layers!.map((l, i, all) => convertLayer(l, opts, all[i - 1])))),
     images,
     fonts: convertFonts(json),
     glyphs: convertGlyphs(json, opts),
