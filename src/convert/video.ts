@@ -19,6 +19,9 @@ export interface VideoOptions {
   grain?: number;
   /** x264 quality: lower is better and bigger. Default 20. */
   crf?: number;
+  /** Tune the encoder to keep grain the file itself draws (implied by `grain`). Grain at a low crf makes huge
+   *  files; with this, crf 22-26 keeps it. */
+  keepGrain?: boolean;
   /** Called after each frame is written, with how many are done and how many in all. */
   progress?: (done: number, total: number) => void;
 }
@@ -94,7 +97,7 @@ export async function renderVideo(file: string, out: string, options: VideoOptio
         total = info.total;
         const filters = [...(grain > 0 ? [`noise=c0s=${grain}:c0f=t+u`] : []), 'scale=trunc(iw/2)*2:trunc(ih/2)*2'];
         ffmpeg = spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(info.fps), '-i', '-',
-          '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), ...(grain > 0 ? ['-tune', 'grain'] : []),
+          '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), ...(grain > 0 || options.keepGrain ? ['-tune', 'grain'] : []),
           '-pix_fmt', 'yuv420p', '-movflags', '+faststart', resolve(out)], { stdio: ['pipe', 'ignore', 'inherit'] });
         ffmpegDone = new Promise<void>((ok, no) => {
           ffmpeg!.on('error', () => no(new Error('--video needs ffmpeg on the PATH')));

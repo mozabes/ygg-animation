@@ -31,7 +31,8 @@ Options:
   --check   only validate .ygga files: print every problem with its path and exit 1 if any
   --preview draw 6 frames (or --preview=N) into <file>.preview.png, using an installed Chrome
   --video   render to <file>.mp4 (or --video=out.mp4) with an installed Chrome and ffmpeg, frame by frame;
-            --scale=1.5 (1280x720 -> 1920x1080), --grain[=5] film grain, --crf=20 quality
+            --scale=1.5 (1280x720 -> 1920x1080), --grain[=5] film grain, --crf=20 quality,
+            --keep-grain when the file draws its own grain (tunes the encoder; try --crf=24)
   --text    also write <file>.ygga (human-readable text) from whatever was read
   --z       also write <file>.yggabz (gzip)
   --bake    sample expressions into keyframes so the file runs no code
@@ -83,6 +84,7 @@ for (const file of files) {
         scale: Number(value('scale') ?? 1),
         grain: grainArg ? Number(grainArg.split('=')[1] ?? 5) : 0,
         crf: value('crf') === undefined ? undefined : Number(value('crf')),
+        keepGrain: args.includes('--keep-grain'),
         progress: process.stderr.isTTY ? (n, total) => process.stderr.write(`\r${name}: frame ${n} / ${total}`) : undefined,
       });
       if (process.stderr.isTTY) process.stderr.write('\n');
