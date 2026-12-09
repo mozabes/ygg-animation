@@ -168,9 +168,130 @@ function tiles(): Json {
   return s.json();
 }
 
+// ─── toggle: a day / night switch ────────────────────────────────────────
+
+function toggle(): Json {
+  const s = new Scene('toggle', 480, 300, 150);
+  s.solid('#f4f1ea');
+  const C = [240, 150];
+  const DAY = '#8fd3ff';
+  const NIGHT = '#1f2550';
+  const SUN = '#ffc93c';
+  const MOON = '#ecebff';
+  // Day 0-20, to night 20-44, night to 90, to day 90-114, day to 150.
+  const [n0, n1, d0, d1] = [20, 44, 90, 114];
+  const X = 66; // knob travel either side of centre
+  const both = <V,>(day: V, night: V, eIn: Ease = INOUT): [number, V, Ease?][] => [[n0, day, eIn], [n1, night], [d0, night, eIn], [d1, day]];
+
+  // Track, with a soft drop shadow below it.
+  s.shape('shadow', [gr([rc([250, 18], 9), fl('#1d2433', 8)])], { p: st([240, 228]) });
+  s.shape('track', [gr([rc([268, 128], 64), fl(colorKeys([0, DAY], ...both(DAY, NIGHT)))])], { p: st(C) });
+
+  // Clouds on the night side of the track slide out to the right as night comes, and back.
+  const cloud = (x: number, y: number, k: number) => gr([el([34 * k, 22 * k], [0, 0]), el([24 * k, 18 * k], [-16 * k, 4 * k]), el([26 * k, 18 * k], [16 * k, 4 * k]), rc([52 * k, 14 * k], 7 * k, [0, 8 * k]), fl('#ffffff')], { p: st([x, y]) });
+  s.shape('clouds', [cloud(30, -14, 1), cloud(70, 20, 0.7)], {
+    p: keys([0, C], [n0, C, bz(0.5, 0, 0.75, 0)], [n0 + 16, [C[0] + 90, C[1]]], [d0 + 6, [C[0] + 90, C[1]], OUT], [d1 + 4, C]),
+    o: keys([0, 100], [n0 + 6, 100, LIN], [n0 + 14, 0], [d0 + 8, 0, LIN], [d0 + 16, 100]),
+  });
+  // Stars on the day side pop in one after another at night, twinkle, and go.
+  const stars: [number, number, number][] = [[-86, -26, 10], [-50, 18, 7], [-100, 22, 6], [-30, -32, 5]];
+  stars.forEach(([x, y, r], i) => {
+    const t = n1 - 6 + i * 3;
+    s.shape(`star ${i}`, [gr([
+      { ty: 'sr', sy: 1, d: 1, pt: st(4), p: st([0, 0]), r: st(0), ir: st(r * 0.38), is: st(0), or: st(r), os: st(0) },
+      fl('#fff3c4'),
+    ])], {
+      p: st([C[0] + x, C[1] + y]),
+      s: keys([0, [0, 0]], [t, [0, 0], BACK], [t + 8, [100, 100]], [t + 20, [100, 100], INOUT], [t + 28, [70, 70], INOUT], [t + 36, [100, 100]], [d0 - 2 + i, [100, 100], IN], [d0 + 6 + i, [0, 0]]),
+      r: keys([t, -45, OUT], [t + 14, 0]),
+    });
+  });
+
+  // The knob: slides with a squash, and lands past its stop.
+  const slide = (from: number, to: number, t0: number): [number, number[], Ease?][] => [[t0, [from, 0], bz(0.7, 0, 0.2, 1)], [t0 + 20, [to + (to > from ? 6 : -6), 0], OUT], [t0 + 26, [to, 0]]];
+  const knobP = keys([0, [-X, 0]], ...slide(-X, X, n0), ...slide(X, -X, d0));
+  const squash = keys([0, [100, 100]], [n0, [100, 100], OUT], [n0 + 8, [124, 84], INOUT], [n0 + 20, [94, 106], OUT], [n0 + 28, [100, 100]], [d0, [100, 100], OUT], [d0 + 8, [124, 84], INOUT], [d0 + 20, [94, 106], OUT], [d0 + 28, [100, 100]]);
+  const knob = s.add({ ty: 3, nm: 'knob', ks: ks({ p: an((knobP.k as Json[]).map((k) => ({ ...k, s: [(k.s as number[])[0] + C[0], C[1]] }))), s: squash }) });
+  // Sun rays: short strokes round the knob that draw back in as night comes.
+  const rays: Json[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    rays.push(sh([[Math.cos(a) * 58, Math.sin(a) * 58], [Math.cos(a) * 70, Math.sin(a) * 70]]));
+  }
+  s.shape('rays', [gr([...rays, sk(SUN, 6), tm(keys([0, 0], [n0 - 2, 0, IN], [n0 + 8, 100], [d1 - 4, 100, OUT], [d1 + 10, 0]), st(100))])], { r: keys([0, 0, LIN], [150, 90]) }, { parent: knob });
+  // The disc, with craters that fade in with the night. A bite cuts it into a crescent: an inverted alpha matte
+  // (never drawn itself) that rests off the disc by day and slides over it at night.
+  s.shape('disc', [
+    gr([el([14, 14], [-16, 10]), el([9, 9], [4, 24]), el([11, 11], [-24, -14]), fl('#cfcdec')], { o: keys([0, 0], [n1 - 4, 0, OUT], [n1 + 6, 100], [d0, 100, IN], [d0 + 8, 0]) }),
+    gr([el([96, 96]), fl(colorKeys([0, SUN], ...both(SUN, MOON)))]),
+  ], {}, { parent: knob, tt: 2 });
+  s.shape('bite', [gr([el([84, 84]), fl('#000000')])], {
+    p: keys([0, [110, 0]], [n0 + 8, [110, 0], OUT], [n1 + 4, [22, -16]], [d0, [22, -16], IN], [d0 + 12, [110, 0]]),
+  }, { parent: knob, td: 1 });
+  return s.json();
+}
+
+// ─── morph: one shape through circle, square, triangle, star, with echoes ──
+
+function morph(): Json {
+  const s = new Scene('morph', 400, 400, 180);
+  s.solid('#141826');
+  const N = 72;
+  const R = 92;
+  /** A closed outline of N points from the top, clockwise, so any two morph point to point. */
+  const outline = (f: (u: number) => [number, number]) => Array.from({ length: N }, (_, i) => f(i / N));
+  const polygon = (corners: [number, number][]) => outline((u) => {
+    const n = corners.length;
+    const x = u * n;
+    const k = Math.floor(x) % n;
+    const t = x - Math.floor(x);
+    const a = corners[k];
+    const b = corners[(k + 1) % n];
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as [number, number];
+  });
+  const circle = outline((u) => [Math.sin(u * Math.PI * 2) * R, -Math.cos(u * Math.PI * 2) * R]);
+  // Corners turned 45 degrees from the circle's start, so the top point lands mid-edge.
+  const square = polygon([[0, -R], [R, 0], [0, R], [-R, 0]].map(([x, y]) => [(x - y) * 0.62, (x + y) * 0.62] as [number, number]));
+  const triangle = polygon([0, 1, 2].map((i) => [Math.sin((i / 3) * Math.PI * 2) * R * 1.12, -Math.cos((i / 3) * Math.PI * 2) * R * 1.12 + 14] as [number, number]));
+  const star = polygon(Array.from({ length: 10 }, (_, i) => {
+    const r = i % 2 ? R * 0.48 : R * 1.08;
+    return [Math.sin((i / 10) * Math.PI * 2) * r, -Math.cos((i / 10) * Math.PI * 2) * r] as [number, number];
+  }));
+  const shapes = [circle, square, triangle, star, circle];
+  const colors = ['#ff5a3c', '#ffb020', '#2f6bff', '#13c296', '#ff5a3c'];
+  const path = (v: [number, number][]) => ({ v: v.map(([x, y]) => [Math.round(x * 100) / 100, Math.round(y * 100) / 100]), i: v.map(() => [0, 0]), o: v.map(() => [0, 0]), c: true });
+  const STEP = 45;
+  // Where each shape comes to rest: a turn that lands it upright (the triangle on its base, the star on a point).
+  const TURN = [0, 90, 120, 216, 360];
+  const MORPH = 28;
+  /** The piece's keys, `lag` frames late (the echoes follow the shape). */
+  const build = (lag: number, fill: boolean, opacity: number) => {
+    const pk: Json[] = [];
+    const ck: [number, string, Ease?][] = [[0, colors[0], HOLD]];
+    const rk: [number, number, Ease?][] = [[0, 0]];
+    const sk2: [number, number[], Ease?][] = [[0, [100, 100]]];
+    for (let i = 0; i < 4; i++) {
+      const t = 12 + i * STEP + lag;
+      pk.push({ t, s: [path(shapes[i])], ...INOUT }, { t: t + MORPH, s: [path(shapes[i + 1])], ...INOUT });
+      ck.push([t + MORPH / 2, colors[i + 1], HOLD]);
+      rk.push([t, TURN[i], INOUT], [t + MORPH + 4, TURN[i + 1]]);
+      sk2.push([t, [100, 100], OUT], [t + 8, [84, 84], BACK], [t + MORPH + 6, [100, 100]]);
+    }
+    pk[pk.length - 1] = { t: (pk[pk.length - 1] as Json).t, s: (pk[pk.length - 1] as Json).s };
+    const paint = fill ? fl(colorKeys(...ck)) : { ...sk('#ffffff', 2.5, opacity), c: colorKeys(...ck) };
+    const lastT = (rows: [number, unknown, Ease?][]) => rows[rows.length - 1][0] as number;
+    if (lastT(rk) < 180) rk.push([180, 360]);
+    if (lastT(sk2) < 180) sk2.push([180, [100, 100]]);
+    return [gr([{ ty: 'sh', ks: an([{ t: 0, s: [path(shapes[0])], ...HOLD }, ...pk]) }, paint], { r: keys(...rk), s: keys(...sk2) })];
+  };
+  [[9, 18], [6, 32], [3, 55]].forEach(([lag, o]) => s.shape(`echo ${lag}`, build(lag, false, o), { p: st([200, 200]), o: st(o) }));
+  s.shape('shape', build(0, true, 100), { p: st([200, 200]) });
+  return s.json();
+}
+
 // ─── Write ───────────────────────────────────────────────────────────────
 
-const pieces: [string, () => Json][] = [['success', success], ['tiles', tiles]];
+const pieces: [string, () => Json][] = [['success', success], ['tiles', tiles], ['toggle', toggle], ['morph', morph]];
 fs.mkdirSync(out, { recursive: true });
 for (const [name, make] of pieces) {
   const json = snapPaths(make());
