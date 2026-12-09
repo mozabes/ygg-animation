@@ -10,17 +10,40 @@ function depth(v: unknown): number {
   return 1 + kids.reduce<number>((d, k) => Math.max(d, depth(k)), 0);
 }
 
-function inline(v: unknown): string {
-  if (v === null || typeof v !== 'object') return JSON.stringify(v);
-  if (Array.isArray(v)) return v.length ? `[${v.map(inline).join(', ')}]` : '[]';
-  const entries = Object.entries(v);
-  return entries.length ? `{ ${entries.map(([k, x]) => `${JSON.stringify(k)}: ${inline(x)}`).join(', ')} }` : '{}';
+/**
+ * `v` on one line, or null as soon as that line would pass `limit` characters. Building the whole
+ * one-line form of every subtree only to compare its length made writing quadratic in file size.
+ */
+function inline(v: unknown, limit: number): string | null {
+  if (v === null || typeof v !== 'object') {
+    // String(): an undefined array entry prints as `undefined`, as it always has.
+    const s = String(JSON.stringify(v));
+    return s.length <= limit ? s : null;
+  }
+  const array = Array.isArray(v);
+  const entries = array ? null : Object.entries(v);
+  const count = array ? v.length : entries!.length;
+  if (!count) return array ? '[]' : '{}';
+  // Brackets and separators: `[` `]`, or `{ ` ` }`, and `, ` between items.
+  let used = (array ? 2 : 4) + (count - 1) * 2;
+  if (used > limit) return null;
+  const parts: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const key = array ? '' : `${JSON.stringify(entries![i][0])}: `;
+    used += key.length;
+    if (used > limit) return null;
+    const part = inline(array ? v[i] : entries![i][1], limit - used);
+    if (part === null) return null;
+    used += part.length;
+    parts.push(key + part);
+  }
+  return array ? `[${parts.join(', ')}]` : `{ ${parts.join(', ')} }`;
 }
 
 function fmt(v: unknown, indent: string): string {
   if (v === null || typeof v !== 'object') return JSON.stringify(v);
-  const flat = inline(v);
-  if (depth(v) <= 3 && !flat.includes('\\n') && indent.length + flat.length <= WIDTH && !hasLongString(v)) return flat;
+  const flat = inline(v, WIDTH - indent.length);
+  if (flat !== null && depth(v) <= 3 && !flat.includes('\\n') && !hasLongString(v)) return flat;
   const next = indent + '  ';
   if (Array.isArray(v)) return `[\n${v.map((x) => next + fmt(x, next)).join(',\n')}\n${indent}]`;
   const entries = Object.entries(v);
