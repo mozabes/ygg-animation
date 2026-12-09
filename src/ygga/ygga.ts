@@ -5,7 +5,7 @@
  *   stringifyYgga(anim)       ->  text
  */
 import * as S from '../schema/ygg-animation.js';
-import { ANIMATION, LAYER, LAYER_KINDS, MASK, SHAPE, SHAPE_KINDS, TRANSFORM, type Field, type Kind, type ReadCtx, type Spec } from './spec.js';
+import { ANIMATION, FILTER, FILTER_KINDS, LAYER, LAYER_KINDS, MASK, SHAPE, SHAPE_KINDS, TRANSFORM, type Field, type Kind, type ReadCtx, type Spec } from './spec.js';
 import {
   closest, formatColor, formatEase, fromBase64, norm, parseColorValue, parseEase, shortFloat as sf, shorts, toBase64,
 } from './values.js';
@@ -171,7 +171,7 @@ function readField(o: any, key: string, kind: Kind, v: unknown, path: string, c:
       }
       const spec = kind.spec();
       if (spec === LAYER) o[key] = readLayers(v, path, c);
-      else o[key] = v.map((x, i) => (spec === SHAPE ? readShape(x, join(path, i), c) : readTable(spec, x, join(path, i), c))).filter(nonNull);
+      else o[key] = v.map((x, i) => (spec === SHAPE ? readShape(x, join(path, i), c) : spec === FILTER ? readFilter(x, join(path, i), c) : readTable(spec, x, join(path, i), c))).filter(nonNull);
       return;
     }
     case 'floats':
@@ -341,6 +341,36 @@ function writeShape(s: S.ShapeT): any {
   if (s.name !== null && s.name !== undefined) out.name = String(s.name);
   if (s.hidden) out.hidden = true;
   Object.assign(out, writeTable(kind.spec, s.item));
+  return out;
+}
+
+function readFilter(v: unknown, path: string, c: ReadCtx): S.FilterT | null {
+  if (!isObj(v)) {
+    c.err(path, `expected an object, got ${describe(v)}`);
+    return null;
+  }
+  const names = FILTER_KINDS.map((k) => k.name);
+  const t = v.type;
+  const kind = typeof t === 'string' ? FILTER_KINDS.find((k) => norm(k.name) === norm(t)) : undefined;
+  if (!kind) {
+    const near = typeof t === 'string' ? closest(t, names) : null;
+    c.err(join(path, 'type'), t === undefined ? `missing "type": one of ${names.join(', ')}` : `unknown filter type ${describe(t)}${near ? `; did you mean "${near}"?` : `. Types: ${names.join(', ')}`}`);
+    return null;
+  }
+  const filter = new S.FilterT(kind.type);
+  if ('hidden' in v) {
+    if (typeof v.hidden === 'boolean') filter.hidden = v.hidden;
+    else c.err(join(path, 'hidden'), 'expected true or false');
+  }
+  filter.item = readTable(kind.spec, v, path, c, ['type', 'hidden']);
+  return filter;
+}
+
+function writeFilter(f: S.FilterT): any {
+  const kind = FILTER_KINDS.find((k) => k.type === f.itemType)!;
+  const out: any = { type: kind.name };
+  if (f.hidden) out.hidden = true;
+  Object.assign(out, writeTable(kind.spec, f.item));
   return out;
 }
 
@@ -686,6 +716,7 @@ function writeField(o: any, key: string, f: Field, base: any): any {
       if (!v || !v.length) return undefined;
       const spec = kind.spec();
       if (spec === SHAPE) return v.map(writeShape);
+      if (spec === FILTER) return v.map(writeFilter);
       if (spec === LAYER) return v.map((l: any, i: number) => writeLayer(l, i));
       return v.map((x: any) => writeTable(spec, x));
     }

@@ -64,6 +64,34 @@ function comp(nm: string, layers: Json[], extra: Json = {}): Json {
 
 // ─── Samples ─────────────────────────────────────────────────────────────
 
+/** After Effects effect controls as exported (lottie-web needs `ix` on each value). */
+const control = (ty: number, nm: string, ix: number, v: unknown): Json => ({ ty, nm, mn: `ctl-${ix}`, ix, v: { ...(val(v, 0) as Json), ix } });
+const gaussianBlur = (blurriness: unknown, dimensions = 1): Json => ({
+  ty: 29, nm: 'Gaussian Blur', mn: 'ADBE Gaussian Blur 2', ix: 1, en: 1, np: 5,
+  ef: [control(0, 'Blurriness', 1, blurriness), control(7, 'Blur Dimensions', 2, dimensions), control(7, 'Repeat Edge Pixels', 3, 0)],
+});
+const dropShadow = (o: { color?: number[]; opacity?: unknown; direction?: unknown; distance?: unknown; softness?: unknown }): Json => ({
+  ty: 25, nm: 'Drop Shadow', mn: 'ADBE Drop Shadow', ix: 1, en: 1, np: 8,
+  ef: [
+    control(2, 'Shadow Color', 1, [...(o.color ?? [0, 0, 0]), 1]), control(0, 'Opacity', 2, o.opacity ?? 128),
+    control(1, 'Direction', 3, o.direction ?? 135), control(0, 'Distance', 4, o.distance ?? 5),
+    control(0, 'Softness', 5, o.softness ?? 0), control(7, 'Shadow Only', 6, 0),
+  ],
+});
+
+function filters(): Json {
+  return comp('filters', [
+    // Blur growing from nothing, on a layer that is also scaled (the blur is in layer space).
+    shapeLayer([gr([el([0, 0], [56, 56]), fl(RED)])], { ks: ks({ p: [52, 52], s: [130, 130] }), ef: [gaussianBlur(an([kf(0, 0), end(59, 24)]))] }),
+    // A soft shadow that swings round and moves out.
+    shapeLayer([gr([rc([0, 0], [60, 44], 6), fl(BLUE)])], { ks: ks({ p: [146, 56], r: 12 }), ef: [dropShadow({ direction: an([kf(0, 90), end(59, 270)]), distance: an([kf(0, 4), end(59, 14)]), softness: 16, opacity: 200 })] }),
+    // Horizontal blur only, then a coloured hard shadow on the same layer.
+    shapeLayer([gr([rc([0, 0], [70, 26], 4), fl(GREEN)])], { ks: ks({ p: [56, 150] }), ef: [gaussianBlur(10, 2), dropShadow({ color: [0.9, 0.7, 0.1], distance: 8, softness: 0, opacity: 255 })] }),
+    // Over the right edge of the frame: what lies outside still blurs in.
+    shapeLayer([gr([rc([0, 0], [60, 60]), fl(YELLOW)])], { ks: ks({ p: [196, 150] }), ef: [gaussianBlur(16)] }),
+  ]);
+}
+
 function parenting(): Json {
   nextInd = 1;
   const parent = { ddd: 0, ty: 3, ind: 1, nm: 'null parent', ip: 0, op: 60, st: 0, sr: 1, ks: ks({ p: an([kf(0, [60, 100]), end(59, [140, 100])]), r: an([kf(0, 0), end(59, 180)]), o: 50 }) };
@@ -526,6 +554,7 @@ const samples: [string, () => Json][] = [
   ['f-legacy-keyframes', oldFormat],
   ['f-mattes', mattes],
   ['f-3d', depth],
+  ['f-filters', filters],
 ];
 
 for (const [name, make] of samples) {

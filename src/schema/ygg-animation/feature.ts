@@ -24,5 +24,10 @@ export enum Feature {
   /**
    * 3D layers and camera layers.
    */
-  ThreeD = 6
+  ThreeD = 6,
+
+  /**
+   * Layer filters: Gaussian blur and drop shadow.
+   */
+  Filters = 7
 }

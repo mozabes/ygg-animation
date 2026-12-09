@@ -124,6 +124,7 @@ const bytes = convertLottieToYgganim(json, { onUnsupported: (f) => console.warn(
 | Masks | add, subtract, intersect, difference; inverted; opacity; expansion; feather\* |
 | Mattes | alpha, inverted alpha, luma, inverted luma; matte source by index (`tp`) or the layer above |
 | Compositing | blend modes; layers with masks, mattes or partial opacity are composited in isolation, as After Effects does |
+| Filters | Gaussian blur (both ways, horizontal or vertical) and drop shadow, animatable, in the layer's own space; applied after masks and before the matte, in order. Checked against lottie-web's svg renderer |
 
 \* Not checked against After Effects, and lottie-web does not draw them, so there is no reference. Feather blurs
 the edge with one radius (x and y are averaged) and needs canvas `filter` (older Safari draws a hard edge). Merge
@@ -388,7 +389,7 @@ the core player (`createPlayer(canvas, bytes, { overrides })`, `player.setOverri
 `player.read(layer, path)`). The value a property has is: keyframes, then its expression, then its
 override. Changing `overrides` redraws without rebuilding anything.
 
-Not supported (the converter drops them and reports each through `onUnsupported`): layer effects (their controls are kept for expressions). Lights and depth of field are dropped; 3D layers and cameras import (see 3D layers and cameras).
+Not supported (the converter drops them and reports each through `onUnsupported`): layer effects other than Gaussian Blur and Drop Shadow (their controls are kept for expressions). Lights and depth of field are dropped; 3D layers and cameras import (see 3D layers and cameras).
 
 ## Formats and numbers
 

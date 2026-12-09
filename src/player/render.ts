@@ -64,6 +64,7 @@ import {
   transformPath, type SubPath } from './geometry.js';
 import { zigZag, offsetPath, puckerBloat, twist } from './modifiers.js';
 import { combinePaths } from './boolean.js';
+import { deviceFilters, drawFiltered, filterReach, hasFilters } from './filters.js';
 import {
   resolveGradient,
   motionAngle,
@@ -750,13 +751,14 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
 
   const hasMasks = drawnMasks(layer).length > 0;
   const hasMatte = layer.matteType !== MatteType.None;
+  const filtered = hasFilters(layer);
   const op = compositeOp(layer.blendMode);
-  if (env.cache && layer.cache && !hasMatte && !forced && !layer.threeD && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
+  if (env.cache && layer.cache && !hasMatte && !filtered && !forced && !layer.threeD && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
   const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined;
 
   // Partial opacity only needs the layer flattened first when two paints can overlap; a single
   // paint (a solid, an image, one fill) at that alpha looks the same drawn directly.
-  if (!hasMasks && !hasMatte && (opacity >= 1 || paintCount(layer, shapes) <= 1)) {
+  if (!hasMasks && !hasMatte && !filtered && (opacity >= 1 || paintCount(layer, shapes) <= 1)) {
     ctx.globalCompositeOperation = op;
     drawContent(ctx, env, comp, layer, world, Math.min(1, opacity), shapes);
     ctx.globalCompositeOperation = 'source-over';
@@ -766,7 +768,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   // One plain mask on a layer that makes a single paint: clip to the outline and draw. This gives
   // the same pixels as masking a flattened copy (one paint has nothing for edge coverage to
   // compound against) without any surface.
-  if (hasMasks && !hasMatte && drawnMasks(layer).length === 1 && paintCount(layer, shapes) <= 1) {
+  if (hasMasks && !hasMatte && !filtered && drawnMasks(layer).length === 1 && paintCount(layer, shapes) <= 1) {
     const clip = maskOutline(drawnMasks(layer)[0], frame);
     if (clip === null) return; // an open or empty outline covers nothing
     if (clip) {
@@ -785,7 +787,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
 
   // A solid is one opaque color, so its mask stack can be painted in that color: no content to
   // draw first and no coverage to combine with it afterwards.
-  if (hasMasks && !hasMatte && layer.contentType === LayerContent.SolidLayer && solidThroughMasks(ctx, env, layer, world, frame, opacity, op)) return;
+  if (hasMasks && !hasMatte && !filtered && layer.contentType === LayerContent.SolidLayer && solidThroughMasks(ctx, env, layer, world, frame, opacity, op)) return;
 
   // Composite the layer on its own: content at full opacity, then masks, matte, opacity. Only the
   // part of the frame the layer can touch is cleared, masked, matted and composited.
@@ -908,14 +910,27 @@ function flatten(env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, frame:
   const shapes = given ?? (isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined);
   let box = layerBox(env, layer, world, frame, shapes);
   if (box && hasMasks) box = maskBox(env, layer, world, frame, box);
+  // Filters spread pixels: the surface reaches past the layer (and past the frame's edge, so a blur there
+  // still sees what lies just outside it).
+  const filters = hasFilters(layer) ? deviceFilters(layer, world, frame) : [];
+  const reach = filterReach(filters);
+  if (box && reach > 0) box = { x: box.x - reach, y: box.y - reach, w: box.w + 2 * reach, h: box.h + 2 * reach };
   if (box && hasMatte) box = matteBox(env, comp, layer, frame, box);
   if (!box) return null;
-  const buf = env.pool.acquire(box);
+  let buf = env.pool.acquire(box);
   buf.ctx.save();
   clipTo(buf.ctx, box);
   drawContent(buf.ctx, env, comp, layer, world, 1, shapes);
   buf.ctx.restore();
   if (hasMasks) applyMasks(buf, env, layer, world, frame, box);
+  for (const f of filters) {
+    const out = env.pool.acquire(box);
+    out.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    drawFiltered(out.ctx, buf.canvas, box.w, box.h, f);
+    toDevice(out.ctx);
+    env.pool.release(buf);
+    buf = out;
+  }
   if (hasMatte) applyMatte(buf, env, comp, layer, box);
   return buf;
 }

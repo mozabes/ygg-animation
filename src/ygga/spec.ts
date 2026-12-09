@@ -219,6 +219,15 @@ const EFFECT_CONTROL: Spec = {
     scalar, vector, color,
   },
 };
+/** The filter types, by friendly name. Missing values take After Effects' defaults (see render.ts). */
+export const FILTER_KINDS: { name: string; type: S.FilterItem; spec: Spec }[] = [
+  { name: 'gaussianBlur', type: S.FilterItem.GaussianBlurFilter, spec: { name: 'gaussianBlur', make: () => new S.GaussianBlurFilterT(), fields: { blurriness: scalar, dimensions: en(S.BlurDimensions) } } },
+  { name: 'dropShadow', type: S.FilterItem.DropShadowFilter, spec: { name: 'dropShadow', make: () => new S.DropShadowFilterT(), fields: { color, opacity: scalar, direction: scalar, distance: scalar, softness: scalar } } },
+];
+
+/** A Filter is a union wrapper, read and written by hand like a Shape. */
+export const FILTER: Spec = { name: 'filter', make: () => new S.FilterT(), fields: {} };
+
 const EFFECT: Spec = { name: 'effect', make: () => new S.EffectT(), fields: { name: str, matchName: str, controls: list(() => EFFECT_CONTROL) } };
 const EXPRESSION: Spec = { name: 'expression', make: () => new S.ExpressionT(), fields: { path: { ...str, required: true }, source: { ...str, required: true } } };
 
@@ -230,7 +239,7 @@ export const LAYER: Spec = {
     parent: { key: 'parentIndex', kind: { k: 'ref' } },
     inPoint: num, outPoint: num, startTime: num, timeStretch: num, hidden: bool, autoOrient: bool, threeD: bool, cache: bool,
     blendMode: en(S.BlendMode), matteType: en(S.MatteType), isMatteSource: bool, matteParent: { kind: { k: 'ref' } },
-    masks: list(() => MASK),
+    masks: list(() => MASK), filters: list(() => FILTER),
     effects: list(() => EFFECT), expressions: list(() => EXPRESSION),
   },
   inline: inlineTransform,
@@ -297,7 +306,7 @@ export const ANIMATION: Spec = {
 
 /** Every table spec, for generating the reference docs from the same data the reader uses. */
 export const ALL_SPECS: Spec[] = [
-  ANIMATION, MARKER, LAYER, ...LAYER_KINDS.map((k) => k.spec), TRANSFORM, MASK, ...SHAPE_KINDS.map((k) => k.spec), DASH, PRECOMP, IMAGE, FONT, GLYPH,
+  ANIMATION, MARKER, LAYER, ...LAYER_KINDS.map((k) => k.spec), TRANSFORM, MASK, ...SHAPE_KINDS.map((k) => k.spec), ...FILTER_KINDS.map((k) => k.spec), DASH, PRECOMP, IMAGE, FONT, GLYPH,
   TEXT_DOCUMENT, TEXT_ANIMATOR, EFFECT, EFFECT_CONTROL, EXPRESSION,
 ];
 

@@ -8,6 +8,7 @@ import { BlendMode } from '../ygg-animation/blend-mode.js';
 import { CameraLayer, CameraLayerT } from '../ygg-animation/camera-layer.js';
 import { Effect, EffectT } from '../ygg-animation/effect.js';
 import { Expression, ExpressionT } from '../ygg-animation/expression.js';
+import { Filter, FilterT } from '../ygg-animation/filter.js';
 import { ImageLayer, ImageLayerT } from '../ygg-animation/image-layer.js';
 import { LayerContent, unionToLayerContent, unionListToLayerContent } from '../ygg-animation/layer-content.js';
 import { Mask, MaskT } from '../ygg-animation/mask.js';
@@ -213,8 +214,21 @@ cache():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+/**
+ * Drawn on the layer's pixels in order, after its masks and before its matte.
+ */
+filters(index: number, obj?:Filter):Filter|null {
+  const offset = this.bb!.__offset(this.bb_pos, 50);
+  return offset ? (obj || new Filter()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+filtersLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 50);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
 static startLayer(builder:flatbuffers.Builder) {
-  builder.startObject(23);
+  builder.startObject(24);
 }
 
 static addContentType(builder:flatbuffers.Builder, contentType:LayerContent) {
@@ -345,6 +359,22 @@ static addCache(builder:flatbuffers.Builder, cache:boolean) {
   builder.addFieldInt8(22, +cache, +false);
 }
 
+static addFilters(builder:flatbuffers.Builder, filtersOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(23, filtersOffset, 0);
+}
+
+static createFiltersVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startFiltersVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
 static endLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -379,7 +409,8 @@ unpack(): LayerT {
     this.bb!.createObjList<Effect, EffectT>(this.effects.bind(this), this.effectsLength()),
     this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength()),
     this.threeD(),
-    this.cache()
+    this.cache(),
+    this.bb!.createObjList<Filter, FilterT>(this.filters.bind(this), this.filtersLength())
   );
 }
 
@@ -412,6 +443,7 @@ unpackTo(_o: LayerT): void {
   _o.expressions = this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength());
   _o.threeD = this.threeD();
   _o.cache = this.cache();
+  _o.filters = this.bb!.createObjList<Filter, FilterT>(this.filters.bind(this), this.filtersLength());
 }
 }
 
@@ -439,7 +471,8 @@ constructor(
   public effects: (EffectT)[] = [],
   public expressions: (ExpressionT)[] = [],
   public threeD: boolean = false,
-  public cache: boolean = false
+  public cache: boolean = false,
+  public filters: (FilterT)[] = []
 ){}
 
 
@@ -451,6 +484,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const id = (this.id !== null ? builder.createString(this.id!) : 0);
   const effects = Layer.createEffectsVector(builder, builder.createObjectOffsetList(this.effects));
   const expressions = Layer.createExpressionsVector(builder, builder.createObjectOffsetList(this.expressions));
+  const filters = Layer.createFiltersVector(builder, builder.createObjectOffsetList(this.filters));
 
   Layer.startLayer(builder);
   Layer.addContentType(builder, this.contentType);
@@ -476,6 +510,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   Layer.addExpressions(builder, expressions);
   Layer.addThreeD(builder, this.threeD);
   Layer.addCache(builder, this.cache);
+  Layer.addFilters(builder, filters);
 
   return Layer.endLayer(builder);
 }

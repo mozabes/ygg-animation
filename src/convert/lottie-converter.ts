@@ -8,7 +8,7 @@
  * shape modifiers are dropped; everything the player can draw is carried through.
  */
 import * as flatbuffers from 'flatbuffers';
-import { AnimationT, AnimatedScalarT, AnimatedVectorT, AnimatedColorT, AnimatedPathT, StaticScalarT, StaticVectorT, StaticColorT, StaticPathT, ScalarKeyframeT, VectorKeyframeT, ColorKeyframeT, PathKeyframeT, GradientKeyframeT, BezierHandleT, TransformT, LayerT, ShapeT, GroupShapeT, RectShapeT, EllipseShapeT, PathShapeT, FillShapeT, StrokeShapeT, GradientFillShapeT, GradientStrokeShapeT, TrimShapeT, TransformShapeT, PolystarShapeT, RoundedCornersShapeT, RepeaterShapeT, DashT, MaskT, ZigZagShapeT, OffsetPathShapeT, PuckerBloatShapeT, TwistShapeT, MergePathsShapeT, TextPathT, PrecompT, ImageAssetT, FontT, GlyphT, TextDocumentT, TextAnimatorT, EffectT, EffectControlT, ExpressionT } from '../schema/ygg-animation.js';
+import { AnimationT, AnimatedScalarT, AnimatedVectorT, AnimatedColorT, AnimatedPathT, StaticScalarT, StaticVectorT, StaticColorT, StaticPathT, ScalarKeyframeT, VectorKeyframeT, ColorKeyframeT, PathKeyframeT, GradientKeyframeT, BezierHandleT, TransformT, LayerT, ShapeT, GroupShapeT, RectShapeT, EllipseShapeT, PathShapeT, FillShapeT, StrokeShapeT, GradientFillShapeT, GradientStrokeShapeT, TrimShapeT, TransformShapeT, PolystarShapeT, RoundedCornersShapeT, RepeaterShapeT, DashT, MaskT, ZigZagShapeT, OffsetPathShapeT, PuckerBloatShapeT, TwistShapeT, MergePathsShapeT, TextPathT, PrecompT, ImageAssetT, FontT, GlyphT, TextDocumentT, TextAnimatorT, EffectT, EffectControlT, ExpressionT, FilterT, FilterItem, GaussianBlurFilterT, DropShadowFilterT } from '../schema/ygg-animation.js';
 import {
   LayerContent,
   ShapeLayerT,
@@ -665,7 +665,50 @@ let assetIndex = { precomp: new Map<string, number>(), image: new Map<string, nu
 
 const EFFECT_KINDS = new Set([0, 1, 2, 3, 4, 7, 10]); // 10: layer control (the value is a layer index)
 
-/** Effect controls (sliders, colors, ...) are kept so expressions can read them; real effects are not drawn. */
+/** A Lottie property with every number in its values scaled (for ranges that differ from ours). */
+function scaleProp(prop: any, by: number): any {
+  if (!prop) return prop;
+  const scale = (v: any): any => (typeof v === 'number' ? v * by : Array.isArray(v) ? v.map(scale) : v);
+  if (prop.a === 1 && Array.isArray(prop.k)) return { ...prop, k: prop.k.map((kf: any) => ({ ...kf, s: scale(kf.s), e: scale(kf.e) })) };
+  return { ...prop, k: scale(prop.k) };
+}
+
+/**
+ * After Effects' Gaussian Blur (ty 29) and Drop Shadow (ty 25) become drawn filters. Their controls come in
+ * a fixed order: blur [blurriness, dimensions, repeat edges]; shadow [color, opacity 0-255, direction,
+ * distance, softness, shadow only]. Other effects draw nothing, as in lottie-web's canvas renderer.
+ */
+function convertFilters(ef: any[] | undefined): FilterT[] {
+  const out: FilterT[] = [];
+  for (const e of ef ?? []) {
+    const c = Array.isArray(e.ef) ? e.ef.map((x: any) => x?.v) : [];
+    const hidden = e.en === 0;
+    if (e.ty === 29) {
+      const dims = c[1]?.a ? 1 : Number(c[1]?.k ?? 1);
+      out.push(make(FilterT, { itemType: FilterItem.GaussianBlurFilter, hidden, item: make(GaussianBlurFilterT, {
+        ...scalarField('blurriness', c[0] ?? { a: 0, k: 0 }),
+        dimensions: dims === 2 || dims === 3 ? dims : 1,
+      }) }));
+    } else if (e.ty === 25) {
+      const color = convertColorProp(c[0] ?? { a: 0, k: [0, 0, 0, 1] });
+      out.push(make(FilterT, { itemType: FilterItem.DropShadowFilter, hidden, item: make(DropShadowFilterT, {
+        colorType: color.type, color: color.value,
+        ...scalarField('opacity', scaleProp(c[1] ?? { a: 0, k: 127.5 }, 100 / 255)),
+        ...scalarField('direction', c[2] ?? { a: 0, k: 135 }),
+        ...scalarField('distance', c[3] ?? { a: 0, k: 5 }),
+        ...scalarField('softness', c[4] ?? { a: 0, k: 0 }),
+      }) }));
+    }
+  }
+  return out;
+}
+
+function scalarField(name: string, prop: any): Record<string, unknown> {
+  const v = convertScalarProp(prop, 0);
+  return { [`${name}Type`]: v.type, [name]: v.value };
+}
+
+/** Effect controls (sliders, colors, ...) are kept so expressions can read them; blur and drop shadow are also drawn (convertFilters). */
 function convertEffects(ef: any[] | undefined, expressions: ExpressionT[]): EffectT[] {
   const out: EffectT[] = [];
   for (const e of ef ?? []) {
@@ -751,6 +794,7 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions): LayerT {
     autoOrient: l.ao === 1,
     effects,
     expressions,
+    filters: convertFilters(l.ef),
   });
 }
 

@@ -41,7 +41,8 @@ function load(name: string) {
     el.style.height = `${json.h}px`;
   }
   yggCanvas.width = yggCanvas.height = 0;
-  ref = lottie.loadAnimation({ container: lottieBox, renderer: 'svg', loop: false, autoplay: false, animationData: structuredClone(json) });
+  // A wide filter region: lottie-web's default is the layer's own box, which cuts off drop shadows.
+  ref = lottie.loadAnimation({ container: lottieBox, renderer: 'svg', loop: false, autoplay: false, animationData: structuredClone(json), rendererSettings: { filterSize: { width: '300%', height: '300%', x: '-100%', y: '-100%' } } });
   // ?optimize=1 marks layers as `ygga --optimize` would; ?optimize=all marks every layer it may (cost aside),
   // so check-cache exercises the cache on small samples too.
   const params = new URLSearchParams(location.search);

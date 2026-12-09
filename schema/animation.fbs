@@ -108,7 +108,9 @@ enum Feature : ubyte {
   /// Slot layers.
   Slots = 5,
   /// 3D layers and camera layers.
-  ThreeD = 6
+  ThreeD = 6,
+  /// Layer filters: Gaussian blur and drop shadow.
+  Filters = 7
 }
 
 enum ZigZagPoint : byte { Corner = 1, Smooth = 2 }
@@ -513,6 +515,38 @@ table Mask {
   feather: VectorValue;
 }
 
+// ─── Filters ────────────────────────────────────────────────────────
+
+/// Which way a blur spreads (After Effects' Blur Dimensions).
+enum BlurDimensions : byte { Both = 1, Horizontal = 2, Vertical = 3 }
+
+/// After Effects' Gaussian Blur, in the layer's own space: sigma is 0.3 x blurriness (lottie-web's match
+/// for After Effects).
+table GaussianBlurFilter {
+  blurriness: ScalarValue;
+  dimensions: BlurDimensions = Both;
+}
+
+/// After Effects' Drop Shadow: the layer's silhouette blurred, tinted, offset and drawn under it, in the
+/// layer's own space. `direction` is degrees clockwise from up; `distance` and `softness` are layer units,
+/// and the shadow's sigma is softness / 4; `opacity` is 0-100.
+table DropShadowFilter {
+  color: ColorValue;
+  opacity: ScalarValue;
+  direction: ScalarValue;
+  distance: ScalarValue;
+  softness: ScalarValue;
+}
+
+union FilterItem { GaussianBlurFilter, DropShadowFilter }
+
+/// Wrapper to allow vectors of union types.
+table Filter {
+  item: FilterItem;
+  /// Switched off in the source: kept, skipped when drawing.
+  hidden: bool = false;
+}
+
 // ─── Layers ─────────────────────────────────────────────────────────
 
 /// Shapes drawn bottom up (see docs/spec-rendering.md).
@@ -646,6 +680,8 @@ table Layer {
   /// Draw once and reuse the picture while it holds still (written by `ygga optimize`). A hint: players
   /// may ignore it, and do while the layer's content is overridden, animated or matted.
   cache: bool = false;
+  /// Drawn on the layer's pixels in order, after its masks and before its matte.
+  filters: [Filter];
 }
 
 // ─── Text ───────────────────────────────────────────────────────────

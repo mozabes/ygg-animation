@@ -78,9 +78,23 @@ is none (set `CHROMIUM` to its path), say that you could not look at the result.
 Also: layer `masks` (with `feather: [x, y]`), box text (`boxSize`, `boxPosition` on a text document) and
 text along a mask (`"path": { "mask": 0 }` on a text layer).
 
+Layer `filters`, applied in order after masks and before the matte, in the layer's own units (they scale with it):
+
+```json
+"filters": [
+  { "type": "gaussianBlur", "blurriness": 12 },
+  { "type": "gaussianBlur", "blurriness": 8, "dimensions": "horizontal" },
+  { "type": "dropShadow", "color": "#000000", "opacity": 40, "direction": 135, "distance": 6, "softness": 18 }
+]
+```
+
+Blur's sigma is 0.3 x `blurriness`. A shadow's `direction` is degrees clockwise from up, `opacity` 0-100,
+`softness` / 4 is its sigma. All are animatable (`{ "keys": [...] }`). Blur is the tool for soft light, depth and
+glow: a blurred copy of a shape under the sharp one, often with an `add` or `screen` blend mode.
+
 `twist`, `mergePaths` and mask `feather` have not been checked against After Effects: preview them.
-The Rust runtime does not draw any of the modifiers from `zigZag` down, feather, box text or text on a
-path, and refuses such files.
+The Rust runtime does not draw any of the modifiers from `zigZag` down, feather, box text, text on a
+path or filters, and refuses such files.
 
 ## Slots
 
