@@ -49,7 +49,7 @@ import {
   type Camera, type Mat3, type Mat4,
 } from './space.js';
 import { drawWarped, keepPicture, keptBytes, type Kept } from './warp.js';
-import { analyzeLayer, holdsStill, transformMoves, worthCaching } from './analysis.js';
+import { analyzeLayer, holdsStill, transformMoves } from './analysis.js';
 import type { LoadedImage } from './images.js';
 import type { Bindings } from './bindings.js';
 import { drawSystemText, textShapes, usesSystemFont } from './text.js';
@@ -218,7 +218,7 @@ export interface CacheEntry {
   key: string;
   /** Frames in a row the layer has had this key. */
   stable: number;
-  /** Decided against caching for this key. */
+  /** Too big for the memory allowance at this key. */
   rejected: boolean;
   /** Times the surface was built, and times it was reused: a layer that keeps being rebuilt is given up on. */
   builds: number;
@@ -283,8 +283,9 @@ function roomFor(env: RenderEnv, bytes: number): boolean {
 }
 
 /**
- * Draw a static layer from its cached surface, building the cache once the layer has held still.
- * Returns false when the layer should be drawn the usual way.
+ * Draw a layer marked `cache` (by `ygga optimize`) from its cached surface, built once the layer has held still.
+ * Returns false when the layer should be drawn the usual way: its content isn't static under the current overrides
+ * (the mark is dropped at run time, not obeyed blindly), or it keeps being rebuilt without being reused.
  */
 function drawCached(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, opacity: number, op: GlobalCompositeOperation): boolean {
   const cache = env.cache!;
@@ -337,7 +338,7 @@ function drawCached(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, world
     const buf = flatten(env, comp, layer, world, comp.frame, undefined);
     if (!buf) return true; // nothing on screen
     const bytes = buf.canvas.width * buf.canvas.height * 4;
-    if (!worthCaching(analysis.cost, buf.box.w * buf.box.h) || cache.bytes + bytes > cache.maxBytes) {
+    if (cache.bytes + bytes > cache.maxBytes) {
       entry.rejected = true;
       ctx.globalAlpha = opacity;
       ctx.globalCompositeOperation = op;
@@ -750,7 +751,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   const hasMasks = drawnMasks(layer).length > 0;
   const hasMatte = layer.matteType !== MatteType.None;
   const op = compositeOp(layer.blendMode);
-  if (env.cache && !hasMatte && !forced && !layer.threeD && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
+  if (env.cache && layer.cache && !hasMatte && !forced && !layer.threeD && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
   const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined;
 
   // Partial opacity only needs the layer flattened first when two paints can overlap; a single

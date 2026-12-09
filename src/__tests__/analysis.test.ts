@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { convertLottie, type LottieAnimation } from '../convert/lottie-converter.js';
-import { analyzeLayer, worthCaching, COST } from '../player/analysis.js';
+import { analyzeLayer } from '../player/analysis.js';
+import { optimizeAnimation, COST } from '../ygga/optimize.js';
 import { Bindings } from '../player/bindings.js';
 import type { PrecompT } from '../schema/ygg-animation.js';
 
@@ -29,14 +30,28 @@ describe('static analysis', () => {
     b.setOverrides({ L1: { 'shapes/#0/R.size': () => [5, 5] } });
     expect(analyzeLayer(env(anim, b), anim.layers[0]).isStatic).toBe(false);
   });
-  it('cost grows with repeater copies (points, not paints) and caching needs it to beat the blit', () => {
-    const plain = build([layer(1, [rect, fill])]);
-    const many = build([layer(1, [rect, fill, { ty: 'rp', c: { a: 0, k: 2000 }, o: { a: 0, k: 0 }, m: 1, tr: { ...tr, so: { a: 0, k: 100 }, eo: { a: 0, k: 100 } } }])]);
-    const a = analyzeLayer(env(plain), plain.layers[0]);
-    const b = analyzeLayer(env(many), many.layers[0]);
-    expect(b.cost).toBeGreaterThan(a.cost * 50);
-    expect(worthCaching(a.cost, 100 * 100)).toBe(false);
-    expect(worthCaching(b.cost, 20 * 20)).toBe(true);
+});
+
+describe('ygga optimize', () => {
+  const repeater = { ty: 'rp', c: { a: 0, k: 2000 }, o: { a: 0, k: 0 }, m: 1, tr: { ...tr, so: { a: 0, k: 100 }, eo: { a: 0, k: 100 } } };
+  it('marks a static layer only when drawing it clearly costs more than a blit', () => {
+    const anim = build([layer(1, [rect, fill]), layer(2, [rect, fill, repeater])]);
+    const choices = optimizeAnimation(anim);
+    expect(anim.layers.map((l) => l.cache)).toEqual([false, true]);
+    expect(choices[1].cost).toBeGreaterThan(choices[0].cost * 50);
     expect(COST.blitPerPixel).toBeGreaterThan(0);
+  });
+  it('never marks content that changes, and clears an old mark', () => {
+    const anim = build([layer(1, [{ ...rect, s: moving }, fill, repeater])]);
+    anim.layers[0].cache = true;
+    const [choice] = optimizeAnimation(anim);
+    expect(anim.layers[0].cache).toBe(false);
+    expect(choice.reason).toMatch(/changes/);
+  });
+  it('does not mark a layer that moves: the player would redraw it every frame', () => {
+    const anim = build([layer(1, [rect, fill, repeater], moving)]);
+    const [choice] = optimizeAnimation(anim);
+    expect(anim.layers[0].cache).toBe(false);
+    expect(choice.reason).toMatch(/moves/);
   });
 });

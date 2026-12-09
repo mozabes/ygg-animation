@@ -1,6 +1,6 @@
 /**
  * Measure what drawing a cached layer costs, to set COST.blit and COST.blitPerPixel in
- * src/player/analysis.ts. Run it offline, on the hardware you care about, and commit the numbers:
+ * src/ygga/optimize.ts (what `ygga --optimize` uses). Run it offline, on the hardware you care about, and commit the numbers:
  * the player measures nothing at run time.
  *
  *   node bench/calibrate.mjs [--chromium=/usr/bin/chromium] [--runs=7]

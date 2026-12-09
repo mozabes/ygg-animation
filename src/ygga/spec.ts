@@ -228,7 +228,7 @@ export const LAYER: Spec = {
   fields: {
     index: num, name: str, id: str,
     parent: { key: 'parentIndex', kind: { k: 'ref' } },
-    inPoint: num, outPoint: num, startTime: num, timeStretch: num, hidden: bool, autoOrient: bool, threeD: bool,
+    inPoint: num, outPoint: num, startTime: num, timeStretch: num, hidden: bool, autoOrient: bool, threeD: bool, cache: bool,
     blendMode: en(S.BlendMode), matteType: en(S.MatteType), isMatteSource: bool, matteParent: { kind: { k: 'ref' } },
     masks: list(() => MASK),
     effects: list(() => EFFECT), expressions: list(() => EXPRESSION),

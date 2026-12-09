@@ -186,18 +186,26 @@ mattes, precomps and an asset whose size differs from its pixels.
 
 ## Layer caching
 
-A layer whose contents never change (no animated property, expression or function override inside
-it) is *static*, whatever its transform does. The player analyzes the file at load and draws such a
-layer once into a surface, then blits it, but only when that is cheaper: it estimates the layer's
-drawing cost (paints, points, repeater copies, masks) and compares it with the blit cost, which it
-measures on your machine at startup, because blitting onto a page canvas is much slower than
-filling a few paths (a 200x200 blit costs about as much as 15 path fills in headless Chromium).
-Small layers are never cached; a 300-copy repeater of stars goes from 13 ms to 0.4 ms per frame.
+What to cache is decided before the file ships, not while it plays. `npx ygga --optimize file.yggab` (or `.json`,
+`.ygga`) marks the layers worth drawing once and reusing, and the player caches those and nothing else. It never
+decides by cost on its own, so an unmarked file pays nothing for a cache it can't use.
 
-`cache: 'exact'` (default) reuses the surface only while the layer's matrix is unchanged. The picture
-is the same, but anti-aliased edge pixels where paints overlap can differ slightly, because a cached
-layer is composited once (`npm run check:cache` measures it; `npm run compare` runs with it on). `'fast'` also reuses it while the layer only moves,
-resampling it. `false` turns it off. `player.stats()` reports what is cached.
+The tool marks a layer when its contents never change (no animated property, expression or function override
+inside it), neither it nor a parent moves, it isn't matted, and its estimated drawing cost (paints, points,
+repeater copies, masks) clearly beats a blit of its estimated size. The costs are fixed numbers measured offline
+(`COST` in `src/ygga/optimize.ts`, blit figures from `npm run bench:calibrate`) on headless Chromium's software
+canvas, which errs towards drawing. Check the result on the GPU canvas and on a phone. A precomp layer with the
+mark caches everything inside it. Each mark is reported with its reason.
+
+At run time the player still checks that a marked layer is static under the current overrides: overriding,
+expressions or replacing an image inside it makes it draw the layer directly. A scale or DPR change redraws the
+picture. Measured on the GPU canvas against lottie-web, `skyline` goes from about 1.0x unmarked to about 1.5x
+marked; files where nothing is worth marking play as with no cache at all.
+
+`cache: 'exact'` (default) reuses a marked layer's surface only while its matrix is unchanged. The picture is the
+same, but anti-aliased edge pixels where paints overlap can differ slightly, because a cached layer is composited
+once (`npm run check:cache` marks every eligible layer in the samples and compares). `'fast'` also reuses it while
+the layer only moves, resampling it. `false` ignores the marks. `player.stats()` reports what is cached.
 
 ## Slots
 

@@ -5,11 +5,13 @@ import { convertLottie, packAnimation } from './lottie-converter.js';
 import { bakeExpressions } from '../player/bake.js';
 import { decode } from '../player/player.js';
 import { checkYgga, parseYgga, stringifyYgga } from '../ygga/index.js';
+import { optimizeAnimation } from '../ygga/optimize.js';
 import { preview } from './preview.js';
 
 const args = process.argv.slice(2);
 const z = args.includes('--z');
 const bake = args.includes('--bake');
+const optimize = args.includes('--optimize');
 const text = args.includes('--text');
 const check = args.includes('--check');
 const previewing = args.some((a) => a === '--preview' || a.startsWith('--preview='));
@@ -20,14 +22,15 @@ if (files.length === 0) {
 
   <file>.ygga   ygga text (what you write)            -> <file>.yggab
   <file>.json   Lottie JSON                           -> <file>.yggab
-  <file>.yggab  binary (or .yggabz, gzip)             -> <file>.ygga with --text
+  <file>.yggab  binary (or .yggabz, gzip)             -> <file>.ygga with --text; rewritten with --optimize
 
 Options:
   --check   only validate .ygga files: print every problem with its path and exit 1 if any
   --preview draw 6 frames (or --preview=N) into <file>.preview.png, using an installed Chrome
   --text    also write <file>.ygga (human-readable text) from whatever was read
   --z       also write <file>.yggabz (gzip)
-  --bake    sample expressions into keyframes so the file runs no code`);
+  --bake    sample expressions into keyframes so the file runs no code
+  --optimize mark the layers worth drawing once and reusing (the player caches only marked layers)`);
   process.exit(1);
 }
 
@@ -100,7 +103,7 @@ for (const file of files) {
     const bytes = new Uint8Array(readFileSync(file));
     inputBytes = bytes.byteLength;
     tree = await decode(bytes);
-    if (!text) console.warn(`${name}: already binary; use --text to write the .ygga text`);
+    if (!text && !optimize) console.warn(`${name}: already binary; use --text to write the .ygga text`);
   } else {
     const raw = readFileSync(file, 'utf-8');
     inputBytes = Buffer.byteLength(raw, 'utf-8');
@@ -117,8 +120,17 @@ for (const file of files) {
     const n = bakeExpressions(tree, { onError: (e, layer, path) => console.warn(`${name}: expression on "${layer.name}" ${path} failed: ${(e as Error).message}`) });
     if (n) console.log(`${name}: baked ${n} expressions`);
   }
+  if (optimize) {
+    const choices = optimizeAnimation(tree);
+    const marked = choices.filter((c) => c.marked);
+    console.log(`${name}: marked ${marked.length} of ${choices.length} layers to cache`);
+    for (const c of marked) console.log(`  ${c.path}: ${c.reason}`);
+  }
   if (text) writeFileSync(stem + '.ygga', stringifyYgga(tree));
-  if (ext === '.yggab' || ext === '.yggabz') continue;
+  if (ext === '.yggab' || ext === '.yggabz') {
+    if (optimize) writeFileSync(file, ext === '.yggabz' ? gzipSync(packAnimation(tree), { level: 9 }) : packAnimation(tree));
+    continue;
+  }
 
   const binary = packAnimation(tree);
   const outPath = stem + '.yggab';

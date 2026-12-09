@@ -36,6 +36,9 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
       const at = `${comp.path}[${i}]`;
       const who = l.name ? `layer "${l.name}"` : `layer ${i}`;
       if (l.inPoint > l.outPoint) err(`${at}.inPoint`, `${who}: inPoint ${l.inPoint} is after outPoint ${l.outPoint}`);
+      if (l.cache && (l.isMatteSource || l.matteType !== S.MatteType.None || l.threeD)) {
+        warn(`${at}.cache`, `${who}: the player never caches a matted, matte or 3D layer, so this mark is ignored`);
+      }
 
       if (l.parentIndex !== -1) {
         if (!byIndex.has(l.parentIndex)) err(`${at}.parentIndex`, `${who}: no layer with index ${l.parentIndex} in this composition`);

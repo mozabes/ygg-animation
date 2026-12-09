@@ -17,7 +17,7 @@ const b = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless
 
 async function run(cache, names) {
   const p = await b.newPage();
-  await p.goto(`http://localhost:5186/?cache=${cache}`, { waitUntil: 'networkidle0' });
+  await p.goto(`http://localhost:5186/?cache=${cache}&optimize=all`, { waitUntil: 'networkidle0' });
   await p.waitForFunction(() => window.__ygg?.names);
   const list = names.length ? names : await p.evaluate(() => window.__ygg.names);
   const out = {};

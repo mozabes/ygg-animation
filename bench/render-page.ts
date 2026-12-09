@@ -6,7 +6,7 @@
  *   lottie: JSON.parse + loadAnimation (canvas renderer), then goToAndStop(frame, true)
  */
 import lottie from 'lottie-web';
-import { bakeExpressions, convertLottie, createPlayer, packAnimation } from '../src/index.js';
+import { bakeExpressions, convertLottie, createPlayer, optimizeAnimation, packAnimation } from '../src/index.js';
 
 interface Lottie { w: number; h: number; ip: number; op: number }
 const CACHE = ((new URLSearchParams(location.search).get('cache') ?? 'exact') === 'off' ? false : (new URLSearchParams(location.search).get('cache') ?? 'exact')) as 'exact' | 'fast' | false;
@@ -29,9 +29,12 @@ const inkPct = (c: HTMLCanvasElement) => {
 
 /** ?bake=1 measures files with their expressions sampled into keyframes (what `ygga --bake` writes). */
 const BAKE = new URLSearchParams(location.search).get('bake') === '1';
+/** ?optimize=1 measures files with their layers marked by `ygga --optimize` (the player caches only marked layers). */
+const OPTIMIZE = new URLSearchParams(location.search).get('optimize') === '1';
 const toBin = (text: string): Uint8Array => {
   const tree = convertLottie(JSON.parse(text) as never, {});
   if (BAKE) bakeExpressions(tree);
+  if (OPTIMIZE) optimizeAnimation(tree);
   return packAnimation(tree);
 };
 

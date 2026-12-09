@@ -204,8 +204,17 @@ threeD():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+/**
+ * Draw once and reuse the picture while it holds still (written by `ygga optimize`). A hint: players
+ * may ignore it, and do while the layer's content is overridden, animated or matted.
+ */
+cache():boolean {
+  const offset = this.bb!.__offset(this.bb_pos, 48);
+  return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
+}
+
 static startLayer(builder:flatbuffers.Builder) {
-  builder.startObject(22);
+  builder.startObject(23);
 }
 
 static addContentType(builder:flatbuffers.Builder, contentType:LayerContent) {
@@ -332,6 +341,10 @@ static addThreeD(builder:flatbuffers.Builder, threeD:boolean) {
   builder.addFieldInt8(21, +threeD, +false);
 }
 
+static addCache(builder:flatbuffers.Builder, cache:boolean) {
+  builder.addFieldInt8(22, +cache, +false);
+}
+
 static endLayer(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -365,7 +378,8 @@ unpack(): LayerT {
     this.id(),
     this.bb!.createObjList<Effect, EffectT>(this.effects.bind(this), this.effectsLength()),
     this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength()),
-    this.threeD()
+    this.threeD(),
+    this.cache()
   );
 }
 
@@ -397,6 +411,7 @@ unpackTo(_o: LayerT): void {
   _o.effects = this.bb!.createObjList<Effect, EffectT>(this.effects.bind(this), this.effectsLength());
   _o.expressions = this.bb!.createObjList<Expression, ExpressionT>(this.expressions.bind(this), this.expressionsLength());
   _o.threeD = this.threeD();
+  _o.cache = this.cache();
 }
 }
 
@@ -423,7 +438,8 @@ constructor(
   public id: string|Uint8Array|null = null,
   public effects: (EffectT)[] = [],
   public expressions: (ExpressionT)[] = [],
-  public threeD: boolean = false
+  public threeD: boolean = false,
+  public cache: boolean = false
 ){}
 
 
@@ -459,6 +475,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   Layer.addEffects(builder, effects);
   Layer.addExpressions(builder, expressions);
   Layer.addThreeD(builder, this.threeD);
+  Layer.addCache(builder, this.cache);
 
   return Layer.endLayer(builder);
 }

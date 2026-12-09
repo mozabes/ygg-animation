@@ -21,3 +21,5 @@ export { bakeExpressions } from './player/bake.js';
 export type { BakeOptions } from './player/bake.js';
 export { parseYgga, checkYgga, stringifyYgga, writeYgga, YggaError } from './ygga/index.js';
 export type { YggaIssue } from './ygga/index.js';
+export { optimizeAnimation } from './ygga/optimize.js';
+export type { LayerChoice, OptimizeOptions } from './ygga/optimize.js';

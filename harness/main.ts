@@ -42,7 +42,18 @@ function load(name: string) {
   }
   yggCanvas.width = yggCanvas.height = 0;
   ref = lottie.loadAnimation({ container: lottieBox, renderer: 'svg', loop: false, autoplay: false, animationData: structuredClone(json) });
-  player = createPlayer(yggCanvas, convertLottieToYgganim(json as never), { loop: true, dpr: 1, cache: (new URLSearchParams(location.search).get('cache') ?? 'exact') === 'off' ? false : ((new URLSearchParams(location.search).get('cache') ?? 'exact') as 'exact' | 'fast') });
+  // ?optimize=1 marks layers as `ygga --optimize` would; ?optimize=all marks every layer it may (cost aside),
+  // so check-cache exercises the cache on small samples too.
+  const params = new URLSearchParams(location.search);
+  const optimize = params.get('optimize');
+  const bytes = optimize === '1' || optimize === 'all'
+    ? (() => {
+        const tree = lib.convertLottie(json as never);
+        lib.optimizeAnimation(tree, { margin: optimize === 'all' ? 0 : undefined });
+        return lib.packAnimation(tree);
+      })()
+    : convertLottieToYgganim(json as never);
+  player = createPlayer(yggCanvas, bytes, { loop: true, dpr: 1, cache: (new URLSearchParams(location.search).get('cache') ?? 'exact') === 'off' ? false : ((new URLSearchParams(location.search).get('cache') ?? 'exact') as 'exact' | 'fast') });
   scrub.min = String(json.ip);
   scrub.max = String(json.op);
   player.onFrame = (f) => {

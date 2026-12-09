@@ -589,7 +589,7 @@ export const lessons: Lesson[] = [
             <tr><td><code>autoplay</code>, <code>loop</code></td><td>Start playing; repeat. <code>loop="3"</code> repeats three times. People who prefer reduced motion get a still frame instead of autoplay.</td></tr>
             <tr><td><code>speed</code>, <code>fit</code></td><td>Playback rate; <code>contain</code>, <code>cover</code>, <code>fill</code> or <code>none</code>.</td></tr>
             <tr><td><code>marker</code></td><td>A named range from the file to play.</td></tr>
-            <tr><td><code>expressions</code>, <code>cache</code></td><td><code>expressions="false"</code> plays keyframes only; <code>cache</code> is <code>exact</code>, <code>fast</code> or <code>false</code>.</td></tr>
+            <tr><td><code>expressions</code>, <code>cache</code></td><td><code>expressions="false"</code> plays keyframes only; <code>cache</code> (how to honour <code>ygga --optimize</code> marks) is <code>exact</code>, <code>fast</code> or <code>false</code>.</td></tr>
             <tr><td><code>label</code></td><td>The accessible name. Without one the canvas is silent to screen readers.</td></tr>
           </tbody>
         </table></div>
@@ -622,7 +622,7 @@ export const lessons: Lesson[] = [
           </tbody>
         </table></div>
         <Callout kind="agent">
-          <p>Author in <code>.ygga</code>, ship <code>.yggab</code>. <code>npx ygga --check file.ygga</code> validates; <code>npx ygga file.ygga</code> builds the binary; <code>npx ygga --text file.yggab</code> goes back. Player options: <code>cache</code> (<code>'exact'</code> default, <code>'fast'</code>, <code>false</code>), <code>subframes</code>, <code>dpr</code>.</p>
+          <p>Author in <code>.ygga</code>, ship <code>.yggab</code>. <code>npx ygga --check file.ygga</code> validates; <code>npx ygga file.ygga</code> builds the binary; <code>npx ygga --text file.yggab</code> goes back; <code>npx ygga --optimize file.yggab</code> marks still layers to cache. Player options: <code>cache</code> (<code>'exact'</code> default, <code>'fast'</code>, <code>false</code>), <code>subframes</code>, <code>dpr</code>.</p>
         </Callout>
       </>
     ),

@@ -643,6 +643,9 @@ table Layer {
   expressions: [Expression];
   /// Placed in depth and seen by its composition's camera.
   three_d: bool = false;
+  /// Draw once and reuse the picture while it holds still (written by `ygga optimize`). A hint: players
+  /// may ignore it, and do while the layer's content is overridden, animated or matted.
+  cache: bool = false;
 }
 
 // ─── Text ───────────────────────────────────────────────────────────

@@ -116,7 +116,7 @@ export function Home() {
         <Ruler label="Why" from={12} />
         <div className="grid-3">
           <div className="card"><span className="num mono">01</span><h3>Text you can hold in your head</h3><p>A <code>.ygga</code> file is JSON with friendly values: <code>[100, 100]</code>, <code>"#e8452c"</code>, <code>"easeInOut"</code>. Small enough to write by hand, regular enough for an agent to write correctly, with errors that name the path and the fix.</p></div>
-          <div className="card"><span className="num mono">02</span><h3>Fast where it counts</h3><p>Scenes full of moving shapes and morphing paths play up to {stats.maxFrame.toFixed(0)}× faster per frame than lottie-web. Static layers are cached by a fixed cost model; expressions run compiled. Where it is level or behind is measured below too.</p></div>
+          <div className="card"><span className="num mono">02</span><h3>Fast where it counts</h3><p>Scenes full of moving shapes and morphing paths play up to {stats.maxFrame.toFixed(0)}× faster per frame than lottie-web. Still art is marked for caching before the file ships (<code>ygga --optimize</code>), so the player never guesses; expressions run compiled. Where it is level or behind is measured below too.</p></div>
           <div className="card"><span className="num mono">03</span><h3>Checked, not hoped</h3><p>Every feature has a sample, and every sample is compared pixel by pixel against a reference renderer, frame by frame, on every commit. Golden frames catch any drift. The text and binary forms round-trip every file without loss.</p></div>
         </div>
 

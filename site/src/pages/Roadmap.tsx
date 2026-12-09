@@ -19,12 +19,13 @@ const NOW = [
   ['Skill for agents', 'Ships in the package: how to write a .ygga, check it, look at a picture of it, and build it.'],
   ['Checked on every commit', 'Samples compared pixel by pixel against a reference renderer wherever it draws the feature, with known differences listed; plus golden frames and a written rendering spec.'],
   ['For agents', 'llms.txt, a generated reference, and a live playground.'],
+  ['Cache marks', 'ygga --optimize marks still art worth drawing once; the player caches marked layers only and decides nothing at run time.'],
 ];
 const NEXT = [
   ['Rust runtime', 'Reads .yggab, evaluates any frame, and draws it on the CPU (tiny-skia) or the GPU (wgpu: Vulkan, Metal, DX12). Its golden frames are compared with the player\'s: the CPU backend matches all 105 it can draw; the GPU backend matches 101 and the other four differ only in edge anti-aliasing. It draws 3D layers and cameras, and a host can fill GPU slots. Text layers, running expressions and the newer shaping and text layout features are still to do (it refuses files that use those features rather than drawing them wrong), and the code is not published yet.', 'in progress'],
   ['Rust in the browser', 'The same runtime compiled to WebAssembly, drawing with WebGPU from the same shaders. It builds and matches the same golden frames in Chromium; experimental, not packaged, and not yet tried in other browsers.', 'experimental'],
   ['Mask-heavy files', 'Masked solid layers are now painted with one offscreen surface or none. Large masked and matted groups still take a surface the size of the frame; shrinking those to what they hold is next.'],
-  ['Merged static layers', 'A tool that prepares an asset before shipping: mark still art to be cached, or bake it into the file as a picture.'],
+  ['Merged static layers', 'Marking still art is done. Next: bake it into the file as a picture, and cache runs of neighbouring still layers as one.'],
   ['After Effects exporter', 'Export straight to .ygga from the tool motion designers use.'],
   ['Check against After Effects', 'Twist, merge paths and mask feather have no reference renderer to compare with, so they have not been verified.'],
 ];
