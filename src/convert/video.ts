@@ -4,7 +4,7 @@
  * same however fast the machine is. Nothing is downloaded or installed.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
@@ -55,6 +55,7 @@ await fetch('/done', { method: 'POST', body: JSON.stringify([...new Set(problems
 
 /** Render `file` (.ygga, .yggab or .yggabz) to `out` (.mp4). Resolves with the player's warnings. */
 export async function renderVideo(file: string, out: string, options: VideoOptions = {}): Promise<string[]> {
+  if (!existsSync(file) || !statSync(file).isFile()) throw new Error(`${file}: no such file`);
   const browser = findBrowser();
   if (!browser) throw new Error('--video needs Chrome or Chromium installed; set CHROMIUM to its path');
   const here = dirname(fileURLToPath(import.meta.url));
@@ -65,6 +66,7 @@ export async function renderVideo(file: string, out: string, options: VideoOptio
   const scale = Math.max(0.1, options.scale ?? 1);
   const grain = Math.max(0, Math.round(options.grain ?? 0));
   const crf = Math.max(0, Math.min(51, Math.round(options.crf ?? 20)));
+  mkdirSync(dirname(resolve(out)), { recursive: true });
 
   let ffmpeg: ReturnType<typeof spawn> | null = null;
   let ffmpegDone: Promise<void> | null = null;
@@ -104,12 +106,15 @@ export async function renderVideo(file: string, out: string, options: VideoOptio
           ffmpeg!.on('exit', (code) => (code === 0 ? ok() : no(new Error(`ffmpeg exited with ${code}`))));
         });
         ffmpegDone.catch(fail);
+        // If ffmpeg stops early, writing to it fails: that is reported by its exit, not thrown here.
+        ffmpeg.stdin!.on('error', () => {});
         return send(res, 'text/plain', 'ok');
       }
       if (req.method === 'POST' && path === '/frame') {
         const png = await body(req);
         // Frames arrive one at a time, in order (the page waits for each reply).
-        if (!ffmpeg!.stdin!.write(png)) await new Promise((r) => ffmpeg!.stdin!.once('drain', r));
+        if (ffmpeg!.exitCode !== null) return send(res, 'text/plain', 'stop');
+        if (!ffmpeg!.stdin!.write(png)) await new Promise((r) => { ffmpeg!.stdin!.once('drain', r); ffmpeg!.once('exit', r); });
         written++;
         options.progress?.(written, total);
         return send(res, 'text/plain', 'ok');
