@@ -353,7 +353,7 @@ A layer with `"threeD": true` is placed in depth, and a `camera` layer says wher
   'transform.positionZ': -500, 'camera.zoom': 700 } }`.
 - Lottie 3D layers and cameras import. Check older conversions: they dropped the depth.
 - A tilted layer is drawn flat and warped with WebGL2; without it, perspective is lost (a console warning says so).
-  `ygg-animation-rs` draws 3D too.
+  [`ygg-animation-rs`](https://github.com/mozabes/ygg-animation-rs) draws 3D too.
 - **Cost:** a tilted layer is drawn flat, uploaded and warped. While its content holds still (it may move, turn and
   fade) the picture is kept on the GPU and only warped again; content that animates is redrawn every frame, as is
   everything vector in a tilted precomp that holds a slot if any of it animates or moves. Kept pictures take up to 96–384 MB of GPU memory, by display

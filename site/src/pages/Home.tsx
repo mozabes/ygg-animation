@@ -170,7 +170,7 @@ export function Home() {
 
         <Ruler label="Where it goes next" from={60} />
         <div className="grid-3">
-          <div className="card"><h3>Rust</h3><p>A Rust runtime reads <code>.yggab</code>, evaluates any frame and draws it on the CPU or on the GPU with wgpu, checked against the same golden frames as the player. An experimental WebAssembly build draws in the browser with WebGPU.</p></div>
+          <div className="card"><h3>Rust</h3><p>A Rust runtime reads <code>.yggab</code>, evaluates any frame and draws it on the CPU or on the GPU with wgpu, checked against the same golden frames as the player. An experimental WebAssembly build draws in the browser with WebGPU. <a href="https://github.com/mozabes/ygg-animation-rs">Source on GitHub</a>.</p></div>
           <div className="card"><h3>Swift and Kotlin</h3><p>Native runtimes for iOS and Android, reading the same <code>.yggab</code> files.</p></div>
           <div className="card"><h3>More ways in</h3><p>An After Effects exporter, and helping agents design animations well, not only write valid ones.</p></div>
         </div>
