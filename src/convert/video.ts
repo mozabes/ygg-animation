@@ -114,7 +114,14 @@ export async function renderVideo(file: string, out: string, options: VideoOptio
         const png = await body(req);
         // Frames arrive one at a time, in order (the page waits for each reply).
         if (ffmpeg!.exitCode !== null) return send(res, 'text/plain', 'stop');
-        if (!ffmpeg!.stdin!.write(png)) await new Promise((r) => { ffmpeg!.stdin!.once('drain', r); ffmpeg!.once('exit', r); });
+        if (!ffmpeg!.stdin!.write(png)) {
+          const ff = ffmpeg!;
+          await new Promise<void>((r) => {
+            const done = () => (ff.stdin!.off('drain', done), ff.off('exit', done), r());
+            ff.stdin!.once('drain', done);
+            ff.once('exit', done);
+          });
+        }
         written++;
         options.progress?.(written, total);
         return send(res, 'text/plain', 'ok');
