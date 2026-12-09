@@ -45,7 +45,7 @@
     "build-storybook": "storybook build",
     "generate:schema": "flatc --ts --gen-object-api -o src/schema schema/animation.fbs",
     "convert": "npx tsx src/convert/cli.ts",
-    "generate:samples": "npx tsx src/testdata/generate-samples.ts && npx tsx src/testdata/generate-feature-samples.ts && npx tsx src/testdata/generate-showcase.ts",
+    "generate:samples": "npx tsx src/testdata/generate-samples.ts && npx tsx src/testdata/generate-feature-samples.ts && npx tsx src/testdata/generate-showcase.ts && npx tsx src/testdata/generate-motion.ts",
     "compare": "node scripts/compare.mjs",
     "golden": "node scripts/golden.mjs",
     "bench:size": "npx tsx bench/size.ts samples/real",

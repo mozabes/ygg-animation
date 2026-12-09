@@ -535,7 +535,10 @@ copy of a sample), `lottie-error.mjs` (lottie-web's swallowed exceptions), `lott
 
 `samples/f-*` are the feature samples (one per feature, from
 `src/testdata/generate-feature-samples.ts`); the rest are the original set, five of them real
-After Effects exports.
+After Effects exports. `samples/showcase/` holds the home page's scenes, which are also the render benchmark.
+`samples/motion/` holds motion-graphics pieces (`success`, a confirmation mark; `tiles`, a grid on a staggered
+wave) from `src/testdata/generate-motion.ts`: plain shape, trim and colour animation. Drop one on `/view.html`
+to watch it, or check a frame against lottie-web with `node scripts/try-json.mjs motion/tiles 60 ""`.
 
 ## Reference differences
 
