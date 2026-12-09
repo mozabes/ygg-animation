@@ -98,6 +98,11 @@ The element and the Vue, Svelte and Solid bindings share one controller, so they
 `animation`, `autoplay` (not for people who prefer reduced motion), `loop` (off unless asked), `marker`,
 `overrides`, pause while out of view. `npm run check:bindings` runs all four in a browser.
 
+`label` names the animation for assistive tech (a named image). Without one the canvas is treated as
+decorative and hidden from it, rather than announced as an unnamed image. React's `YggCanvas` and `YggStage`
+take `label` too, and `PlayerProvider` skips autoplay under reduced motion like the rest. A stage with slots is
+a group: its slots hold real content, so it is never hidden.
+
 Convert in code (works in the browser too):
 
 ```ts

@@ -112,7 +112,9 @@ export const YggAnimation = defineComponent({
       },
     });
 
-    const root = (tag: string, role: string) => h(tag, mergeProps({ ref: surface, role, 'aria-label': props.label, style: { display: 'block', width: '100%' } }, attrs));
+    // A canvas with no label is decorative and hidden from assistive tech; with one, a named image.
+    const root = (tag: string, role: string) =>
+      h(tag, mergeProps({ ref: surface, role: role === 'img' && !props.label ? undefined : role, 'aria-label': props.label, 'aria-hidden': role === 'img' && !props.label ? 'true' : undefined, style: { display: 'block', width: '100%' } }, attrs));
     if (!slotted) return () => root('canvas', 'img');
     return () => [
       root('div', 'group'),

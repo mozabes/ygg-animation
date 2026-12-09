@@ -44,7 +44,7 @@ export class YggAnimationElement extends Base {
   constructor() {
     super();
     const root = this.attachShadow({ mode: 'open' });
-    root.innerHTML = '<style>:host{display:block;position:relative}canvas{display:block;width:100%;height:auto}.stage{width:100%}[hidden]{display:none!important}</style><canvas part="canvas" role="img"></canvas><div part="stage" class="stage" role="group" hidden></div>';
+    root.innerHTML = '<style>:host{display:block;position:relative}canvas{display:block;width:100%;height:auto}.stage{width:100%}[hidden]{display:none!important}</style><canvas part="canvas" aria-hidden="true"></canvas><div part="stage" class="stage" role="group" hidden></div>';
     this.canvas = root.querySelector('canvas')!;
     this.stage = root.querySelector('.stage')!;
     this.controller = createController({
@@ -215,6 +215,14 @@ export class YggAnimationElement extends Base {
     for (const el of [this.canvas, this.stage]) {
       if (label) el.setAttribute('aria-label', label);
       else el.removeAttribute('aria-label');
+    }
+    // A canvas with no label is decorative: hidden from assistive tech rather than an unnamed image.
+    if (label) {
+      this.canvas.setAttribute('role', 'img');
+      this.canvas.removeAttribute('aria-hidden');
+    } else {
+      this.canvas.removeAttribute('role');
+      this.canvas.setAttribute('aria-hidden', 'true');
     }
   }
 

@@ -63,7 +63,13 @@ export function YggAnimation(props: YggAnimationProps): JSX.Element {
   });
 
   const root = createComponent((slotted ? Div : Canvas) as typeof Canvas, {
-    role: slotted ? 'group' : 'img',
+    // A canvas with no label is decorative and hidden from assistive tech; with one, a named image.
+    get role() {
+      return slotted ? 'group' : props.label ? 'img' : undefined;
+    },
+    get 'aria-hidden'() {
+      return !slotted && !props.label ? 'true' : undefined;
+    },
     ref: (el: HTMLElement) => (surface = el),
     get 'aria-label'() {
       return props.label;

@@ -144,7 +144,8 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
     };
     player.onFrame = (f) => internal._notifyFrame(f);
     player.onComplete = () => internal._notifyState();
-    if (autoplay) player.play();
+    // As the element and the other bindings do: no autoplay for people who asked for less motion.
+    if (autoplay && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) player.play();
     internal._notifyState();
     internal._notifyFrame(player.currentFrame);
     return () => {
@@ -180,7 +181,8 @@ export function AnimPlayerProvider(props: Omit<PlayerProviderProps, 'data'> & { 
 
 // ─── YggCanvas ───────────────────────────────────────────────────────────
 
-export function YggCanvas({ style, className }: { style?: React.CSSProperties; className?: string }) {
+/** `label` names the animation for assistive tech; without one it is decorative and hidden from it. */
+export function YggCanvas({ style, className, label }: { style?: React.CSSProperties; className?: string; label?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const ctx = usePlayerContext();
 
@@ -189,7 +191,7 @@ export function YggCanvas({ style, className }: { style?: React.CSSProperties; c
     return () => ctx.registerCanvas(null);
   }, [ctx]);
 
-  return <canvas ref={ref} className={className} style={style} />;
+  return <canvas ref={ref} className={className} style={style} role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} />;
 }
 
 // ─── YggStage ────────────────────────────────────────────────────────────
@@ -204,8 +206,10 @@ const NO_SLOTS: readonly PlayerSlot[] = [];
  *
  *   <YggStage slots={{ card: <Chart /> }} style={{ width: 640 }} />
  */
-export function YggStage({ slots, gpu, style, className }: {
+export function YggStage({ slots, gpu, style, className, label }: {
   slots?: Record<string, React.ReactNode>;
+  /** Names the stage (a group: its slots hold real content, so it is never hidden). */
+  label?: string;
   /** WebGPU drawing for the file's GPU slots (see `shaderSlot`). Define each outside the render: a new one starts over. */
   gpu?: Record<string, GpuSlotContent> | null;
   style?: React.CSSProperties;
@@ -233,7 +237,7 @@ export function YggStage({ slots, gpu, style, className }: {
 
   return (
     <>
-      <div ref={ref} className={className} style={style} />
+      <div ref={ref} className={className} style={style} role={label ? 'group' : undefined} aria-label={label} />
       {hosted.map((s, i) => {
         const content = slots?.[s.path] ?? slots?.[s.name];
         return s.element && content != null ? createPortal(content, s.element, `${i}:${s.path}`) : null;
