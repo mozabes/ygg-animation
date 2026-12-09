@@ -156,11 +156,12 @@ export class SurfacePool {
   }
 
   release(s: Surface) {
-    const { ctx, box } = s;
+    const { ctx } = s;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.clearRect(0, 0, box.w, box.h);
+    // The whole canvas: a box can be fractional (leaving a column half cleared), and a filter reads past it.
+    ctx.clearRect(0, 0, s.canvas.width, s.canvas.height);
     this.free.push(s);
     if (this.free.length > MAX_FREE) this.free.shift();
   }
