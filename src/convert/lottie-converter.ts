@@ -655,6 +655,8 @@ function convertMask(m: any): MaskT | null {
     ...(feathered ? { featherType: f.type, feather: f.value } : {}),
     pathType: path.type, path: path.value, opacityType: opacity.type, opacity: opacity.value,
     mode: MASK_MODES[m.mode] ?? MaskMode.Add, inverted: m.inv === true, expansionType: x.type, expansion: x.value,
+    // Expressions find masks by name (`thisComp.layer('x').mask('Mask 2')`).
+    name: typeof m.nm === 'string' ? m.nm : null,
   });
 }
 

@@ -36,6 +36,15 @@ describe('expressions', () => {
     ]);
     expect(b.read(get('B'), 'transform.position', 0)).toEqual([14, 18]);
   });
+  it('find a mask by its name (the converter keeps mask names)', () => {
+    const square = (d: number) => ({ a: 0, k: { i: [[0, 0], [0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0], [0, 0]], v: [[0, 0], [d, 0], [d, d], [0, d]], c: true } });
+    const mask = (nm: string, pt: object) => ({ mode: 'a', nm, inv: false, pt, o: { a: 0, k: 100 }, x: { a: 0, k: 0 } });
+    const { get } = build([
+      layer('B', 1, { p: pos([0, 0, 0]) }, { ty: 4, shapes: [], hasMask: true, masksProperties: [mask('Mask 1', { ...square(5), x: "var $bm_rt;\n$bm_rt = thisComp.layer('A').mask('Mask 2').maskPath;" })] }),
+      layer('A', 2, { p: pos([0, 0, 0]) }, { ty: 4, shapes: [], hasMask: true, masksProperties: [mask('Mask 1', square(10)), mask('Mask 2', square(20))] }),
+    ]);
+    expect(get('A').masks.map((m) => m.name)).toEqual(['Mask 1', 'Mask 2']);
+  });
   it('read effect controls by name and by match name', () => {
     const slider = { ty: 5, nm: 'Amount', mn: 'ADBE Slider Control', ef: [{ ty: 0, nm: 'Slider', mn: 'ADBE Slider Control-0001', v: { a: 0, k: 40 } }] };
     const { b, get } = build([
