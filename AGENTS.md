@@ -62,7 +62,8 @@ string, never a hash, and sets it before loading).
 - `src/player/modifiers.ts`: zig zag, offset path, pucker & bloat (ported from lottie-web, quirks included) and
   twist. `boolean.ts`: merge paths on flattened polygons. Twist, merge paths and mask feather have no reference.
 - `skills/ygga/SKILL.md` ships in the package; keep it true when the format or `ygga` changes.
-  `src/convert/preview.ts` is `ygga --preview` (needs `npm run build` and an installed Chrome).
+  `src/convert/preview.ts` is `ygga --preview` (needs `npm run build` and an installed Chrome); `video.ts` is
+  `ygga --video` (the same, plus ffmpeg): the page seeks each frame and posts it as PNG, piped to ffmpeg in order.
 - `src/player/geometry.ts`: Lottie's rect / ellipse / star outlines, exact bezier arc length
   and splitting (Gauss-Legendre), trim paths, round corners.
 - `src/player/render.ts`: the frame renderer. Shapes: bottom-up walk; styles collect the shapes

@@ -11,6 +11,7 @@ hand over a file you have not looked at: a file can pass the check and still dra
 ```sh
 npx ygga --check anim.ygga     # every problem, with its path and often a "did you mean"
 npx ygga --preview anim.ygga   # writes anim.preview.png: 6 frames side by side (--preview=12 for more)
+npx ygga --video anim.ygga     # writes anim.mp4 (--scale=1.5, --grain, --crf=20); needs ffmpeg too
 npx ygga --optimize anim.yggab # marks still layers worth caching ("cache": true); run before shipping
 npx ygga anim.ygga             # builds anim.yggab, the file to ship
 ```

@@ -7,6 +7,7 @@ import { decode } from '../player/player.js';
 import { checkYgga, parseYgga, stringifyYgga } from '../ygga/index.js';
 import { optimizeAnimation } from '../ygga/optimize.js';
 import { preview } from './preview.js';
+import { renderVideo } from './video.js';
 
 const args = process.argv.slice(2);
 const z = args.includes('--z');
@@ -15,6 +16,8 @@ const optimize = args.includes('--optimize');
 const text = args.includes('--text');
 const check = args.includes('--check');
 const previewing = args.some((a) => a === '--preview' || a.startsWith('--preview='));
+const video = args.find((a) => a === '--video' || a.startsWith('--video='));
+const value = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.split('=')[1];
 const files = args.filter((a) => !a.startsWith('--'));
 
 if (files.length === 0) {
@@ -27,6 +30,8 @@ if (files.length === 0) {
 Options:
   --check   only validate .ygga files: print every problem with its path and exit 1 if any
   --preview draw 6 frames (or --preview=N) into <file>.preview.png, using an installed Chrome
+  --video   render to <file>.mp4 (or --video=out.mp4) with an installed Chrome and ffmpeg, frame by frame;
+            --scale=1.5 (1280x720 -> 1920x1080), --grain[=5] film grain, --crf=20 quality
   --text    also write <file>.ygga (human-readable text) from whatever was read
   --z       also write <file>.yggabz (gzip)
   --bake    sample expressions into keyframes so the file runs no code
@@ -61,6 +66,32 @@ for (const file of files) {
     if (!errors.length) console.log(`${name}: ok${issues.length ? ` (${issues.length} warning${issues.length === 1 ? '' : 's'})` : ''}`);
     for (const i of issues) console.error(`${name}: ${i.severity === 'warning' ? 'warning: ' : ''}${i.path || '(root)'}: ${i.message}`);
     if (errors.length) failed = true;
+    continue;
+  }
+
+  if (video) {
+    if (!['.ygga', '.yggab', '.yggabz'].includes(ext)) {
+      console.error(`${name}: --video reads .ygga, .yggab and .yggabz files`);
+      failed = true;
+      continue;
+    }
+    const out = video.includes('=') && files.length === 1 ? video.split('=')[1] : `${stem}.mp4`;
+    const grainArg = args.find((a) => a === '--grain' || a.startsWith('--grain='));
+    const started = Date.now();
+    try {
+      const problems = await renderVideo(file, out, {
+        scale: Number(value('scale') ?? 1),
+        grain: grainArg ? Number(grainArg.split('=')[1] ?? 5) : 0,
+        crf: value('crf') === undefined ? undefined : Number(value('crf')),
+        progress: process.stderr.isTTY ? (n, total) => process.stderr.write(`\r${name}: frame ${n} / ${total}`) : undefined,
+      });
+      if (process.stderr.isTTY) process.stderr.write('\n');
+      console.log(`${name}: ${out} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+      for (const p of problems) console.error(`${name}: ${p}`);
+    } catch (e) {
+      console.error(`${name}: ${(e as Error).message}`);
+      failed = true;
+    }
     continue;
   }
 
