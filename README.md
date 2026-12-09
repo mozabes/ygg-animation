@@ -495,7 +495,8 @@ their names (`"multiply"`, `"alpha"`).
 npx ygga ball.ygga          # -> ball.yggab
 npx ygga --preview ball.ygga  # ball.preview.png: six frames side by side (needs Chrome or Chromium)
 npx ygga --video ball.ygga    # ball.mp4, frame by frame (needs Chrome or Chromium and ffmpeg);
-                              # --scale=1.5 for 1080p from 720p, --grain for film grain, --crf=20
+                              # --scale=1.5 for 1080p from 720p, --grain for film grain, --crf=20,
+                              # --keep-grain when the file draws its own grain
 npx ygga --check ball.ygga  # every problem, with its path and a "did you mean"; also broken parents,
                             # missing precomps, precomp loops and keyframes out of order
 npx ygga --text anim.json   # Lottie (or .yggab) -> readable anim.ygga
