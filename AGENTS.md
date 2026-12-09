@@ -34,6 +34,9 @@ string, never a hash, and sets it before loading).
   not change). A schema change is described for other runtimes as a prompt, not a migrator.
   The Rust reader is generated from the same file: after a schema change run `scripts/generate.sh` in
   `../ygg-animation-rs` and `cargo test --release` there.
+  Exception, on purpose (2026-12-09): `samples/real/*.yggab` were converted before the converter kept merge paths.
+  Converting them again adds merge paths to adrock, bacon and banner, which then need `Feature.Shaping`: the Rust
+  runtime refuses those files and the bench numbers move. Leave them until that is a decision, not a side effect.
 - **Portable names.** The format and concept names stay 1:1 with the Rust port, `ygg-animation-rs` (see
   `../ygg-games/CLAUDE.md`). No TS-only encodings.
 - Library entry points are `src/index.ts`, `react.ts`, `element.ts`, `vue.ts`, `svelte.ts` and `solid.ts` (Solid 2).
