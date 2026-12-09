@@ -517,7 +517,7 @@ keeps the syntax complete.
 npm install              # also builds dist/ and dist-cli/ (the `prepare` script)
 npx vitest run           # converter, geometry, keyframe and .ygga tests
 npx tsc --noEmit         # typecheck
-npm run dev              # comparison harness at http://localhost:5186
+npm run dev              # comparison harness at http://localhost:5186; drop-a-file viewer at /view.html
 npm run compare          # needs `npm run dev`: pixel-compare every sample with lottie-web
 npm run storybook        # side-by-side stories at :6006
 npm run generate:samples # regenerate samples/ (JSON + .yggab)

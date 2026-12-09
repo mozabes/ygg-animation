@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>ygg-animation viewer</title>
+<style>
+  :root { color-scheme: dark; font: 13px/1.4 ui-monospace, monospace; }
+  body { margin: 0; background: #14151b; color: #ccc; height: 100vh; display: flex; flex-direction: column; }
+  header, footer { display: flex; gap: 12px; align-items: center; padding: 8px 14px; flex-wrap: wrap; }
+  header { border-bottom: 1px solid #2a2c36; }
+  footer { border-top: 1px solid #2a2c36; }
+  main { flex: 1; min-height: 0; display: grid; place-items: center; padding: 16px; position: relative; }
+  #stage { max-width: 100%; max-height: 100%; display: block; box-shadow: 0 6px 30px #0008; }
+  .checker { background: repeating-conic-gradient(#2a2c36 0 25%, #1e2028 0 50%) 0 0 / 20px 20px; }
+  .black { background: #000; } .white { background: #fff; } .grey { background: #808080; }
+  #drop { position: absolute; inset: 16px; border: 2px dashed #3a3d4a; border-radius: 10px; display: grid; place-items: center; text-align: center; color: #888; pointer-events: none; }
+  body.over #drop { border-color: #7aa2ff; color: #cfdcff; background: #7aa2ff14; }
+  body.loaded #drop { display: none; }
+  body.over.loaded #drop { display: grid; }
+  button, select, label { font: inherit; color: inherit; }
+  button, select { background: #23252f; border: 1px solid #3a3d4a; border-radius: 4px; padding: 3px 9px; cursor: pointer; }
+  input[type=range] { flex: 1; min-width: 200px; }
+  #name { color: #fff; }
+  #msg { color: #8a8; } #msg.err { color: #f88; white-space: pre-wrap; }
+  .muted { color: #777; }
+</style>
+</head>
+<body>
+<header>
+  <button id="open">Open…</button>
+  <span id="name" class="muted">no file</span>
+  <span id="info" class="muted"></span>
+  <span id="msg"></span>
+</header>
+<main>
+  <canvas id="stage" class="checker" hidden></canvas>
+  <div id="drop"><div>Drop a <b>.ygga</b>, <b>.yggab</b>, <b>.yggabz</b> or Lottie <b>.json</b> here<br /><span class="muted">or press Open. Space plays and pauses, ← → step a frame.</span></div></div>
+</main>
+<footer>
+  <button id="play">Pause</button>
+  <input id="scrub" type="range" min="0" max="1" step="0.01" value="0" />
+  <span id="frame">0 / 0</span>
+  <label><input id="loop" type="checkbox" checked /> loop</label>
+  <select id="speed"><option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+  <select id="bg"><option value="checker">checker</option><option value="black">black</option><option value="grey">grey</option><option value="white">white</option></select>
+  <span id="watch" class="muted"></span>
+</footer>
+<script type="module" src="/harness/view.ts"></script>
+</body>
+</html>

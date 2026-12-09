@@ -93,7 +93,8 @@ string, never a hash, and sets it before loading).
 - Nothing is measured or decided at run time. What to cache is a `cache` mark written by `ygga --optimize`; its cost
   constants (`COST` in `src/ygga/optimize.ts`) are numbers committed after `npm run bench:calibrate` (offline, on the
   hardware that matters).
-- `harness/` + `index.html`: the comparison page `npm run dev` serves (port 5186).
+- `harness/` + `index.html`: the comparison page `npm run dev` serves (port 5186). `view.html` (`harness/view.ts`) is a
+  viewer: drop or open a .ygga / .yggab / .yggabz / Lottie .json; with a file handle (Chromium) it reloads on save.
 
 ## Commands
 
@@ -102,7 +103,7 @@ npm install
 npx vitest run
 npx tsc --noEmit
 npm run build && npm run build:cli
-npm run dev          # harness :5186
+npm run dev          # harness :5186; viewer at :5186/view.html
 npm run compare      # with dev running
 npm run golden       # with dev running: player output vs golden/*.png; `node scripts/golden.mjs --update` after an intended change
 npm run storybook    # :6006
