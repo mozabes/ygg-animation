@@ -72,6 +72,7 @@ function compute(env: AnalysisEnv, layer: LayerT, depth: number, own = false): L
   if (!own && (layer.isMatteSource || layer.matteType !== 0)) return NEVER;
   if (env.bindings?.isDynamic(layer)) return NEVER;
   if (containsAnimation(layer.masks)) return NEVER;
+  if (containsAnimation(layer.filters)) return NEVER;
   switch (layer.contentType) {
     case LayerContent.ShapeLayer: {
       return containsAnimation(shapesOf(layer)) ? NEVER : STATIC;

@@ -754,7 +754,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   const hasMatte = layer.matteType !== MatteType.None;
   const filtered = hasFilters(layer);
   const op = compositeOp(layer.blendMode);
-  if (env.cache && layer.cache && !hasMatte && !filtered && !forced && !layer.threeD && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
+  if (env.cache && layer.cache && !hasMatte && !forced && !layer.threeD && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
   const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined;
 
   // Partial opacity only needs the layer flattened first when two paints can overlap; a single

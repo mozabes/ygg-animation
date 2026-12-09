@@ -41,6 +41,10 @@ export const COST = {
   blit: 0.32,
   /** Per pixel of the picture. */
   blitPerPixel: 3e-6,
+  /** One filter (blur, drop shadow): a pass over the layer's picture, about a blit (median of three calibrations;
+   *  the runs are noisy). Caching a filtered layer pays only when its content is costly too. */
+  filter: 0.25,
+  filterPerPixel: 1.7e-6,
 };
 
 export interface OptimizeOptions {
@@ -184,6 +188,11 @@ function tally(shapes: ShapeT[], t: Tally, mult: number) {
 /** Estimated milliseconds to draw a static layer directly. */
 export function costOf(anim: AnimationT, layer: LayerT, depth: number): number {
   if (depth > 16) return 0;
+  const filters = layer.filters.filter((f) => !f.hidden).length;
+  return (filters ? filters * (COST.filter + boxOf(anim, layer) * COST.filterPerPixel) : 0) + drawCost(anim, layer, depth);
+}
+
+function drawCost(anim: AnimationT, layer: LayerT, depth: number): number {
   const masks = layer.masks.length * COST.mask;
   switch (layer.contentType) {
     case LayerContent.ShapeLayer: {
