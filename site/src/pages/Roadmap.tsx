@@ -9,7 +9,6 @@ const NOW = [
   ['3D layers and cameras', 'Depth, tilt and a camera shared by vector art, your elements and GPU slots. Camera maths checked against lottie-web. No depth of field, lights or intersecting layers.'],
   ['Expressions', 'After Effects expressions, run compiled; or baked into keyframes so a file ships no code.'],
   ['Property overrides', 'Drive any property from code, live.'],
-  ['Layer caching', 'Static layers drawn once, chosen by a fixed cost model.'],
   ['Quick first frame', 'The first frame is drawn once, and again only when an image or a font arrives. Scenes with thousands of layers now start sooner than in lottie-web.'],
   ['JavaScript and React', 'createPlayer on any canvas, and React bindings: PlayerProvider, YggCanvas, controls.'],
   ['Vue, Svelte and Solid', 'A Vue 3 component, a Svelte action and a Solid 2 component, behaving the same way as the element.'],
