@@ -238,4 +238,17 @@ td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numer
   .hero { padding-top: 44px; }
   .grid-3 > * { padding: 22px; }
 }
-@media (max-width: 560px) { .brand-name { display: none; } }
+
+/* ── Phone menu: the links fold behind a button at the right of the bar ── */
+.menu-button { display: none; margin-left: auto; width: 44px; height: 44px; align-items: center; justify-content: center; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); cursor: pointer; }
+.menu-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.menu-button:hover, .site-header.open .menu-button { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+@media (max-width: 760px) {
+  .menu-button { display: inline-flex; }
+  .site-header .nav { display: none; }
+  .site-header.open .nav { display: flex; flex-direction: column; align-items: stretch; gap: 0; position: absolute; left: 0; right: 0; top: 100%; padding: 8px 18px 16px; background: var(--paper); border-bottom: 1px solid var(--rule); font-size: 0.8rem; letter-spacing: 0.06em; overflow: visible; white-space: normal; }
+  .site-header.open .nav a { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  .site-header.open .nav a:last-child { border-bottom: 0; }
+  .site-header.open .nav a.active { color: var(--hot); }
+  .site-header.open .nav .hide-sm { display: block; }
+}
