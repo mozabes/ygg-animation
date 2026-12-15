@@ -113,7 +113,7 @@ cp -r node_modules/ygg-animation/skills/ygga .claude/skills/`} />
 export function Reference() {
   const all = tables();
   return (
-    <div className="container learn" style={{ gridTemplateColumns: '230px minmax(0,1fr)' }}>
+    <div className="container learn">
       <nav className="side" aria-label="Tables">
         <h4>Reference</h4>
         <a href="#rules">Rules</a>
@@ -122,6 +122,7 @@ export function Reference() {
         {all.map((t) => <a key={t.id} href={`#t-${t.id}`}>{t.title}</a>)}
       </nav>
       <article className="prose">
+        <Link to="/agents" className="back-link mono">← For agents</Link>
         <p className="eyebrow"><i /> Reference</p>
         <h1>The .ygga format</h1>
         <p className="lede">Generated from the spec the reader and writer use, so it is the real format. The same content, with examples, is in <a href={`${import.meta.env.BASE_URL}llms-full.txt`}>llms-full.txt</a>.</p>

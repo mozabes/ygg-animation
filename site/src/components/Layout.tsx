@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { ThemeButton } from './ThemeButton';
 
 const REPO = 'https://github.com/mozabes/ygg-animation';
 export const STORYBOOK = `${import.meta.env.BASE_URL}storybook/`;
@@ -46,6 +47,7 @@ export function Layout() {
             <a href={STORYBOOK}>Storybook</a>
             <a href={REPO}>GitHub</a>
           </nav>
+          <ThemeButton />
           <button
             ref={menuButtonRef}
             type="button"

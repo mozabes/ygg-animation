@@ -39,7 +39,7 @@ function List({ items, badge }: { items: string[][]; badge: 'live' | 'soon' | ''
     <div className="table-wrap"><table><tbody>
       {items.map(([t, d, label]) => (
         <tr key={t}>
-          <td style={{ width: 240, fontWeight: 600 }}>{t}{badge && <> <span className={`badge ${badge}`}>{label ?? (badge === 'live' ? 'shipped' : 'planned')}</span></>}</td>
+          <td className="item">{t}{badge && <div className="status"><span className={`badge ${badge}`}>{label ?? (badge === 'live' ? 'shipped' : 'planned')}</span></div>}</td>
           <td>{d}</td>
         </tr>
       ))}
