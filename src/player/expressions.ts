@@ -17,6 +17,7 @@ import {
   cubicPoint, cubicTAtLength, pathMetrics, type Cubic, type Pt, type SubPath,
 } from './geometry.js';
 import { Mat2D } from './matrix.js';
+import { motionAngle } from './properties.js';
 
 // ─── Math helpers (the names bodymovin's output uses) ────────────────────
 
@@ -120,6 +121,8 @@ function noise1(x: number, seed: number): number {
 interface CompInfo {
   layers: LayerT[];
   name: string;
+  width: number;
+  height: number;
 }
 
 export interface ExpressionContext {
@@ -130,6 +133,8 @@ export interface ExpressionContext {
   /** The frame being evaluated (set around every expression call). */
   frame: number;
   handles: Map<LayerT, Map<string, Handle>>;
+  /** Say something is wrong with an expression, once. */
+  report?: (error: unknown, layer: LayerT, path: string) => void;
   ownHandles: Map<LayerT, Map<string, Handle>>;
   layerIfs: Map<LayerT, any>;
   compIfs: Map<CompInfo, any>;
@@ -258,6 +263,57 @@ function createPath(points: Pt[], inT: Pt[] = [], outT: Pt[] = [], closed = true
 
 // ─── Deterministic noise (wiggle) ────────────────────────────────────────
 
+/** A number out of a string, so each property draws its own random numbers. */
+function hashText(s: string): number {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
+  return h;
+}
+
+/**
+ * `random()` for one property. The numbers depend only on the property, the seed, the whole frame (unless
+ * `seedRandom(n, true)` made them timeless) and how many were drawn before, so seeking, baking and rendering
+ * a video all see the same ones.
+ */
+class Dice {
+  private s = { frame: 0, seed: 0, timeless: false, drawn: 0 };
+  constructor(private base: number) {}
+  /** Begin an evaluation; gives what to `resume`, as one evaluation may run inside another of the same property. */
+  start(frame: number) {
+    const before = this.s;
+    this.s = { frame: Math.floor(frame + 1e-6), seed: 0, timeless: false, drawn: 0 };
+    return before;
+  }
+  resume(before: Dice['s']) {
+    this.s = before;
+  }
+  seed(seed: number, timeless: boolean) {
+    this.s.seed = seed;
+    this.s.timeless = timeless;
+    this.s.drawn = 0;
+  }
+  next(): number {
+    const { frame, seed, timeless } = this.s;
+    let h = 0x9e3779b9 ^ this.base;
+    for (const n of [Math.round(seed * 1000), timeless ? -1 : frame, this.s.drawn++]) {
+      h = Math.imul(h ^ n, 0x85ebca6b);
+      h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+      h ^= h >>> 16;
+    }
+    return (h >>> 0) / 4294967296;
+  }
+  /** After Effects' forms: (), (max), (min, max), where either may be an array. */
+  between(a?: unknown, b?: unknown, gauss = false): Val {
+    const roll = () => (gauss ? (this.next() + this.next() + this.next()) / 3 : this.next());
+    const lo = b === undefined ? 0 : plain(a);
+    const hi = b === undefined ? (a === undefined ? 1 : plain(a)) : plain(b);
+    const at = (v: unknown, i: number) => +toNumber(isArr(v) ? (v as number[])[i] : v);
+    if (!isArr(lo) && !isArr(hi)) return at(lo, 0) + roll() * (at(hi, 0) - at(lo, 0));
+    const n = Math.max(isArr(lo) ? (lo as number[]).length : 0, isArr(hi) ? (hi as number[]).length : 0);
+    return Array.from({ length: n }, (_, i) => at(lo, i) + roll() * (at(hi, i) - at(lo, i)));
+  }
+}
+
 const noKeys: { time: number }[] = [];
 
 // ─── A property ──────────────────────────────────────────────────────────
@@ -273,6 +329,7 @@ class Handle {
   private cVersion = -1;
   private cValue: unknown;
   private ks?: { time: number }[];
+  private axes?: [Handle, Handle];
 
   constructor(
     readonly ctx: Ctx,
@@ -281,9 +338,14 @@ class Handle {
     readonly own: boolean,
   ) {
     this.slot = ctx.bindings.slot(layer, path);
+    // A position with separate x and y is still one [x, y] to an expression.
+    if (path === 'transform.position' && layer.transform?.splitPosition) {
+      this.axes = [handleOf(ctx, layer, 'transform.positionX', false), handleOf(ctx, layer, 'transform.positionY', false)];
+    }
   }
 
   raw(f: number): unknown {
+    if (this.axes) return this.axes.map((a) => +toNumber(a.raw(f)));
     const s = this.slot;
     if (!s) return undefined;
     return this.own ? this.ctx.bindings.baseAt(s, f) : this.ctx.bindings.valueAt(s, f);
@@ -320,6 +382,10 @@ class Handle {
 
   keys(): { time: number }[] {
     if (this.ks) return this.ks;
+    if (this.axes) {
+      const times = new Set(this.axes.flatMap((a) => a.keys().map((k) => k.time)));
+      return (this.ks = [...times].sort((a, b) => a - b).map((time) => ({ time })));
+    }
     const v = this.slot?.origValue as { keyframes?: { time: number }[] } | undefined;
     return (this.ks = v && Array.isArray(v.keyframes) ? v.keyframes : noKeys);
   }
@@ -423,14 +489,12 @@ function layerIf(ctx: Ctx, layer: LayerT): any {
   return L;
 }
 
-function compIf(ctx: Ctx, layer: LayerT): any {
-  const info = ctx.comps.get(layer);
-  const key = info ?? ({ layers: [], name: '' } as CompInfo);
-  let C = ctx.compIfs.get(key);
+function compIf(ctx: Ctx, info: CompInfo): any {
+  let C = ctx.compIfs.get(info);
   if (C) return C;
   const byName = new Map<string, LayerT | undefined>();
   const byIndex = new Map<number, LayerT | undefined>();
-  const list = info?.layers ?? [];
+  const list = info.layers;
   C = (q: string | number) => C.layer(q);
   data(C, 'layer', (q: string | number) => {
     const n = typeof q === 'number' ? q : typeof q === 'string' ? q : +toNumber(q);
@@ -445,14 +509,14 @@ function compIf(ctx: Ctx, layer: LayerT): any {
     if (!found) throw new Error(`No layer "${q}"`);
     return layerIf(ctx, found);
   });
-  data(C, 'name', info?.name ?? '');
+  data(C, 'name', info.name);
   data(C, 'numLayers', list.length);
-  data(C, 'width', ctx.anim.width);
-  data(C, 'height', ctx.anim.height);
+  data(C, 'width', info.width);
+  data(C, 'height', info.height);
   data(C, 'frameDuration', 1 / ctx.frameRate);
   data(C, 'duration', (ctx.anim.outPoint - ctx.anim.inPoint) / ctx.frameRate);
   data(C, 'displayStartTime', 0);
-  ctx.compIfs.set(key, C);
+  ctx.compIfs.set(info, C);
   return C;
 }
 
@@ -535,7 +599,12 @@ function makeLayerIf(ctx: Ctx, layer: LayerT): any {
   let rootGroup: any;
   const root = (q: string | number) => (rootGroup ??= shapeGroupIf(ctx, layer, [], shapesOf(layer)))(q);
 
-  const transform: any = () => null;
+  const transform: any = (q: string | number) => {
+    const key = String(q).replace(/^ADBE /, '').replace(/^Rotate Z$/, 'Rotation').replace(/\s+/g, '').toLowerCase();
+    const field = ['position', 'anchorPoint', 'scale', 'rotation', 'opacity'].find((k) => k.toLowerCase() === key);
+    if (!field) throw new Error(`No transform property "${q}"`);
+    return transform[field];
+  };
   getter(transform, 'position', () => h('transform.position').value(ctx.frame));
   getter(transform, 'anchorPoint', () => h('transform.anchor').value(ctx.frame));
   getter(transform, 'scale', () => h('transform.scale').value(ctx.frame));
@@ -547,6 +616,11 @@ function makeLayerIf(ctx: Ctx, layer: LayerT): any {
   let mFrame = NaN;
   let mVersion = -1;
   let mat: Mat2D = new Mat2D();
+  /** The turn auto-orient adds, from the position's own keyframes (as the renderer does). */
+  const orient = (f: number): number => {
+    const s = layer.autoOrient && !layer.transform?.splitPosition ? h('transform.position').slot : null;
+    return s && !s.expression && !s.override ? (motionAngle(s.origType, s.origValue, f) ?? 0) : 0;
+  };
   const world = (): Mat2D => {
     const f = ctx.frame;
     if (mFrame === f && mVersion === ctx.bindings.version) return mat;
@@ -555,7 +629,9 @@ function makeLayerIf(ctx: Ctx, layer: LayerT): any {
     const a = raw('anchor', [0, 0]) as number[];
     const s = raw('scale', [100, 100]) as number[];
     const r = +toNumber(raw('rotation', 0));
-    let m = new Mat2D().translate(p[0], p[1]).rotate(r * DEG).scale(s[0] / 100, s[1] / 100).translate(-a[0], -a[1]);
+    const sk = +toNumber(raw('skew', 0));
+    const sa = +toNumber(raw('skewAxis', 0));
+    let m = new Mat2D().translate(p[0], p[1]).rotate(r * DEG + orient(f)).skewFromAxis(sk * DEG, sa * DEG).scale(s[0] / 100, s[1] / 100).translate(-a[0], -a[1]);
     if (parent && parent !== layer && ctx.worldDepth < 32) {
       ctx.worldDepth++;
       try {
@@ -646,13 +722,6 @@ const helpers: Record<string, unknown> = Object.assign(Object.create(null), {
     const [x2, y2, z2] = plain(b) as number[];
     return [y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2];
   },
-  random: (a?: any, b?: any) => {
-    const lo = b === undefined ? 0 : +toNumber(a);
-    const hi = b === undefined ? (a === undefined ? 1 : +toNumber(a)) : +toNumber(b);
-    return lo + Math.random() * (hi - lo);
-  },
-  seedRandom: () => undefined,
-  gaussRandom: () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5,
   noise: (x: any) => noise1(+toNumber(x), 7),
   createPath,
   timeToFrames: (t: number, fps?: number) => Math.round(t * (fps ?? 30)),
@@ -671,7 +740,7 @@ export type CompiledExpression = (ctx: ExpressionContext, layer: LayerT, path: s
 /** Names an expression gets that are the same on every call (bound once, when it is attached). */
 const STATIC_NAMES = [
   'thisLayer', 'thisComp', 'effect', 'mask', 'content', 'comp', 'index', 'key', 'nearestKey', 'valueAtTime', 'velocityAtTime',
-  'loopOut', 'loopIn', 'wiggle', 'toComp', 'fromComp', 'fromCompToSurface', 'framesToTime', 'timeToFrames',
+  'transform', 'loopOut', 'loopIn', 'wiggle', 'random', 'gaussRandom', 'seedRandom', 'toComp', 'fromComp', 'fromCompToSurface', 'framesToTime', 'timeToFrames',
 ];
 /** Names that depend on the call; they are parameters of the compiled function, and only the ones the source mentions are computed. */
 const CALL_NAMES = ['thisProperty', 'numKeys', 'velocity', 'position', 'anchorPoint', 'scale', 'rotation', 'opacity'];
@@ -691,6 +760,7 @@ export function compileExpression(source: string): CompiledExpression {
   const helperNames = Object.keys(helpers).filter((n) => mentioned.has(n) && !STATIC_NAMES.includes(n));
   const staticNames = STATIC_NAMES.filter((n) => mentioned.has(n));
   const callNames = CALL_NAMES.filter((n) => mentioned.has(n));
+  if (/\bMath\s*\.\s*random\b/.test(source)) staticNames.push('Math');
   const code =
     (helperNames.length ? `var ${helperNames.map((n) => `${n} = S.h.${n}`).join(', ')};\n` : '') +
     (staticNames.length ? `var ${staticNames.map((n) => `${n} = S.s.${n}`).join(', ')};\n` : '') +
@@ -701,15 +771,22 @@ export function compileExpression(source: string): CompiledExpression {
   return (ctx, layer, path) => {
     const own = handleOf(ctx, layer, path, true);
     const L = layerIf(ctx, layer);
-    const C = compIf(ctx, layer);
+    const C = compIf(ctx, ctx.comps.get(layer)!);
+    const comp = (name: unknown) => {
+      for (const info of new Set(ctx.comps.values())) if (info.name && info.name === String(name)) return compIf(ctx, info);
+      ctx.report?.(new Error(`No composition "${name}"; using the one the layer is in`), layer, path);
+      return C;
+    };
     const fr = ctx.frameRate;
+    const dice = new Dice(layer.index * 977 + hashText(path));
     const statics: Record<string, unknown> = {
       thisLayer: L,
       thisComp: C,
       effect: L.effect,
       mask: L.mask,
       content: L.content,
-      comp: () => C,
+      transform: L.transform,
+      comp,
       index: layer.index,
       key: (n: number) => own.key(n),
       nearestKey: (t: unknown) => own.nearestKey(t),
@@ -718,6 +795,10 @@ export function compileExpression(source: string): CompiledExpression {
       loopOut: (type?: string, n?: number) => own.loop('out', type, n, ctx.frame),
       loopIn: (type?: string, n?: number) => own.loop('in', type, n, ctx.frame),
       wiggle: (freq: number, amp: number, octaves?: number, mult?: number, t?: number) => own.wiggle(ctx.frame, freq, amp, octaves, mult, t),
+      random: (a?: unknown, b?: unknown) => dice.between(a, b),
+      gaussRandom: (a?: unknown, b?: unknown) => dice.between(a, b, true),
+      seedRandom: (seed: unknown, timeless?: unknown) => dice.seed(+toNumber(seed), !!timeless),
+      Math: Object.create(Math, { random: { value: () => dice.next() } }),
       toComp: L.toComp,
       fromComp: L.fromComp,
       fromCompToSurface: L.fromComp,
@@ -741,6 +822,7 @@ export function compileExpression(source: string): CompiledExpression {
     return (base, frame) => {
       const prev = ctx.frame;
       ctx.frame = frame;
+      const rolled = dice.start(frame);
       try {
         args[0] = frame / fr;
         args[1] = typeof base === 'number' ? base : isArr(base) ? plain(base) : base && typeof base === 'object' ? base : +toNumber(base);
@@ -748,6 +830,7 @@ export function compileExpression(source: string): CompiledExpression {
         return run.apply(null, args);
       } finally {
         ctx.frame = prev;
+        dice.resume(rolled);
       }
     };
   };
@@ -759,7 +842,19 @@ export interface ExpressionOptions {
 }
 
 function allLayerSets(anim: AnimationT): CompInfo[] {
-  return [{ layers: anim.layers, name: String(anim.name ?? '') }, ...anim.precomps.map((p) => ({ layers: p.layers, name: String(p.id ?? '') }))];
+  const { width, height } = anim;
+  const out: CompInfo[] = [{ layers: anim.layers, name: String(anim.name ?? ''), width, height }, ...anim.precomps.map((p) => ({ layers: p.layers, name: String(p.id ?? ''), width, height }))];
+  // A precomp's size is kept on the layers that show it.
+  for (const { layers } of [...out]) {
+    for (const l of layers) {
+      const pl = precompOf(l);
+      const inside = pl && out[pl.precomp + 1];
+      if (!inside || pl.precomp < 0) continue;
+      if (pl.clipWidth > 0) inside.width = pl.clipWidth;
+      if (pl.clipHeight > 0) inside.height = pl.clipHeight;
+    }
+  }
+  return out;
 }
 
 /** Attach every expression in `anim` to `bindings`. Returns how many were attached. */
@@ -772,6 +867,12 @@ export function installExpressions(bindings: Bindings, anim: AnimationT, options
   };
   let count = 0;
   const warned = new Set<string>();
+  const report = (ctx.report = (err: unknown, layer: LayerT, path: string) => {
+    const key = `${layer.name}:${path}:${String((err as Error)?.message)}`;
+    if (warned.has(key)) return;
+    warned.add(key);
+    options.onError?.(err, layer, path);
+  });
   const compiledBySource = new Map<string, CompiledExpression>();
   for (const info of comps.values()) {
     for (const layer of info.layers) {
@@ -792,11 +893,7 @@ export function installExpressions(bindings: Bindings, anim: AnimationT, options
             const out = instance(base, frame);
             return out === undefined ? base : out;
           } catch (err) {
-            const key = `${layer.name}:${path}:${String((err as Error)?.message)}`;
-            if (!warned.has(key)) {
-              warned.add(key);
-              options.onError?.(err, layer, path);
-            }
+            report(err, layer, path);
             return base;
           }
         };

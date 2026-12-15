@@ -4,7 +4,7 @@
  */
 import puppeteer from 'puppeteer-core';
 
-const b = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
+const b = await puppeteer.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
 const p = await b.newPage();
 const warnings = [];
 p.on('console', (m) => { if ((m.type() === 'warning' || m.type() === 'warn') && /ygg-animation/.test(m.text())) warnings.push(m.text()); });

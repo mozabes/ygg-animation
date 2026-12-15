@@ -5,8 +5,9 @@
  *   <ygg-animation src="/anim.yggab" autoplay loop></ygg-animation>
  *
  * Attributes: `src` (a .yggab, .yggabz or .ygga URL), `autoplay`, `loop` (or `loop="3"`), `speed`,
- * `fit`, `expressions="false"`, `cache`, `marker` (a named range to play), `label` (the accessible
- * name). Properties: all of those, plus `animation` (an AnimationT in memory), `overrides` and
+ * `fit`, `expressions="false"`, `cache`, `marker` (the named range to play, when it plays), `label` (the accessible
+ * name), `direction="-1"`, `segment="30 90"`, `image-base`, `subframes="false"`, `dpr`. Properties: all of
+ * those, plus `animation` (an AnimationT in memory), `overrides`, `images`, `imageLoader`, `gpuDevice` and
  * `player` (the underlying YggPlayer, once ready). Methods: `play`, `pause`, `stop`, `seek`,
  * `playMarker`, `read`. Events: `ready`, `loop`, `complete`, `error`. Style it like an `<img>`: it is
  * a block that takes the animation's aspect ratio; the canvas is `::part(canvas)`.
@@ -30,7 +31,7 @@ const Base: typeof HTMLElement = typeof HTMLElement === 'undefined' ? (class {} 
 
 export class YggAnimationElement extends Base {
   static get observedAttributes() {
-    return ['src', 'autoplay', 'loop', 'speed', 'fit', 'expressions', 'cache', 'marker', 'label'];
+    return ['src', 'autoplay', 'loop', 'speed', 'fit', 'expressions', 'cache', 'marker', 'label', 'direction', 'segment', 'image-base', 'subframes', 'dpr'];
   }
 
   private canvas!: HTMLCanvasElement;
@@ -40,6 +41,9 @@ export class YggAnimationElement extends Base {
   private _animation: AnimationT | null = null;
   private _overrides: Overrides | null = null;
   private _gpu: YggControllerOptions['gpu'] = null;
+  private _images: YggControllerOptions['images'];
+  private _imageLoader: YggControllerOptions['imageLoader'];
+  private _gpuDevice: YggControllerOptions['gpuDevice'];
 
   constructor() {
     super();
@@ -93,6 +97,33 @@ export class YggAnimationElement extends Base {
     this.controller.setGpuSlots(content);
   }
 
+  /** The app's own WebGPU device for GPU slots, instead of the page's shared one. */
+  get gpuDevice(): YggControllerOptions['gpuDevice'] {
+    return this._gpuDevice;
+  }
+  set gpuDevice(d: YggControllerOptions['gpuDevice']) {
+    this._gpuDevice = d;
+    this.sync();
+  }
+
+  /** Pictures to use for the file's image assets, by id. Give a new object to change one. */
+  get images(): YggControllerOptions['images'] {
+    return this._images;
+  }
+  set images(images: YggControllerOptions['images']) {
+    this._images = images;
+    this.sync();
+  }
+
+  /** Fetches the file's external images. Set it before `src`. */
+  get imageLoader(): YggControllerOptions['imageLoader'] {
+    return this._imageLoader;
+  }
+  set imageLoader(f: YggControllerOptions['imageLoader']) {
+    this._imageLoader = f;
+    this.sync();
+  }
+
   get autoplay(): boolean {
     return this.hasAttribute('autoplay');
   }
@@ -116,6 +147,22 @@ export class YggAnimationElement extends Base {
   }
   set speed(v: number) {
     this.setAttribute('speed', String(v));
+  }
+
+  get direction(): 1 | -1 {
+    return Number(this.getAttribute('direction')) < 0 ? -1 : 1;
+  }
+  set direction(v: 1 | -1) {
+    this.setAttribute('direction', String(v));
+  }
+
+  /** Frames to play, [from, to]; `segment="30 90"` as an attribute. */
+  get segment(): [number, number] | null {
+    const [from, to] = (this.getAttribute('segment') ?? '').split(/[\s,]+/).filter(Boolean).map(Number);
+    return Number.isFinite(from) && Number.isFinite(to) ? [from, to] : null;
+  }
+  set segment(v: [number, number] | null) {
+    this.setOrRemove('segment', v && v.join(' '));
   }
 
   // The remaining attributes, as properties too: frameworks such as Solid assign dynamic values as
@@ -150,6 +197,28 @@ export class YggAnimationElement extends Base {
   }
   set expressions(v: boolean) {
     this.setOrRemove('expressions', v ? null : 'false');
+  }
+
+  /** Where the file's external images are. Default: the page. */
+  get imageBase(): string | null {
+    return this.getAttribute('image-base');
+  }
+  set imageBase(v: string | null) {
+    this.setOrRemove('image-base', v);
+  }
+  /** false shows whole frames only. Default true. */
+  get subframes(): boolean {
+    return this.getAttribute('subframes') !== 'false';
+  }
+  set subframes(v: boolean) {
+    this.setOrRemove('subframes', v ? null : 'false');
+  }
+  /** Canvas pixels per CSS pixel. Default: the display's. */
+  get dpr(): number | null {
+    return Number(this.getAttribute('dpr')) || null;
+  }
+  set dpr(v: number | null) {
+    this.setOrRemove('dpr', v == null ? null : String(v));
   }
 
   private setOrRemove(name: string, v: string | null | undefined) {
@@ -240,6 +309,14 @@ export class YggAnimationElement extends Base {
       marker: this.getAttribute('marker'),
       expressions: this.expressions,
       cache: cache === 'false' ? false : cache === 'fast' ? 'fast' : 'exact',
+      direction: this.direction,
+      segment: this.segment ?? undefined,
+      subframes: this.subframes,
+      dpr: this.dpr ?? undefined,
+      imageBase: this.imageBase ?? undefined,
+      images: this._images,
+      imageLoader: this._imageLoader,
+      gpuDevice: this._gpuDevice,
       overrides: this._overrides,
       gpu: this._gpu,
       onSlots: (slots) => {

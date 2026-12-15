@@ -13,7 +13,7 @@ import puppeteer from 'puppeteer-core';
 const args = process.argv.slice(2);
 const mode = args.find((a) => a.startsWith('--mode='))?.split('=')[1] ?? 'exact';
 const only = args.filter((a) => !a.startsWith('--'));
-const b = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, args: ['--no-sandbox'], protocolTimeout: 300000 });
+const b = await puppeteer.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium', headless: true, args: ['--no-sandbox'], protocolTimeout: 300000 });
 
 async function run(cache, names) {
   const p = await b.newPage();

@@ -4,6 +4,7 @@ import { textOf } from '../layers.js';
 import { convertLottie, packAnimation, type LottieAnimation } from '../convert/lottie-converter.js';
 import { deserialize } from '../player/player.js';
 import { textShapes } from '../player/text.js';
+import { Bindings } from '../player/bindings.js';
 import type { GroupShapeT, StaticVectorT, StaticScalarT } from '../schema/ygg-animation.js';
 
 const square = (w: number) => ({
@@ -88,5 +89,19 @@ describe('glyph outlines and embedded fonts', () => {
     const back = parseYgga(JSON.parse(stringifyYgga(a)));
     expect(back.fonts[0].format).toBe(a.fonts[0].format);
     expect(back.glyphs[0].paths[0].closed).toBe(true);
+  });
+  it('text on a path follows an override of the path at the same frame', () => {
+    const j = lottie('A');
+    const line = (y: number) => ({ i: [[0, 0], [0, 0]], o: [[0, 0], [0, 0]], v: [[0, y], [90, y]], c: false });
+    Object.assign(j.layers[0], { hasMask: true, masksProperties: [{ mode: 'n', pt: { a: 0, k: line(0) }, o: { a: 0, k: 100 } }] });
+    (j.layers[0] as unknown as { t: { p: object } }).t.p = { m: 0 };
+    const a = convertLottie(j);
+    const b = new Bindings(() => a.layers, 30);
+    const y = () => ((textShapes(a, a.layers[0], 0, b.version)[0].item as GroupShapeT).transform!.position as StaticVectorT).y;
+    const before = y();
+    const at = [[0, 50], [90, 50]];
+    b.setOverrides({ T: { 'masks/#0.path': () => ({ v: at, i: at, o: at, closed: false }) } });
+    b.prepare(a.layers[0], 0);
+    expect(y() - before).toBeCloseTo(50);
   });
 });

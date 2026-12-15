@@ -1,6 +1,7 @@
 // The <ygg-animation> element and the Vue, Solid and Svelte bindings in a real browser, from the
 // built package (`npm run build` first): each draws, follows changed props, fills slots, and cleans up.
 //   node scripts/check-bindings.mjs
+// NO_GPU=1 leaves the GPU slots out, for a machine without WebGPU (CI).
 import { mkdirSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -97,7 +98,8 @@ writeFileSync(path.join(app, 'public/s.ygga'), JSON.stringify({
     { type: 'slot', kind: 'gpu', name: 'glow', width: 40, height: 30, position: [100, 20] },
   ] }],
 }));
-const gpu = `
+const noGpu = !!process.env.NO_GPU;
+const gpu = noGpu ? 'const gpu = {};' : `
 import { shaderSlot } from 'ygg-animation';
 const gpu = { glow: shaderSlot('@fragment fn fs(in: VertexOut) -> @location(0) vec4f { return vec4f(0.0, 1.0, 0.0, 1.0); }') };
 `;
@@ -146,7 +148,7 @@ window.unmount = () => dispose();
 put('Slots.svelte', `<script>
   import { ygg } from 'ygg-animation/svelte';
   import { shaderSlot } from 'ygg-animation';
-  const gpu = { glow: shaderSlot('@fragment fn fs(in: VertexOut) -> @location(0) vec4f { return vec4f(0.0, 1.0, 0.0, 1.0); }') };
+  const gpu = ${noGpu ? '{}' : "{ glow: shaderSlot('@fragment fn fs(in: VertexOut) -> @location(0) vec4f { return vec4f(0.0, 1.0, 0.0, 1.0); }') }"};
   let src = $state('/s.ygga');
   let shown = $state(true);
   let n = $state(0);
@@ -186,7 +188,7 @@ const server = await preview({ ...config, preview: { port: 5199, strictPort: tru
 const browser = await puppeteer.launch({
   executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium',
   headless: true,
-  args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan'], // for the GPU slot
+  args: ['--no-sandbox', ...(noGpu ? [] : ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan'])],
 });
 let failed = 0;
 for (const name of NAMES) {
@@ -272,7 +274,7 @@ for (const name of SLOTTED) {
     return false;
   };
   check('shows the content in its box', await wait(placed));
-  check('draws the GPU slot', await glowing());
+  if (!noGpu) check('draws the GPU slot', await glowing());
   await click();
   check('the content is clickable', await clicked('1'));
   if (name === 'vue-slots') check('class goes to the element', await page.evaluate(() => window.extra()));
@@ -281,7 +283,7 @@ for (const name of SLOTTED) {
   check('a file without the slot hides the content', await wait(() => !document.getElementById('card')?.checkVisibility({ visibilityProperty: true })));
   await page.evaluate(() => window.set({ src: '/s.ygga' }));
   check('and it comes back with the slot', await wait(placed));
-  check('and so does the GPU slot', await glowing());
+  if (!noGpu) check('and so does the GPU slot', await glowing());
   await page.evaluate(() => (window.before = Number(document.getElementById('card').dataset.n)));
   await click();
   check('still clickable', await wait(() => Number(document.getElementById('card').dataset.n) === window.before + 1));

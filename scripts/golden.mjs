@@ -4,7 +4,7 @@
  * player involved. Needs the harness running (`npm run dev`).
  *
  *   node scripts/golden.mjs [names...]            check
- *   node scripts/golden.mjs --update [names...]   rewrite the golden files (review the diff!)
+ *   node scripts/golden.mjs --update [names...]   write the golden files, new ones included (review the diff!)
  *
  * A picture fails when more than 0.3% of its pixels differ by more than 48/255 (anti-aliasing noise
  * between machines stays under that; a real change does not).
@@ -33,7 +33,12 @@ for (const name of names) {
   for (const k of [0, 1, 2]) {
     const frame = +(meta.ip + ((meta.op - 1 - meta.ip) * [0.05, 0.5, 0.95][k])).toFixed(2);
     const file = `golden/${name}-${k}.png`;
-    if (update || !existsSync(file)) {
+    if (!update && !existsSync(file)) {
+      failed++;
+      console.log(`MISSING ${file}: make it with --update ${name}, look at it, and commit it`);
+      continue;
+    }
+    if (update) {
       writeFileSync(file, Buffer.from(await page.evaluate((n, f) => window.__ygg.golden(n, f), name, frame), 'base64'));
       written++;
       continue;
@@ -48,5 +53,5 @@ for (const name of names) {
 }
 await browser.close();
 if (written) console.log(`wrote ${written} golden file${written === 1 ? '' : 's'}`);
-console.log(failed ? `${failed} golden frame${failed === 1 ? '' : 's'} changed` : 'golden frames match');
+console.log(failed ? `${failed} golden frame${failed === 1 ? '' : 's'} changed or missing` : 'golden frames match');
 process.exit(failed ? 1 : 0);

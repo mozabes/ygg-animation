@@ -1,11 +1,13 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { convertLottie, packAnimation } from './lottie-converter.js';
 import { bakeExpressions } from '../player/bake.js';
 import { decode } from '../player/player.js';
 import { checkYgga, parseYgga, stringifyYgga } from '../ygga/index.js';
 import { optimizeAnimation } from '../ygga/optimize.js';
+import { closest } from '../ygga/values.js';
+import { fileInside } from './files.js';
 import { preview } from './preview.js';
 import { renderVideo } from './video.js';
 
@@ -25,7 +27,7 @@ if (files.length === 0) {
 
   <file>.ygga   ygga text (what you write)            -> <file>.yggab
   <file>.json   Lottie JSON                           -> <file>.yggab
-  <file>.yggab  binary (or .yggabz, gzip)             -> <file>.ygga with --text; rewritten with --optimize
+  <file>.yggab  binary (or .yggabz, gzip)             -> <file>.ygga with --text; rewritten with --bake or --optimize
 
 Options:
   --check   only validate .ygga files: print every problem with its path and exit 1 if any
@@ -37,6 +39,16 @@ Options:
   --z       also write <file>.yggabz (gzip)
   --bake    sample expressions into keyframes so the file runs no code
   --optimize mark the layers worth drawing once and reusing (the player caches only marked layers)`);
+  process.exit(1);
+}
+
+const FLAGS = ['check', 'preview', 'video', 'scale', 'grain', 'crf', 'keep-grain', 'text', 'z', 'bake', 'optimize'];
+const unknown = args.filter((a) => a.startsWith('--') && !FLAGS.includes(a.slice(2).split('=')[0]));
+if (unknown.length) {
+  for (const a of unknown) {
+    const near = closest(a.slice(2).split('=')[0], FLAGS);
+    console.error(`unknown option ${a}${near ? `; did you mean --${near}?` : ''}`);
+  }
   process.exit(1);
 }
 
@@ -52,6 +64,16 @@ const results: Result[] = [];
 let failed = false;
 
 for (const file of files) {
+  // One file that can't be read or written must not stop the rest.
+  try {
+    await run(file);
+  } catch (e) {
+    console.error(`${basename(file)}: ${(e as Error).message}`);
+    failed = true;
+  }
+}
+
+async function run(file: string) {
   const ext = extname(file).toLowerCase();
   const stem = join(dirname(file), basename(file, extname(file)));
   const name = basename(file);
@@ -60,21 +82,21 @@ for (const file of files) {
     if (ext !== '.ygga') {
       console.error(`${name}: --check reads .ygga files`);
       failed = true;
-      continue;
+      return;
     }
     const issues = checkYgga(readFileSync(file, 'utf-8'));
     const errors = issues.filter((i) => i.severity !== 'warning');
     if (!errors.length) console.log(`${name}: ok${issues.length ? ` (${issues.length} warning${issues.length === 1 ? '' : 's'})` : ''}`);
     for (const i of issues) console.error(`${name}: ${i.severity === 'warning' ? 'warning: ' : ''}${i.path || '(root)'}: ${i.message}`);
     if (errors.length) failed = true;
-    continue;
+    return;
   }
 
   if (video) {
     if (!['.ygga', '.yggab', '.yggabz'].includes(ext)) {
       console.error(`${name}: --video reads .ygga, .yggab and .yggabz files`);
       failed = true;
-      continue;
+      return;
     }
     const out = video.includes('=') && files.length === 1 ? video.split('=')[1] : `${stem}.mp4`;
     const grainArg = args.find((a) => a === '--grain' || a.startsWith('--grain='));
@@ -94,14 +116,14 @@ for (const file of files) {
       console.error(`${name}: ${(e as Error).message}`);
       failed = true;
     }
-    continue;
+    return;
   }
 
   if (previewing) {
     if (!['.ygga', '.yggab', '.yggabz'].includes(ext)) {
       console.error(`${name}: --preview reads .ygga, .yggab and .yggabz files`);
       failed = true;
-      continue;
+      return;
     }
     try {
       const bytes = readFileSync(file);
@@ -116,7 +138,7 @@ for (const file of files) {
       console.error(`${name}: ${(e as Error).message}`);
       failed = true;
     }
-    continue;
+    return;
   }
 
   let tree;
@@ -130,28 +152,31 @@ for (const file of files) {
     } catch (e) {
       console.error(`${name}: ${(e as Error).message}`);
       failed = true;
-      continue;
+      return;
     }
   } else if (ext === '.yggab' || ext === '.yggabz') {
     const bytes = new Uint8Array(readFileSync(file));
     inputBytes = bytes.byteLength;
     tree = await decode(bytes);
-    if (!text && !optimize) console.warn(`${name}: already binary; use --text to write the .ygga text`);
+    if (!text && !optimize && !bake && !z) console.warn(`${name}: already binary; use --text to write the .ygga text`);
   } else {
     const raw = readFileSync(file, 'utf-8');
     inputBytes = Buffer.byteLength(raw, 'utf-8');
     tree = convertLottie(JSON.parse(raw), {
       // Images that aren't embedded are looked up next to the JSON (u = folder, p = file).
       resolveImage: (folder, imageName) => {
-        const p = resolve(dirname(file), folder, imageName);
-        return existsSync(p) ? new Uint8Array(readFileSync(p)) : null;
+        const found = fileInside(dirname(file), join(folder, imageName));
+        if (found === 'outside') console.warn(`${name}: not embedding ${folder}${imageName}: it is outside the folder of the JSON`);
+        return found && found !== 'outside' ? new Uint8Array(readFileSync(found.file)) : null;
       },
       onUnsupported: (feature) => console.warn(`${name}: dropped ${feature}`),
     });
   }
+  let baked = false;
   if (bake) {
+    baked = [tree, ...tree.precomps].some((c) => c.layers.some((l) => l.expressions.length > 0));
     const n = bakeExpressions(tree, { onError: (e, layer, path) => console.warn(`${name}: expression on "${layer.name}" ${path} failed: ${(e as Error).message}`) });
-    if (n) console.log(`${name}: baked ${n} expressions`);
+    console.log(n ? `${name}: baked ${n} expression${n === 1 ? '' : 's'}` : `${name}: no expressions ${baked ? 'could be baked' : 'to bake'}`);
   }
   if (optimize) {
     const choices = optimizeAnimation(tree);
@@ -161,8 +186,13 @@ for (const file of files) {
   }
   if (text) writeFileSync(stem + '.ygga', stringifyYgga(tree));
   if (ext === '.yggab' || ext === '.yggabz') {
-    if (optimize) writeFileSync(file, ext === '.yggabz' ? gzipSync(packAnimation(tree), { level: 9 }) : packAnimation(tree));
-    continue;
+    if (optimize || baked || z) {
+      const bytes = packAnimation(tree);
+      const zipped = ext === '.yggabz' || z ? gzipSync(bytes, { level: 9 }) : bytes;
+      if (optimize || baked) writeFileSync(file, ext === '.yggabz' ? zipped : bytes);
+      if (z && ext === '.yggab') writeFileSync(stem + '.yggabz', zipped);
+    }
+    return;
   }
 
   const binary = packAnimation(tree);

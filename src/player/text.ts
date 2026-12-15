@@ -23,7 +23,7 @@ interface Library {
 const libraries = new WeakMap<AnimationT, Library>();
 // Keyed by document object: replacing a document (an override) drops its layout.
 const staticLayouts = new WeakMap<TextDocumentT, ShapeT[]>();
-const frameLayouts = new WeakMap<TextDocumentT, { frame: number; shapes: ShapeT[] }>();
+const frameLayouts = new WeakMap<TextDocumentT, { frame: number; version: number; shapes: ShapeT[] }>();
 
 /** Fonts carried in the file, registered once per family and style so `fillText` can use them. */
 const registered = new Map<string, Promise<void>>();
@@ -467,8 +467,11 @@ function textPathOf(layer: LayerT, frame: number): TextPathFrame | null {
   };
 }
 
-/** The shapes a text layer draws at `frame` (empty when its glyphs aren't in the file). */
-export function textShapes(anim: AnimationT, layer: LayerT, frame: number): ShapeT[] {
+/**
+ * The shapes a text layer draws at `frame` (empty when its glyphs aren't in the file). `version` is the bindings':
+ * an override of the path text follows, say, changes the layout without changing the document.
+ */
+export function textShapes(anim: AnimationT, layer: LayerT, frame: number, version = 0): ShapeT[] {
   if (!docsOf(layer).length) return [];
   const doc = docsOf(layer)[documentAt(layer, frame)];
   if (!animatorsOf(layer).length && !textOf(layer)?.path) {
@@ -477,7 +480,7 @@ export function textShapes(anim: AnimationT, layer: LayerT, frame: number): Shap
     return shapes;
   }
   let cached = frameLayouts.get(doc);
-  if (!cached || cached.frame !== frame) frameLayouts.set(doc, (cached = { frame, shapes: compose(anim, layer, doc, frame) }));
+  if (!cached || cached.frame !== frame || cached.version !== version) frameLayouts.set(doc, (cached = { frame, version, shapes: compose(anim, layer, doc, frame) }));
   return cached.shapes;
 }
 

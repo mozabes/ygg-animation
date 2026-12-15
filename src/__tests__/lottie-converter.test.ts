@@ -1,3 +1,4 @@
+import { convertLottie } from '../convert/lottie-converter.js';
 import { describe, it, expect } from 'vitest';
 import { precompOf, shapesOf } from '../layers.js';
 import * as fs from 'node:fs';
@@ -711,5 +712,11 @@ describe('mattes', () => {
       layers: [layer('matte', 3, { td: 1 }), layer('matted', 2, { tt: 1 }), layer('other', 1), layer('picked', 4, { tp: 1, tt: 2 })],
     } as never);
     expect(anim.layers.map((l) => l.matteParent)).toEqual([-1, 3, -1, 1]);
+  });
+});
+
+describe('a file that is not a Lottie', () => {
+  it('is named as such', () => {
+    for (const junk of [{}, { layers: 3 }, null]) expect(() => convertLottie(junk as never)).toThrow('not a Lottie animation');
   });
 });

@@ -16,7 +16,7 @@ import {
   VectorKeyframeT,
 } from '../schema/ygg-animation.js';
 import { ColorValue, PathValue, ScalarValue, VectorValue } from '../schema/ygg-animation.js';
-import { Bindings, kindOf, locate, toNumber } from './bindings.js';
+import { Bindings, componentsOf, kindOf, locate } from './bindings.js';
 import { installExpressions, type ExpressionOptions } from './expressions.js';
 import type { SubPath } from './geometry.js';
 import { finalizeAnimation, quantizePaths } from '../format.js';
@@ -78,49 +78,66 @@ function frames(layer: LayerT, step: number): number[] {
 
 /**
  * Replace every expression in `anim` with sampled keyframes (in place). Returns how many were baked.
- * Expressions that fail to compile or throw are left out, and the keyframed value stays.
+ * Expressions that fail to compile or throw are left out, and the property's own keyframes stay.
  */
 export function bakeExpressions(anim: AnimationT, options: BakeOptions = {}): number {
   const all: LayerT[] = [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)];
   const bindings = new Bindings(() => all, anim.frameRate || 30);
-  installExpressions(bindings, anim, options);
+  const failed = new Set<string>();
+  installExpressions(bindings, anim, {
+    onError: (e, layer, path) => {
+      failed.add(`${all.indexOf(layer)} ${path}`);
+      options.onError?.(e, layer, path);
+    },
+  });
+  let kept = 0;
+  const had = all.some((l) => l.expressions.length > 0);
   const step = Math.max(0.01, options.step ?? 1);
-  let baked = 0;
+  // Sample everything before replacing anything: an expression may read a property another one drives.
+  const sampled: { target: NonNullable<ReturnType<typeof locate>>; times: number[]; values: unknown[] }[] = [];
   for (const layer of all) {
     for (const e of layer.expressions) {
       const path = String(e.path);
       const target = locate(layer, path);
       if (!target) continue;
-      const kind = kindOf(target.key);
       const times = frames(layer, step);
       const values = times.map((f) => bindings.read(layer, path, f));
-      bindings.setExpression(layer, path, null); // restores the original property
-      const owner = target.owner;
-      const constant = values.every((v) => same(v, values[0]));
-      const comps = values.map((v): number[] =>
-        kind === 'scalar' ? [toNumber(v)] : kind === 'path' ? flat(v as SubPath) : Array.from(v as number[], (x) => toNumber(x)),
-      );
-      const eps = options.tolerance ?? 0.01;
-      const kept = constant ? [0] : simplify(times, comps, eps);
-      const typeKey = `${target.key}Type`;
-      if (kind === 'scalar') {
-        owner[typeKey] = ScalarValue.AnimatedScalar;
-        owner[target.key] = new AnimatedScalarT(kept.map((i) => new ScalarKeyframeT(times[i], comps[i][0])));
-      } else if (kind === 'vector') {
-        owner[typeKey] = VectorValue.AnimatedVector;
-        owner[target.key] = new AnimatedVectorT(kept.map((i) => new VectorKeyframeT(times[i], comps[i][0], comps[i][1])));
-      } else if (kind === 'color') {
-        owner[typeKey] = ColorValue.AnimatedColor;
-        owner[target.key] = new AnimatedColorT(kept.map((i) => new ColorKeyframeT(times[i], comps[i][0], comps[i][1], comps[i][2], comps[i][3] ?? 1)));
-      } else {
-        owner[typeKey] = PathValue.AnimatedPath;
-        owner[target.key] = new AnimatedPathT(kept.map((i) => new PathKeyframeT(times[i], comps[i], (values[i] as SubPath).closed)));
+      const own = times.map((f) => bindings.readBase(layer, path, f));
+      // It changed nothing (or failed): the keyframes it has are better than samples of them.
+      if (same(values, own)) {
+        if (!failed.has(`${all.indexOf(layer)} ${path}`)) kept++;
+        continue;
       }
-      baked++;
+      // Where a path expression gave no path, the player keeps the property's own.
+      sampled.push({ target, times, values: kindOf(target.key, target.owner) === 'path' ? values.map((v, i) => (Array.isArray((v as SubPath | null)?.v) ? v : own[i])) : values });
     }
-    layer.expressions = [];
   }
-  if (baked > 0) {
+  bindings.dispose(); // restores the original properties
+  for (const { target, times, values } of sampled) {
+    const kind = kindOf(target.key, target.owner);
+    const owner = target.owner;
+    const constant = values.every((v) => same(v, values[0]));
+    const comps = values.map((v): number[] => (kind === 'path' ? flat(v as SubPath) : componentsOf(kind, v)));
+    const eps = options.tolerance ?? 0.01;
+    const keep = constant ? [0] : simplify(times, comps, eps);
+    const typeKey = `${target.key}Type`;
+    if (kind === 'scalar') {
+      owner[typeKey] = ScalarValue.AnimatedScalar;
+      owner[target.key] = new AnimatedScalarT(keep.map((i) => new ScalarKeyframeT(times[i], comps[i][0])));
+    } else if (kind === 'vector') {
+      owner[typeKey] = VectorValue.AnimatedVector;
+      owner[target.key] = new AnimatedVectorT(keep.map((i) => new VectorKeyframeT(times[i], comps[i][0], comps[i][1])));
+    } else if (kind === 'color') {
+      owner[typeKey] = ColorValue.AnimatedColor;
+      owner[target.key] = new AnimatedColorT(keep.map((i) => new ColorKeyframeT(times[i], comps[i][0], comps[i][1], comps[i][2], comps[i][3])));
+    } else {
+      owner[typeKey] = PathValue.AnimatedPath;
+      owner[target.key] = new AnimatedPathT(keep.map((i) => new PathKeyframeT(times[i], comps[i], (values[i] as SubPath).closed)));
+    }
+  }
+  for (const layer of all) layer.expressions = [];
+  const baked = sampled.length + kept;
+  if (had) {
     anim.expressionsBaked = true;
     quantizePaths(anim); // sampled paths carry float noise
   }

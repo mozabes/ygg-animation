@@ -52,6 +52,7 @@ export const YggAnimation = defineComponent({
     imageLoader: { type: Function as PropType<NonNullable<YggOptions['imageLoader']>>, default: undefined },
     /** WebGPU drawing for the file's GPU slots (see `shaderSlot`). */
     gpu: { type: Object as PropType<NonNullable<YggOptions['gpu']>>, default: undefined },
+    gpuDevice: { type: Object as PropType<NonNullable<YggOptions['gpuDevice']>>, default: undefined },
     /** The canvas's accessible name. */
     label: { type: String, default: undefined },
   },
@@ -83,6 +84,7 @@ export const YggAnimation = defineComponent({
       imageBase: props.imageBase,
       imageLoader: props.imageLoader,
       gpu: props.gpu ? toRaw(props.gpu) : undefined,
+      gpuDevice: props.gpuDevice ? toRaw(props.gpuDevice) : undefined,
       onSlots: (next) => (boxes.value = next),
       onReady: (player) => emit('ready', player),
       onLoop: () => emit('loop'),

@@ -381,19 +381,34 @@ const SHAPE_EXPR_FIELDS: Record<string, Record<string, string>> = {
   sr: { p: 'position', pt: 'points', r: 'rotation', or: 'outerRadius', os: 'outerRoundness', ir: 'innerRadius', is: 'innerRoundness' },
   fl: { c: 'color', o: 'opacity' },
   st: { c: 'color', o: 'opacity', w: 'width' },
-  gf: { o: 'opacity', s: 'startPoint', e: 'endPoint' },
-  gs: { o: 'opacity', w: 'width', s: 'startPoint', e: 'endPoint' },
+  gf: { o: 'opacity', s: 'startPoint', e: 'endPoint', h: 'highlightLength', a: 'highlightAngle' },
+  gs: { o: 'opacity', w: 'width', s: 'startPoint', e: 'endPoint', h: 'highlightLength', a: 'highlightAngle' },
   tm: { s: 'start', e: 'end', o: 'offset' },
   rd: { r: 'radius' },
   rp: { c: 'copies', o: 'offset' },
+  zz: { s: 'size', r: 'ridges' },
+  op: { a: 'amount', ml: 'miterLimit' },
+  pb: { a: 'amount' },
+  tw: { a: 'angle', c: 'center' },
 };
 
-function noteShape(s: any) {
+const hasExpression = (prop: any) => !!prop && typeof prop.x === 'string' && !!prop.x.trim();
+
+function noteShape(s: any, opts: ConvertOptions) {
   if (!sink) return;
-  const fields = SHAPE_EXPR_FIELDS[s.ty];
-  if (!fields) return;
+  const fields = SHAPE_EXPR_FIELDS[s.ty] ?? {};
   const prefix = `shapes/${shapePath.join('/')}.`;
   for (const [key, field] of Object.entries(fields)) note(prefix, field, s[key]);
+  if (s.ty === 'st' || s.ty === 'gs') (Array.isArray(s.d) ? s.d : []).forEach((d: any, i: number) => note(`${prefix}dashes/#${i}.`, 'value', d?.v));
+  if (s.ty === 'rp') {
+    noteTransform(`${prefix}transform.`, s.tr);
+    note(prefix, 'startOpacity', s.tr?.so);
+    note(prefix, 'endOpacity', s.tr?.eo);
+  }
+  if (s.ty === 'tr') return noteTransform(`${prefix}transform.`, s);
+  // What nothing here can drive (a gradient's colors, a zig zag's point type) is said, not lost.
+  for (const key of Object.keys(s)) if (!(key in fields) && hasExpression(s[key])) opts.onUnsupported?.(`expression on "${s.nm ?? s.ty}" (${s.ty}.${key})`);
+  if (hasExpression(s.g?.k)) opts.onUnsupported?.(`expression on "${s.nm ?? s.ty}" (gradient colors)`);
 }
 
 const TRANSFORM_EXPR_FIELDS: Record<string, string> = { p: 'position', a: 'anchor', s: 'scale', r: 'rotation', rz: 'rotation', o: 'opacity', sk: 'skew', sa: 'skewAxis' };
@@ -432,7 +447,7 @@ function convertShape(s: any, opts: ConvertOptions): ShapeT | null {
   if (out) {
     if (typeof s.nm === 'string') out.name = s.nm;
     if (s.hd === true) out.hidden = true;
-    noteShape(s);
+    noteShape(s, opts);
   }
   return out;
 }
@@ -679,10 +694,27 @@ function scaleProp(prop: any, by: number): any {
  * After Effects' Gaussian Blur (ty 29) and Drop Shadow (ty 25) become drawn filters. Their controls come in
  * a fixed order: blur [blurriness, dimensions, repeat edges]; shadow [color, opacity 0-255, direction,
  * distance, softness, shadow only]. Other effects draw nothing, as in lottie-web's canvas renderer.
+ * A control driven by an expression keeps it (convertEffects); the filter reads the control.
  */
-function convertFilters(ef: any[] | undefined): FilterT[] {
+function convertFilters(ef: any[] | undefined, expressions: ExpressionT[]): FilterT[] {
   const out: FilterT[] = [];
+  // Which effect this is, counting as convertEffects does.
+  let effect = 0;
+  const follow = (e: any, fields: string[]) => {
+    let control = 0;
+    (e.ef as any[]).forEach((x, i) => {
+      if (!EFFECT_KINDS.has(x?.ty) || !x.v) return;
+      control++;
+      if (!fields[i] || typeof x.v.x !== 'string' || !x.v.x.trim()) return;
+      const read = `effect(${effect})(${control})`;
+      expressions.push(make(ExpressionT, {
+        path: `filters/#${out.length - 1}.${fields[i]}`,
+        source: `$bm_rt = ${fields[i] === 'opacity' ? `div(${read}, 2.55)` : read};`,
+      }));
+    });
+  };
   for (const e of ef ?? []) {
+    if (Array.isArray(e.ef)) effect++;
     const c = Array.isArray(e.ef) ? e.ef.map((x: any) => x?.v) : [];
     const hidden = e.en === 0;
     if (e.ty === 29) {
@@ -691,6 +723,7 @@ function convertFilters(ef: any[] | undefined): FilterT[] {
         ...scalarField('blurriness', c[0] ?? { a: 0, k: 0 }),
         dimensions: dims === 2 || dims === 3 ? dims : 1,
       }) }));
+      if (c.length) follow(e, ['blurriness']);
     } else if (e.ty === 25) {
       const color = convertColorProp(c[0] ?? { a: 0, k: [0, 0, 0, 1] });
       out.push(make(FilterT, { itemType: FilterItem.DropShadowFilter, hidden, item: make(DropShadowFilterT, {
@@ -700,6 +733,7 @@ function convertFilters(ef: any[] | undefined): FilterT[] {
         ...scalarField('distance', c[3] ?? { a: 0, k: 5 }),
         ...scalarField('softness', c[4] ?? { a: 0, k: 0 }),
       }) }));
+      if (c.length) follow(e, ['color', 'opacity', 'direction', 'distance', 'softness']);
     }
   }
   return out;
@@ -746,9 +780,12 @@ function convertEffects(ef: any[] | undefined, expressions: ExpressionT[]): Effe
 
 function convertLayer(l: LottieLayer, opts: ConvertOptions, above?: LottieLayer): LayerT {
   if (l.ty === 5) {
+    if (hasExpression(l.t?.d)) opts.onUnsupported?.(`expression on the text of layer "${l.nm ?? ''}"`);
     if (l.t?.m?.g > 1 && (l.t?.a ?? []).some(isLiveAnimator)) opts.onUnsupported?.('text anchor grouping other than characters (treated as characters)');
     for (const a of l.t?.a ?? []) for (const k of ['bl', 'fh', 'fs', 'fb']) if (a.a?.[k]) opts.onUnsupported?.(`text animator property ${k}`);
   }
+  if (!DRAWN_LAYERS.has(l.ty)) opts.onUnsupported?.(`${OTHER_LAYERS[l.ty] ?? `layer type ${l.ty}`} layer "${l.nm ?? l.ind ?? ''}"`);
+  if (((l as any).sy ?? []).length) opts.onUnsupported?.(`layer styles on "${l.nm ?? l.ind ?? ''}"`);
   const expressions: ExpressionT[] = [];
   sink = expressions;
   shapePath = [];
@@ -773,6 +810,7 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions, above?: LottieLayer)
     masks.push(c);
   });
   const effects = convertEffects(l.ef, expressions);
+  const filters = convertFilters(l.ef, expressions);
   sink = null;
   const tm = l.tm ? convertScalarProp(l.tm, 0) : null;
   return make(LayerT, {
@@ -798,9 +836,13 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions, above?: LottieLayer)
     autoOrient: l.ao === 1,
     effects,
     expressions,
-    filters: convertFilters(l.ef),
+    filters,
   });
 }
+
+/** Lottie layer types that convert. Others are reported and become nulls, so layers parented to them still move. */
+const DRAWN_LAYERS = new Set([0, 1, 2, 3, 4, 5, 13]);
+const OTHER_LAYERS: Record<number, string> = { 6: 'audio', 7: 'video placeholder', 8: 'image sequence', 9: 'video', 10: 'image placeholder', 11: 'guide', 12: 'adjustment', 14: 'light', 15: 'data' };
 
 /** The layer's type and the fields only that type has. */
 function layerContent(l: LottieLayer, tm: { type: ScalarValue; value: any } | null, shapes?: ShapeT[]): { contentType: LayerContent; content: LayerT['content'] } {
@@ -1001,8 +1043,6 @@ function convertImage(a: LottieAsset, opts: ConvertOptions): ImageAssetT | null 
 
 // ─── Root conversion ───────────────────────────────────────────────────
 
-/** Convert a parsed Lottie animation to the object tree (before packing). */
-
 // ─── Legacy exports ──────────────────────────────────────────────────────
 
 /**
@@ -1055,7 +1095,9 @@ function upgradeLegacy(json: LottieAnimation): LottieAnimation {
   return out;
 }
 
+/** Convert a parsed Lottie animation to the object tree (before packing). */
 export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}): AnimationT {
+  if (!Array.isArray(source?.layers)) throw new Error('This is not a Lottie animation: it has no "layers" list');
   const json = upgradeLegacy(source);
   const assets = json.assets ?? [];
   const images = assets.filter((a) => !Array.isArray(a.layers)).map((a) => convertImage(a, opts)).filter((i): i is ImageAssetT => i !== null);

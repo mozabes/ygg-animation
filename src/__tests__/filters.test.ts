@@ -6,6 +6,9 @@ import { deserialize } from '../player/player.js';
 import { parseYgga, stringifyYgga } from '../ygga/index.js';
 import { blurPixels, boxesFor, deviceFilters, filterReach } from '../player/filters.js';
 import { Mat2D } from '../player/matrix.js';
+import { Bindings } from '../player/bindings.js';
+import { installExpressions } from '../player/expressions.js';
+import { bakeExpressions } from '../player/bake.js';
 
 const sample = () => JSON.parse(readFileSync(new URL('../../samples/f-filters.json', import.meta.url), 'utf8'));
 
@@ -22,6 +25,23 @@ describe('filters', () => {
     expect((shadow.opacity as S.StaticScalarT).value).toBeCloseTo(100);
     const back = deserialize(packAnimation(anim));
     expect(back.requiredFeatures).toContain(S.Feature.Filters);
+  });
+
+  it('a filter follows the expression on its effect control, and bakes', () => {
+    const json = sample();
+    const [blurred, shadowed] = json.layers;
+    blurred.ef[0].ef[0].v = { a: 0, k: 5, x: 'var $bm_rt;\n$bm_rt = value * 10;' };
+    shadowed.ef[0].ef[1].v = { a: 0, k: 0, x: 'var $bm_rt;\n$bm_rt = 255;' };
+    const anim = convertLottie(json);
+    const b = new Bindings(() => anim.layers, 30);
+    installExpressions(b, anim);
+    expect(+(b.read(anim.layers[0], 'filters/#0.blurriness', 0) as number)).toBe(50);
+    expect(+(b.read(anim.layers[1], 'filters/#0.opacity', 0) as number)).toBeCloseTo(100);
+    b.prepare(anim.layers[0], 0);
+    expect(deviceFilters(anim.layers[0], new Mat2D(), 0)).toEqual([expect.objectContaining({ kind: 'blur', sx: 15 })]);
+    b.dispose();
+    bakeExpressions(anim);
+    expect(deviceFilters(anim.layers[0], new Mat2D(), 0)).toEqual([expect.objectContaining({ kind: 'blur', sx: 15 })]);
   });
 
   it('round-trips through .ygga text', () => {

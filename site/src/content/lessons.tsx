@@ -588,7 +588,9 @@ export const lessons: Lesson[] = [
             <tr><td><code>src</code></td><td>The file: <code>.yggab</code>, <code>.yggabz</code> or <code>.ygga</code>. A file that is not an animation is an <code>error</code> event with a message.</td></tr>
             <tr><td><code>autoplay</code>, <code>loop</code></td><td>Start playing; repeat. <code>loop="3"</code> repeats three times. People who prefer reduced motion get a still frame instead of autoplay.</td></tr>
             <tr><td><code>speed</code>, <code>fit</code></td><td>Playback rate; <code>contain</code>, <code>cover</code>, <code>fill</code> or <code>none</code>.</td></tr>
-            <tr><td><code>marker</code></td><td>A named range from the file to play.</td></tr>
+            <tr><td><code>marker</code></td><td>The named range from the file to play. It starts with <code>autoplay</code> or <code>play()</code>.</td></tr>
+            <tr><td><code>segment</code>, <code>direction</code></td><td>Frames to play, as in <code>segment="30 90"</code>; <code>direction="-1"</code> plays backwards.</td></tr>
+            <tr><td><code>image-base</code></td><td>Where the file's external images are, if not beside the page. From script, the properties <code>images</code> and <code>imageLoader</code> replace or fetch them.</td></tr>
             <tr><td><code>expressions</code>, <code>cache</code></td><td><code>expressions="false"</code> plays keyframes only; <code>cache</code> (how to honour <code>ygga --optimize</code> marks) is <code>exact</code>, <code>fast</code> or <code>false</code>.</td></tr>
             <tr><td><code>label</code></td><td>The accessible name. Without one the canvas is silent to screen readers.</td></tr>
           </tbody>

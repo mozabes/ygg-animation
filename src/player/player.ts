@@ -4,7 +4,7 @@ import * as flatbuffers from 'flatbuffers';
 import { inflate, isGzip } from '../codec.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
 import { ImageAsset, ImageAssetT } from '../schema/ygg-animation/image-asset.js';
-import type { AnimationT } from '../schema/ygg-animation.js';
+import { LayerContent, type AnimationT } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
 import { Bindings, type Overrides } from './bindings.js';
 import { installExpressions } from './expressions.js';
@@ -81,6 +81,8 @@ export interface YggPlayer {
   stop(): void;
   /** Jump to a frame (composition frames, fractional allowed). */
   seek(frame: number): void;
+  /** While paused, show `frame` without moving the playhead: `play()` still starts where it was. */
+  showPoster(frame: number): void;
   setSegment(segment: [number, number] | null): void;
   /** The file's named ranges (Lottie markers), in composition frames. */
   readonly markers: { name: string; time: number; duration: number }[];
@@ -157,6 +159,10 @@ function hasExpressions(anim: AnimationT): boolean {
   return anim.layers.some((l) => l.expressions.length > 0) || anim.precomps.some((p) => p.layers.some((l) => l.expressions.length > 0));
 }
 
+function hasText(anim: AnimationT): boolean {
+  return [anim, ...anim.precomps].some((c) => c.layers.some((l) => l.contentType === LayerContent.TextLayer));
+}
+
 // ─── Player factory ──────────────────────────────────────────────────────
 
 /**
@@ -198,14 +204,33 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
   if (options.expressions !== false && hasExpressions(anim)) {
     installExpressions(ensureBindings(), anim, { onError: (e, layer, path) => console.warn(`ygg-animation: expression on "${layer.name}" ${path}:`, e) });
   }
-  if (options.overrides) ensureBindings().setOverrides(options.overrides);
+  // An override that names nothing does nothing, which is hard to see: say so, once each.
+  const said = new Set<string>();
+  const applyOverrides = (b: Bindings, overrides: Overrides | null) => {
+    for (const miss of b.setOverrides(overrides)) {
+      if (said.has(miss)) continue;
+      said.add(miss);
+      console.warn(`ygg-animation: the override "${miss}" matches nothing in this animation`);
+    }
+  };
+  if (options.overrides) applyOverrides(ensureBindings(), options.overrides);
+  // The animation may be shared with other players: driven values are in it only while this one draws.
+  env.bindings?.release();
+  const bound = <T>(fn: (b: Bindings) => T): T => {
+    const b = ensureBindings();
+    b.release();
+    return b.use(() => fn(b));
+  };
   const fit = options.fit ?? 'contain';
   const subframes = options.subframes ?? true;
   let base = new Mat2D();
   let segment: [number, number] = options.segment ?? [anim.inPoint, anim.outPoint];
   let rafId = 0;
   let lastTime = 0;
-  let playsLeft = 0;
+  /** Times through so far; kept over a pause, so `loop: 3` is three whatever interrupts it. */
+  let plays = 0;
+  /** The frame shown instead of the playhead's, until something plays or seeks. */
+  let poster: number | null = null;
   let destroyed = false;
 
   // If the page hasn't sized the canvas, show it at the composition's own size. An element the page
@@ -223,9 +248,19 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
   const fonts = embeddedFonts(anim);
   const loaded = Promise.all([store.loadAll(), fonts]).then(() => {
     if (destroyed || !(fonts || store.loaded.size > 0)) return;
-    clearPlanes(env);
+    if (fonts) clearLayerCache(env); // cached text was drawn in a fallback font
+    else clearPlanes(env);
     draw();
   });
+
+  // A font the page loads changes text the file has no outlines for, cached or not.
+  const pageFonts = typeof document !== 'undefined' && hasText(anim) ? (document.fonts as FontFaceSet & { readonly size: number }) : undefined;
+  let fontCount = pageFonts?.size ?? 0;
+  const fontsArrived = () => {
+    clearLayerCache(env);
+    draw();
+  };
+  pageFonts?.addEventListener?.('loadingdone', fontsArrived);
 
   /** Hand the GPU slots their content, getting a device first if any has some. */
   async function connectGpu(): Promise<void> {
@@ -271,8 +306,8 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
       const [a, b] = segment;
       if (player.direction > 0 && player.currentFrame >= b - 1e-6) player.currentFrame = a;
       if (player.direction < 0 && player.currentFrame <= a + 1e-6) player.currentFrame = b;
-      playsLeft = typeof player.loop === 'number' ? Math.max(1, player.loop) : player.loop ? Infinity : 1;
       player.playing = true;
+      poster = null;
       lastTime = performance.now();
       rafId = requestAnimationFrame(tick);
     },
@@ -285,11 +320,20 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
 
     stop() {
       player.pause();
+      poster = null;
+      plays = 0;
       player.currentFrame = player.direction > 0 ? segment[0] : segment[1];
       draw();
     },
 
+    showPoster(frame) {
+      if (player.playing) return;
+      poster = Math.max(segment[0], Math.min(segment[1], frame));
+      draw();
+    },
+
     seek(frame: number) {
+      poster = null;
       player.currentFrame = Math.max(segment[0], Math.min(segment[1], frame));
       draw();
       player.onFrame?.(player.currentFrame);
@@ -308,7 +352,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
       const all = [...anim.layers, ...anim.precomps.flatMap((p) => p.layers)];
       const layer = all.find((l) => l.id === layerKey) ?? all.find((l) => l.name === layerKey);
       if (!layer) return undefined;
-      return ensureBindings().read(layer, path, frame ?? player.currentFrame);
+      return bound((b) => b.read(layer, path, frame ?? player.currentFrame));
     },
 
     setImage: (id, source) => store.set(id, source),
@@ -323,12 +367,14 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
 
     setOverrides(overrides) {
       if (!overrides && !env.bindings) return;
-      ensureBindings().setOverrides(overrides);
+      bound((b) => applyOverrides(b, overrides));
       draw();
     },
 
     setSegment(next) {
       segment = next ?? [anim.inPoint, anim.outPoint];
+      poster = null;
+      plays = 0;
       player.totalFrames = segment[1] - segment[0];
       player.duration = player.totalFrames / anim.frameRate;
       player.currentFrame = Math.max(segment[0], Math.min(segment[1], player.currentFrame));
@@ -356,6 +402,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
       destroyed = true;
       player.pause();
       observer?.disconnect();
+      pageFonts?.removeEventListener?.('loadingdone', fontsArrived);
       env.bindings?.dispose();
       clearLayerCache(env);
       store.destroy();
@@ -396,9 +443,20 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
 
   function draw() {
     if (destroyed) return;
-    const f = subframes ? player.currentFrame : Math.floor(player.currentFrame);
-    // The out point is exclusive; showing the end of the segment shows its last frame.
-    const frame = Math.min(f, anim.outPoint - 1e-4);
+    // The end of a segment is exclusive, as the out point is: showing it shows the last frame before it.
+    const end = anim.outPoint - 1e-4;
+    const f = Math.max(Math.min(segment[0], end), Math.min(poster ?? player.currentFrame, segment[1] - 1e-4, end));
+    const frame = subframes ? f : Math.floor(f);
+    // A font face added already loaded fires no event.
+    if (pageFonts && pageFonts.size !== fontCount) {
+      fontCount = pageFonts.size;
+      clearLayerCache(env);
+    }
+    if (env.bindings) env.bindings.use(() => paint(frame));
+    else paint(frame);
+  }
+
+  function paint(frame: number) {
     if (!stage) return renderFrame(ctx, env, base, frame);
     // Every surface and slot box is updated here, in one task, so they stay in step.
     stage.draw(openFrame(env, base, frame), { x: cssX, y: cssY, base, width: env.width, height: env.height, frameRate: anim.frameRate });
@@ -406,20 +464,23 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
 
   function tick(now: number) {
     if (!player.playing) return;
-    const dt = Math.min(0.25, (now - lastTime) / 1000);
+    // A frame's timestamp is when the frame began, which can be before `play()` was called.
+    const dt = Math.max(0, Math.min(0.25, (now - lastTime) / 1000));
     lastTime = now;
     const [a, b] = segment;
     const len = b - a;
     let f = player.currentFrame + dt * anim.frameRate * player.speed * player.direction;
     let finished = false;
     if (len > 0 && (f >= b || f < a)) {
-      playsLeft -= 1;
-      if (playsLeft > 0) {
+      plays += 1;
+      // Read now, so changing `loop` while it plays counts.
+      if (plays < (typeof player.loop === 'number' ? player.loop : player.loop ? Infinity : 1)) {
         f = a + ((((f - a) % len) + len) % len);
         player.onLoop?.();
       } else {
         f = player.direction > 0 ? b : a;
         finished = true;
+        plays = 0;
       }
     }
     player.currentFrame = f;

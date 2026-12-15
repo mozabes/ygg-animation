@@ -95,12 +95,13 @@ Astro, Solid 1.x or plain HTML: the custom element.
 ```
 
 The element and the Vue, Svelte and Solid bindings share one controller, so they behave alike: `src` or
-`animation`, `autoplay` (not for people who prefer reduced motion), `loop` (off unless asked), `marker`,
-`overrides`, pause while out of view. `npm run check:bindings` runs all four in a browser.
+`animation`, `autoplay` (not for people who prefer reduced motion), `loop` (off unless asked), `marker` (the named
+range to play; it starts with `autoplay` or `play()`, like the rest), `overrides`, pause while out of view. `npm run check:bindings` runs all four in a browser.
 
 `label` names the animation for assistive tech (a named image). Without one the canvas is treated as
 decorative and hidden from it, rather than announced as an unnamed image. React's `YggCanvas` and `YggStage`
-take `label` too, and `PlayerProvider` skips autoplay under reduced motion like the rest. A stage with slots is
+take `label` too, and `PlayerProvider` skips autoplay under reduced motion and pauses out of view like the rest. Its
+events are the props `onReady`, `onLoop`, `onComplete` and `onError`. A stage with slots is
 a group: its slots hold real content, so it is never hidden.
 
 Convert in code (works in the browser too):
@@ -154,7 +155,8 @@ After Effects expressions run (they are what bodymovin exports: plain JavaScript
 `mask(name).maskPath`, shape contents by index, name or match name, path points and tangents,
 `pointOnPath()` / `tangentOnPath()`, `createPath()`, `toComp()` / `fromComp()` /
 `fromCompToSurface()`, and the usual math helpers (`clamp`, `linear`, `ease`, `length`, ...).
-`random` and `wiggle` use their own noise, so those won't match After Effects or lottie-web exactly.
+`random` and `wiggle` use their own noise, so those won't match After Effects or lottie-web exactly. They are
+repeatable: the same frame gets the same numbers every time, and `seedRandom` works as in After Effects.
 
 Expressions are JavaScript run with `new Function`. They are on by default, like lottie-web; turn them
 off with `expressions: false`, and don't run files you don't trust. To ship a file that runs no code,
@@ -383,13 +385,13 @@ Drive any property from outside, for example from a slider:
 
 Paths: `transform.position | anchor | scale | rotation | opacity | skew`, `timeRemap`,
 `shapes/<segment>/<segment>.<field>` (`color`, `opacity`, `size`, `position`, `path`, `width`, ...),
-`shapes/<segment>.transform.<field>`, `masks/<segment>.<field>`, `effects/<segment>/<segment>.scalar`,
-and `text.text | size | fill | stroke | ...`. A segment is `#n` or a name. The same prop exists on
+`shapes/<segment>.transform.<field>`, `shapes/<segment>.dashes/#n.value`, `masks/<segment>.<field>`, `effects/<segment>/<segment>.scalar`,
+`filters/#n.<field>` (`blurriness`, `distance`, ...) and `text.text | size | fill | stroke | ...`. A segment is `#n` or a name. The same prop exists on
 the core player (`createPlayer(canvas, bytes, { overrides })`, `player.setOverrides(...)`,
 `player.read(layer, path)`). The value a property has is: keyframes, then its expression, then its
 override. Changing `overrides` redraws without rebuilding anything.
 
-Not supported (the converter drops them and reports each through `onUnsupported`): layer effects other than Gaussian Blur and Drop Shadow (their controls are kept for expressions). Lights and depth of field are dropped; 3D layers and cameras import (see 3D layers and cameras).
+Not supported (the converter drops them and reports each through `onUnsupported`): layer effects other than Gaussian Blur and Drop Shadow (their controls are kept for expressions), layer styles, audio and video layers, and expressions on source text, gradient colors and zig zag point type. Lights and depth of field are dropped; 3D layers and cameras import (see 3D layers and cameras).
 
 ## Formats and numbers
 

@@ -41,3 +41,29 @@ jobs:
         run: node scripts/compare.mjs --chromium="$(command -v google-chrome)"
       - name: Golden frames (the player's own output must not change by accident)
         run: node scripts/golden.mjs --chromium="$(command -v google-chrome)"
+
+  # Playback, bindings, slots and the command in a real browser. Not check:gpu and check:3d: they need WebGPU.
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      NO_GPU: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+      - run: npm run build && npm run build:cli
+      - run: npm run check:player
+      - run: npm run check:bindings
+      - run: npm run check:slots
+      - name: Serve the harness
+        run: |
+          nohup npm run dev > harness.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:5186/ >/dev/null && exit 0; sleep 1; done
+          cat harness.log; exit 1
+      - run: npm run check:element
+      - run: npm run check:overrides
+      - run: npm run check:images

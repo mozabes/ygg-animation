@@ -2,7 +2,7 @@
  * File-level facts every producer fills in the same way: the format revision and the features a
  * file needs, plus the helpers for ids and for rounding paths. The Lottie converter, the `.ygga` reader and the baker all end by calling this.
  */
-import { shapesOf } from './layers.js';
+import { precompOf, shapesOf } from './layers.js';
 import { Feature, LayerContent, ShapeItem, type AnimationT, type LayerT, type ShapeT } from './schema/ygg-animation.js';
 
 /** The schema revision this build reads and writes. */
@@ -117,4 +117,19 @@ export function checkSupported(anim: AnimationT): void {
     if (!SUPPORTED_FEATURES.includes(f)) throw new Error(`This file needs a feature this player does not have (${names[f] ?? `#${f}`}); update ygg-animation`);
   }
   if (anim.formatVersion > FORMAT_VERSION) throw new Error(`This file is format version ${anim.formatVersion}; this build reads up to ${FORMAT_VERSION}`);
+  // Drawing a precomp that contains itself would never end.
+  const open = new Set<number>();
+  const done = new Set<number>();
+  const visit = (index: number) => {
+    if (done.has(index)) return;
+    if (open.has(index)) throw new Error(`Precomp "${anim.precomps[index].id}" contains itself`);
+    open.add(index);
+    for (const l of anim.precomps[index].layers) {
+      const inner = precompOf(l)?.precomp ?? -1;
+      if (anim.precomps[inner]) visit(inner);
+    }
+    open.delete(index);
+    done.add(index);
+  };
+  anim.precomps.forEach((_, i) => visit(i));
 }

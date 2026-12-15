@@ -255,7 +255,10 @@ export function clearLayerCache(env: RenderEnv) {
   clearPlanes(env);
 }
 
-/** Release the pictures kept for tilted layers only: the 2D cache holds nothing that an image arriving changes. */
+/**
+ * Release the pictures kept for tilted layers only: the 2D cache holds nothing that an image arriving changes.
+ * (A font arriving does change it: cached text. Use `clearLayerCache` then.)
+ */
 export function clearPlanes(env: RenderEnv) {
   for (const layer of [...(env.cache?.planes.keys() ?? [])]) dropPlane(env.cache!, layer);
 }
@@ -555,6 +558,9 @@ export function transformMatrix(t: TransformT | null, frame: number, extraRotati
   return m.translate(px, py).rotate(r).skewFromAxis(sk, sa).scale(sx / 100, sy / 100).translate(-ax, -ay);
 }
 
+/** An opacity as a canvas alpha. Easing can overshoot, and a canvas ignores an alpha outside 0..1, keeping the last one. */
+const alphaOf = (opacity: number) => Math.max(0, Math.min(1, opacity));
+
 function opacityOf(t: TransformT | null, frame: number): number {
   if (!t) return 1;
   return resolveScalar(t.opacityType, t.opacity, frame, 100) / 100;
@@ -729,7 +735,7 @@ const isShapeLike = (layer: LayerT) => layer.contentType === LayerContent.ShapeL
 const isSystemText = (env: RenderEnv, layer: LayerT, frame: number) =>
   layer.contentType === LayerContent.TextLayer && usesSystemFont(env.anim, layer, frame);
 const shapeList = (env: RenderEnv, layer: LayerT, frame: number) =>
-  layer.contentType === LayerContent.TextLayer ? textShapes(env.anim, layer, frame) : shapesOf(layer);
+  layer.contentType === LayerContent.TextLayer ? textShapes(env.anim, layer, frame, env.bindings?.version) : shapesOf(layer);
 
 function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alpha: number, forced: boolean) {
   const frame = comp.frame;
@@ -1194,7 +1200,7 @@ function solidThroughMasks(ctx: Ctx2D, env: RenderEnv, layer: LayerT, world: Mat
   let addOnly = true;
   for (const mask of masks) {
     if (mask.inverted || featherOf(mask, frame) > 0) return false;
-    const alpha = resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100;
+    const alpha = alphaOf(resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100);
     const grow = resolveScalar(mask.expansionType, mask.expansion, frame, 0);
     if (grow < 0 || (grow > 0 && (alpha < 1 || (mask.mode !== MaskMode.Add && mask.mode !== MaskMode.Subtract)))) return false;
     if (mask.mode !== MaskMode.Add) addOnly = false;
@@ -1270,17 +1276,6 @@ function solidThroughMasks(ctx: Ctx2D, env: RenderEnv, layer: LayerT, world: Mat
 }
 
 /**
- * After Effects mask stack: start empty (or full when the first mask subtracts / intersects),
- * then add / subtract / intersect / difference each mask's coverage at its opacity.
- */
-/**
- * One mask, no expansion: its outline can cut the layer directly, without coverage / accumulator
- * surfaces. The mask stack gives, per pixel, layer * (opacity * coverage) for add / intersect /
- * difference and layer * (1 - opacity * coverage) for subtract, and inverting swaps coverage for
- * (1 - coverage): that is destination-in or destination-out with the outline at the mask's
- * alpha. An inverted mask below full opacity has no such form, so it takes the general path.
- */
-/**
  * The outline to clip to when a lone mask only keeps what is inside it, fully: add / intersect /
  * difference, not inverted, no expansion, 100% opacity. Undefined if the mask is anything else;
  * null if it keeps nothing (an open outline covers nothing, as in lottie-web).
@@ -1293,9 +1288,16 @@ function maskOutline(mask: MaskT, frame: number) {
   return p && p.closed && p.v.length > 1 ? p : null;
 }
 
+/**
+ * One mask, no expansion: its outline can cut the layer directly, without coverage / accumulator
+ * surfaces. The mask stack gives, per pixel, layer * (opacity * coverage) for add / intersect /
+ * difference and layer * (1 - opacity * coverage) for subtract, and inverting swaps coverage for
+ * (1 - coverage): that is destination-in or destination-out with the outline at the mask's
+ * alpha. An inverted mask below full opacity has no such form, so it takes the general path.
+ */
 function maskDirect(buf: Surface, mask: MaskT, world: Mat2D, frame: number, box: Box): boolean {
   if (resolveScalar(mask.expansionType, mask.expansion, frame, 0) !== 0 || featherOf(mask, frame) > 0) return false;
-  const opacity = resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100;
+  const opacity = alphaOf(resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100);
   const keepsInside = mask.mode !== MaskMode.Subtract;
   if (mask.inverted && opacity < 1) return false;
   const op: GlobalCompositeOperation = keepsInside !== mask.inverted ? 'destination-in' : 'destination-out';
@@ -1321,6 +1323,10 @@ function maskDirect(buf: Surface, mask: MaskT, world: Mat2D, frame: number, box:
   return true;
 }
 
+/**
+ * After Effects mask stack: start empty (or full when the first mask subtracts / intersects),
+ * then add / subtract / intersect / difference each mask's coverage at its opacity.
+ */
 function applyMasks(buf: Surface, env: RenderEnv, layer: LayerT, world: Mat2D, frame: number, box: Box) {
   if (drawnMasks(layer).length === 1 && maskDirect(buf, drawnMasks(layer)[0], world, frame, box)) return;
   const { pool } = env;
@@ -1332,7 +1338,7 @@ function applyMasks(buf: Surface, env: RenderEnv, layer: LayerT, world: Mat2D, f
     acc.ctx.fillRect(box.x, box.y, box.w, box.h);
   }
   for (const mask of drawnMasks(layer)) {
-    const opacity = resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100;
+    const opacity = alphaOf(resolveScalar(mask.opacityType, mask.opacity, frame, 100) / 100);
     const op: GlobalCompositeOperation =
       mask.mode === MaskMode.Subtract ? 'destination-out'
       : mask.mode === MaskMode.Intersect ? 'destination-in'
@@ -1454,7 +1460,12 @@ function matteBox(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, box:
   if (source.threeD) return box;
   const world = layerWorld(comp, source);
   const shapes = isShapeLike(source) && !isSystemText(env, source, frame) ? buildShapes(shapeList(env, source, frame), frame) : undefined;
-  const sb = layerBox(env, source, world, frame, shapes);
+  let sb = layerBox(env, source, world, frame, shapes);
+  if (hasFilters(source)) {
+    // Its filters spread its pixels past its own box.
+    const reach = filterReach(deviceFilters(source, world, frame));
+    if (reach > 0) sb = sb && { x: sb.x - reach, y: sb.y - reach, w: sb.w + 2 * reach, h: sb.h + 2 * reach };
+  }
   return sb && intersect(box, sb);
 }
 
@@ -1841,7 +1852,7 @@ function drawStyle(ctx: Ctx2D, style: Style, world: Mat2D, frame: number, alpha:
     case ShapeItem.FillShape: {
       const f = s.item as FillShapeT;
       const [r, g, b] = resolveColor(f.colorType, f.color, frame);
-      ctx.globalAlpha = alpha * style.opacity * (resolveScalar(f.opacityType, f.opacity, frame, 100) / 100);
+      ctx.globalAlpha = alphaOf(alpha * style.opacity * (resolveScalar(f.opacityType, f.opacity, frame, 100) / 100));
       ctx.fillStyle = rgb(r, g, b);
       ctx.beginPath();
       trace();
@@ -1850,7 +1861,7 @@ function drawStyle(ctx: Ctx2D, style: Style, world: Mat2D, frame: number, alpha:
     }
     case ShapeItem.GradientFillShape: {
       const f = s.item as GradientFillShapeT;
-      ctx.globalAlpha = alpha * style.opacity * (resolveScalar(f.opacityType, f.opacity, frame, 100) / 100);
+      ctx.globalAlpha = alphaOf(alpha * style.opacity * (resolveScalar(f.opacityType, f.opacity, frame, 100) / 100));
       ctx.fillStyle = gradient(ctx, f, frame);
       ctx.beginPath();
       trace();
@@ -1862,7 +1873,7 @@ function drawStyle(ctx: Ctx2D, style: Style, world: Mat2D, frame: number, alpha:
       const st = s.item as StrokeShapeT | GradientStrokeShapeT;
       const width = resolveScalar(st.widthType, st.width, frame, 1);
       if (width <= 0) break;
-      ctx.globalAlpha = alpha * style.opacity * (resolveScalar(st.opacityType, st.opacity, frame, 100) / 100);
+      ctx.globalAlpha = alphaOf(alpha * style.opacity * (resolveScalar(st.opacityType, st.opacity, frame, 100) / 100));
       if (s.itemType === ShapeItem.StrokeShape) {
         const [r, g, b] = resolveColor((st as StrokeShapeT).colorType, (st as StrokeShapeT).color, frame);
         ctx.strokeStyle = rgb(r, g, b);

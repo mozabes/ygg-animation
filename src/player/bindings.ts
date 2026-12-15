@@ -8,22 +8,25 @@
  *
  * and before a layer draws, each of its dynamic slots writes that value into the owner as a static
  * property, so the renderer reads it like any other. Nothing in the renderer knows about bindings.
- * The original keyframes are kept and put back when a binding is removed.
+ * The original keyframes are kept and put back when a binding is removed. A player applies its values only
+ * while it draws (`use`), so players sharing one animation never see each other's.
  *
  * Properties are addressed by path (the same strings `Expression.path` stores):
  *   transform.position | transform.opacity | ...      the layer transform
  *   timeRemap                                         a precomp layer's time remap
  *   camera.zoom | camera.lookAt | camera.lookAtZ      a camera layer's own properties
  *   shapes/<seg>/<seg>.<field>                        a shape item's property (`color`, `size`, `path`, ...)
- *   shapes/<seg>.transform.<field>                    a group's transform
+ *   shapes/<seg>.transform.<field>                    a group's or a repeater's transform
+ *   shapes/<seg>.dashes/#n.value                      a stroke's dash, gap or dash offset
  *   masks/<seg>.<field>                               a mask property (`path`, `opacity`, `expansion`)
+ *   filters/#n.<field>                                a drawn filter's property (`blurriness`, `distance`, ...)
  *   effects/<seg>/<seg>.<scalar|vector|color>         an effect control's value
  *   text.<field>                                      the text document (`text`, `size`, `fill`, ...)
  * A `<seg>` is `#n` (the n-th) or a name.
  */
 import type { EffectControlT, GroupShapeT, LayerT, MaskT, ShapeT, TextDocumentT } from '../schema/ygg-animation.js';
 import { cameraOf, precompOf, shapesOf, textOf } from '../layers.js';
-import { StaticColorT, StaticPathT, StaticScalarT, StaticVectorT } from '../schema/ygg-animation.js';
+import { RgbaT, TwistShapeT, ZigZagShapeT, StaticColorT, StaticPathT, StaticScalarT, StaticVectorT } from '../schema/ygg-animation.js';
 import { ColorValue, PathValue, ScalarValue, VectorValue } from '../schema/ygg-animation.js';
 import type { SubPath } from './geometry.js';
 import { resolveColor, resolvePath, resolveScalar, resolveVector } from './properties.js';
@@ -58,6 +61,9 @@ export interface Slot {
   dynamic: boolean;
   /** The static object this slot last wrote, reused frame to frame. */
   written: any;
+  /** What the owner held when the bindings were last released, to put back. */
+  heldType?: number;
+  heldValue?: any;
   /** The last value computed, and what it was computed for. */
   cacheFrame?: number;
   cacheVersion?: number;
@@ -67,7 +73,10 @@ export interface Slot {
 const COLOR_KEYS = new Set(['color', 'fillColor', 'strokeColor']);
 const VECTOR_KEYS = new Set(['anchor', 'position', 'scale', 'size', 'startPoint', 'endPoint', 'vector', 'lookAt']);
 
-export function kindOf(key: string): PropKind {
+/** What kind of value `owner`'s field `key` holds. */
+export function kindOf(key: string, owner?: unknown): PropKind {
+  if (key === 'size' && owner instanceof ZigZagShapeT) return 'scalar';
+  if (key === 'center' && owner instanceof TwistShapeT) return 'vector';
   if (COLOR_KEYS.has(key)) return 'color';
   if (VECTOR_KEYS.has(key)) return 'vector';
   if (key === 'path') return 'path';
@@ -116,11 +125,20 @@ export function locate(layer: LayerT, path: string): Target | null {
       const t = (shape.item as any).transform;
       return t ? { owner: t, key: rest.slice(10) } : null;
     }
+    const dash = /^dashes\/#(\d+)\.(.+)$/.exec(rest);
+    if (dash) {
+      const d = (shape.item as any).dashes?.[+dash[1]];
+      return d ? { owner: d, key: dash[2] } : null;
+    }
     return { owner: shape.item, key: rest };
   }
   if (kind === 'masks') {
     const mask: MaskT | undefined = pick(layer.masks, segs[0]);
     return mask ? { owner: mask, key: rest } : null;
+  }
+  if (kind === 'filters') {
+    const filter = pick(layer.filters, segs[0] ?? '');
+    return filter?.item ? { owner: filter.item, key: rest } : null;
   }
   if (kind === 'effects') {
     const fx = pick(layer.effects, segs[0]);
@@ -172,6 +190,27 @@ export function parseColor(s: string): number[] | null {
   return rgb ? [Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255] : null;
 }
 
+/** A text document's fill or stroke from a color string or [r, g, b]; anything else means none. */
+function documentColor(v: unknown): RgbaT | null {
+  const c = typeof v === 'string' ? parseColor(v) : Array.isArray(v) ? v : null;
+  return c && c.length >= 3 ? new RgbaT(toNumber(c[0]), toNumber(c[1]), toNumber(c[2]), 1) : null;
+}
+
+/** The numbers a property of this kind takes from whatever an expression or override gave (not for paths). */
+export function componentsOf(kind: Exclude<PropKind, 'path'>, v: unknown): number[] {
+  if (kind === 'scalar') return [toNumber(v)];
+  if (kind === 'vector') {
+    const a = Array.isArray(v) ? v : [v, v]; // one number is both
+    const x = toNumber(a[0]);
+    return [x, toNumber(a[1], x)];
+  }
+  const a = typeof v === 'string' ? (parseColor(v) ?? []) : Array.isArray(v) ? v : [];
+  return [toNumber(a[0]), toNumber(a[1]), toNumber(a[2]), a.length > 3 ? toNumber(a[3], 1) : 1];
+}
+
+const isSplit = (layer: LayerT) => !!layer.transform?.splitPosition;
+const AXES = ['transform.positionX', 'transform.positionY'];
+
 function write(slot: Slot, v: unknown) {
   const { owner, key } = slot;
   const typeKey = typeKeyOf(owner, key)!;
@@ -179,7 +218,7 @@ function write(slot: Slot, v: unknown) {
     case 'scalar': {
       let s = slot.written as StaticScalarT | undefined;
       if (!s || owner[key] !== s) s = slot.written = new StaticScalarT();
-      s.value = toNumber(v);
+      [s.value] = componentsOf('scalar', v);
       owner[typeKey] = ScalarValue.StaticScalar;
       owner[key] = s;
       break;
@@ -187,9 +226,7 @@ function write(slot: Slot, v: unknown) {
     case 'vector': {
       let s = slot.written as StaticVectorT | undefined;
       if (!s || owner[key] !== s) s = slot.written = new StaticVectorT();
-      const a = Array.isArray(v) ? v : [v, v];
-      s.x = toNumber(a[0]);
-      s.y = toNumber(a[1], s.x);
+      [s.x, s.y] = componentsOf('vector', v);
       owner[typeKey] = VectorValue.StaticVector;
       owner[key] = s;
       break;
@@ -197,11 +234,7 @@ function write(slot: Slot, v: unknown) {
     case 'color': {
       let s = slot.written as StaticColorT | undefined;
       if (!s || owner[key] !== s) s = slot.written = new StaticColorT();
-      const a = typeof v === 'string' ? (parseColor(v) ?? [0, 0, 0]) : Array.isArray(v) ? v : [0, 0, 0];
-      s.r = toNumber(a[0]);
-      s.g = toNumber(a[1]);
-      s.b = toNumber(a[2]);
-      s.a = a.length > 3 ? toNumber(a[3], 1) : 1;
+      [s.r, s.g, s.b, s.a] = componentsOf('color', v);
       owner[typeKey] = ColorValue.StaticColor;
       owner[key] = s;
       break;
@@ -235,7 +268,7 @@ function makeSlot(layer: LayerT, path: string): Slot | null {
     path,
     owner: target.owner,
     key: target.key,
-    kind: kindOf(target.key),
+    kind: kindOf(target.key, target.owner),
     origType: target.owner[typeKey],
     origValue: target.owner[target.key],
     dynamic: false,
@@ -245,20 +278,59 @@ function makeSlot(layer: LayerT, path: string): Slot | null {
 
 // ─── The binding set ─────────────────────────────────────────────────────
 
+/** Versions are unique across binding sets: analysis results are cached per layer, and players may share layers. */
+let versions = 0;
+
 export class Bindings {
-  private byLayer = new Map<LayerT, Map<string, Slot>>();
-  /** Slots of properties nothing drives, kept so readers can hold on to them. */
-  private undriven = new Map<LayerT, Map<string, Slot>>();
-  private textPatches: { layer: LayerT; original: TextDocumentT[] }[] = [];
+  /** The driven slots. */
+  private byLayer = new Map<LayerT, Set<Slot>>();
+  /** Every slot asked for, driven or not, by each path that names it (`#1` and a name can be the same property). */
+  private known = new Map<LayerT, Map<string, Slot>>();
+  private textPatches: { layer: LayerT; original: TextDocumentT[]; patched: TextDocumentT[] }[] = [];
+  /** False between uses once released: the tree then holds its own keyframes. */
+  private applied = true;
   private depth = 0;
   /** Bumped whenever the set of bindings changes, so caches built on it can tell. */
-  version = 0;
+  version = ++versions;
 
   constructor(
     /** Every layer in the animation, main composition and precomps. */
     private allLayers: () => LayerT[],
     private frameRate: number,
   ) {}
+
+  /** Put the tree back as it was, keeping the bindings: from now on they are applied only inside `use`. */
+  release() {
+    if (!this.applied) return;
+    this.applied = false;
+    for (const slots of this.byLayer.values()) {
+      for (const slot of slots) {
+        const typeKey = typeKeyOf(slot.owner, slot.key)!;
+        slot.heldType = slot.owner[typeKey];
+        slot.heldValue = slot.owner[slot.key];
+        restore(slot);
+      }
+    }
+    for (const p of this.textPatches) textOf(p.layer)!.documents = p.original;
+  }
+
+  /** Run `fn` with the driven values in the tree, then put the tree back. */
+  use<T>(fn: () => T): T {
+    if (this.applied) return fn();
+    this.applied = true;
+    for (const slots of this.byLayer.values()) {
+      for (const slot of slots) {
+        slot.owner[typeKeyOf(slot.owner, slot.key)!] = slot.heldType;
+        slot.owner[slot.key] = slot.heldValue;
+      }
+    }
+    for (const p of this.textPatches) textOf(p.layer)!.documents = p.patched;
+    try {
+      return fn();
+    } finally {
+      this.release();
+    }
+  }
 
   /** True if any property of `layer` is driven. */
   has(layer: LayerT): boolean {
@@ -268,7 +340,7 @@ export class Bindings {
   /** True if the layer has a driven property whose value depends on the frame. */
   isDynamic(layer: LayerT): boolean {
     const slots = this.byLayer.get(layer);
-    if (slots) for (const s of slots.values()) if (s.dynamic) return true;
+    if (slots) for (const s of slots) if (s.dynamic) return true;
     return false;
   }
 
@@ -278,15 +350,15 @@ export class Bindings {
    * later, so a reader can keep it.
    */
   slot(layer: LayerT, path: string): Slot | null {
-    const driven = this.byLayer.get(layer)?.get(path);
-    if (driven) return driven;
-    let idle = this.undriven.get(layer);
-    const found = idle?.get(path);
+    let known = this.known.get(layer);
+    const found = known?.get(path);
     if (found) return found;
-    const slot = makeSlot(layer, path);
-    if (!slot) return null;
-    if (!idle) this.undriven.set(layer, (idle = new Map()));
-    idle.set(path, slot);
+    const made = makeSlot(layer, path);
+    if (!made) return null;
+    if (!known) this.known.set(layer, (known = new Map()));
+    let slot = made;
+    for (const s of known.values()) if (s.owner === made.owner && s.key === made.key) slot = s;
+    known.set(path, slot);
     return slot;
   }
 
@@ -294,24 +366,20 @@ export class Bindings {
     const slot = this.slot(layer, path);
     if (!slot) return null;
     // Driven from now on.
-    this.undriven.get(layer)?.delete(path);
     let slots = this.byLayer.get(layer);
-    if (!slots) this.byLayer.set(layer, (slots = new Map()));
-    slots.set(path, slot);
+    if (!slots) this.byLayer.set(layer, (slots = new Set()));
+    slots.add(slot);
     return slot;
   }
 
   private refresh(slot: Slot) {
-    this.version++;
+    this.version = ++versions;
     slot.dynamic = slot.expression !== undefined || (slot.override !== undefined && (slot.override as any).dynamic === true);
     if (!slot.expression && !slot.override) {
       restore(slot);
       const slots = this.byLayer.get(slot.layer);
-      slots?.delete(slot.path);
+      slots?.delete(slot);
       if (slots && !slots.size) this.byLayer.delete(slot.layer);
-      let idle = this.undriven.get(slot.layer);
-      if (!idle) this.undriven.set(slot.layer, (idle = new Map()));
-      idle.set(slot.path, slot);
       slot.cacheFrame = undefined;
     } else if (!slot.dynamic) {
       write(slot, this.valueAt(slot, 0)); // constant: written once
@@ -327,10 +395,13 @@ export class Bindings {
     return true;
   }
 
-  /** Replace all overrides. Keys match a layer's `id` or `name`. */
-  setOverrides(overrides: Overrides | null | undefined) {
+  /**
+   * Replace all overrides. Keys match a layer's `id` or `name`. Returns the ones that match nothing, as
+   * "layer" or "layer: path".
+   */
+  setOverrides(overrides: Overrides | null | undefined): string[] {
     for (const slots of [...this.byLayer.values()]) {
-      for (const slot of [...slots.values()]) {
+      for (const slot of [...slots]) {
         if (slot.override) {
           slot.override = undefined;
           this.refresh(slot);
@@ -339,37 +410,73 @@ export class Bindings {
     }
     for (const p of this.textPatches) textOf(p.layer)!.documents = p.original;
     this.textPatches = [];
-    this.version++;
-    if (!overrides) return;
+    this.version = ++versions;
+    if (!overrides) return [];
+    const unused = new Set(Object.keys(overrides));
+    const misses: string[] = [];
     for (const layer of this.allLayers()) {
       const key = [String(layer.id ?? ''), String(layer.name ?? '')].find((k) => k && overrides[k]);
       if (!key) continue;
-      for (const [path, value] of Object.entries(overrides[key])) this.overrideProperty(layer, path, value);
+      unused.delete(key);
+      for (const [path, value] of Object.entries(overrides[key])) if (!this.overrideProperty(layer, path, value)) misses.push(`${key}: ${path}`);
     }
+    return [...unused, ...misses];
   }
 
-  private overrideProperty(layer: LayerT, path: string, value: OverrideValue) {
+  /** False if the path names nothing on the layer. */
+  private overrideProperty(layer: LayerT, path: string, value: OverrideValue): boolean {
     if (path.startsWith('text.')) {
       const field = path.slice(5);
       const tl = textOf(layer);
-      if (!TEXT_FIELDS.has(field) || !tl || !tl.documents.length) return;
+      if (!TEXT_FIELDS.has(field) || !tl || !tl.documents.length) return false;
       let patch = this.textPatches.find((p) => p.layer === layer);
-      if (!patch) this.textPatches.push((patch = { layer, original: tl.documents }));
-      const v = (field === 'fill' || field === 'stroke') && typeof value === 'string' ? parseColor(value) : value;
+      if (!patch) this.textPatches.push((patch = { layer, original: tl.documents, patched: tl.documents }));
+      const v = field === 'fill' || field === 'stroke' ? documentColor(value) : value;
       // New document objects, so the text layout cache (keyed by document) rebuilds.
-      tl.documents = tl.documents.map((d) => Object.assign(Object.create(Object.getPrototypeOf(d)), d, { [field]: v }));
-      return;
+      tl.documents = patch.patched = tl.documents.map((d) => Object.assign(Object.create(Object.getPrototypeOf(d)), d, { [field]: v }));
+      return true;
+    }
+    const dynamic = typeof value === 'function';
+    const stage: Stage = dynamic ? (base, frame) => value(base, { frame, time: frame / this.frameRate }) : () => value;
+    // Position is one [x, y] or two numbers, as the file has it; overrides may speak of it either way.
+    if (path === 'transform.position' && isSplit(layer)) {
+      const axes = AXES.map((p) => this.slotFor(layer, p));
+      axes.forEach((slot, i) => {
+        if (slot) this.addOverride(slot, (base, frame) => {
+          const whole = axes.map((s, k) => (k === i ? toNumber(base) : s ? toNumber(this.beforeOverride(s, frame)) : 0));
+          return componentsOf('vector', stage(whole, frame))[i];
+        }, dynamic);
+      });
+      return axes.some(Boolean);
+    }
+    const axis = isSplit(layer) ? -1 : AXES.indexOf(path);
+    if (axis >= 0) {
+      const slot = this.slotFor(layer, 'transform.position');
+      if (!slot) return false;
+      this.addOverride(slot, (base, frame) => {
+        const at = componentsOf('vector', base);
+        at[axis] = toNumber(stage(at[axis], frame));
+        return at;
+      }, dynamic || !!slot.origValue?.keyframes);
+      return true;
     }
     const slot = this.slotFor(layer, path);
-    if (!slot) return;
-    if (typeof value === 'function') {
-      const stage: Stage = (base, frame) => value(base, { frame, time: frame / this.frameRate });
-      (stage as any).dynamic = true;
-      slot.override = stage;
-    } else {
-      slot.override = () => value;
-    }
+    if (slot) this.addOverride(slot, stage, dynamic);
+    return !!slot;
+  }
+
+  /** Put a stage on top of the slot's overrides (one property can be named twice, or an axis at a time). */
+  private addOverride(slot: Slot, stage: Stage, dynamic: boolean) {
+    const below = slot.override;
+    const next: Stage = below ? (base, frame) => stage(below(base, frame), frame) : stage;
+    if (dynamic || (below as any)?.dynamic) (next as any).dynamic = true;
+    slot.override = next;
     this.refresh(slot);
+  }
+
+  private beforeOverride(slot: Slot, frame: number): unknown {
+    const base = readBase(slot, frame);
+    return slot.expression ? slot.expression(base, frame) : base;
   }
 
   /** The value of a slot at `frame` through the whole pipeline (does not write). */
@@ -395,11 +502,13 @@ export class Bindings {
   prepare(layer: LayerT, frame: number) {
     const slots = this.byLayer.get(layer);
     if (!slots) return;
-    for (const slot of slots.values()) if (slot.dynamic) write(slot, this.valueAt(slot, frame));
+    for (const slot of slots) if (slot.dynamic) write(slot, this.valueAt(slot, frame));
   }
 
   /** The value of the property at `path` on `layer` at `frame`, with bindings applied. */
   read(layer: LayerT, path: string, frame: number): unknown {
+    if (path === 'transform.position' && isSplit(layer)) return AXES.map((p) => toNumber(this.read(layer, p, frame)));
+    if (AXES.includes(path) && layer.transform && !isSplit(layer)) return componentsOf('vector', this.read(layer, 'transform.position', frame))[AXES.indexOf(path)];
     const slot = this.slot(layer, path);
     return slot ? this.valueAt(slot, frame) : undefined;
   }
@@ -409,7 +518,6 @@ export class Bindings {
     return readBase(slot, frame);
   }
 
-  /** The keyframed value, ignoring expressions and overrides. */
   /**
    * The property's own keyframes (empty if it isn't animated). Not read from the tree: a dynamic
    * slot has a static value written over its keyframes while the layer draws.
@@ -420,6 +528,7 @@ export class Bindings {
     return slot && v && Array.isArray(v.keyframes) ? v.keyframes : [];
   }
 
+  /** The keyframed value, ignoring expressions and overrides. */
   readBase(layer: LayerT, path: string, frame: number): unknown {
     const slot = this.slot(layer, path);
     return slot ? readBase(slot, frame) : undefined;
@@ -427,11 +536,11 @@ export class Bindings {
 
   /** Put every property back to its keyframes. */
   dispose() {
-    for (const slots of this.byLayer.values()) for (const slot of slots.values()) restore(slot);
+    for (const slots of this.byLayer.values()) for (const slot of slots) restore(slot);
     for (const p of this.textPatches) textOf(p.layer)!.documents = p.original;
     this.byLayer.clear();
-    this.undriven.clear();
+    this.known.clear();
     this.textPatches = [];
-    this.version++;
+    this.version = ++versions;
   }
 }

@@ -3,7 +3,7 @@
  * takes an animation in memory, fires its events, reports errors, honours reduced motion and cleans up.
  */
 import puppeteer from 'puppeteer-core';
-const b = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
+const b = await puppeteer.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
 let failed = 0;
 const check = (name, ok, extra = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${extra ? '  ' + extra : ''}`); if (!ok) failed++; };
 
@@ -51,6 +51,19 @@ async function run(reduce) {
     m.fit = 'cover'; m.cache = false; m.expressions = false; m.marker = 'nope';
     out.props = [m.getAttribute('fit'), m.getAttribute('cache'), m.getAttribute('expressions'), m.getAttribute('marker')].join(',');
     out.propsBack = [m.fit, m.cache, m.expressions, m.marker].join(',');
+    m.marker = null; m.expressions = true; m.setAttribute('segment', '5, 20'); m.direction = -1; m.subframes = false; m.dpr = 2;
+    await m.ready;
+    const c = m.shadowRoot.querySelector('canvas');
+    out.more = [m.player.totalFrames, m.player.direction, m.segment.join('-'), m.subframes, c.width / c.clientWidth].join(',');
+    const pic = Object.assign(document.createElement('canvas'), { width: 4, height: 4 });
+    const g = pic.getContext('2d'); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 4, 4);
+    const im = document.body.appendChild(document.createElement('ygg-animation'));
+    im.images = { p: pic };
+    im.animation = parseYgga({ width: 20, height: 20, outPoint: 9, images: [{ id: 'p', width: 20, height: 20, uri: 'none.png' }], layers: [{ type: 'image', refId: 'p' }] });
+    await im.ready;
+    const ic = im.shadowRoot.querySelector('canvas');
+    out.images = [...ic.getContext('2d').getImageData(ic.width / 2, ic.height / 2, 1, 1).data].join();
+    im.remove();
     // errors
     out.badError = await new Promise((res) => { const bad = $('bad'); if (bad.dispatchEvent) setTimeout(() => res('timeout'), 2500); bad.addEventListener('error', (e) => res(String(e.detail?.message ?? e.detail)), { once: true }); bad.src = '/nope2.yggab'; });
     // cleanup
@@ -71,6 +84,8 @@ async function run(reduce) {
   check('complete event fires', r.complete === true);
   check('label works as a property, and clears', r.labelProp === 'dynamic label' && r.labelCleared);
   check('fit, cache, expressions and marker work as properties', r.props === 'cover,false,false,nope' && r.propsBack === 'cover,false,false,nope', `${r.props} | ${r.propsBack}`);
+  check('segment, direction, subframes and dpr', r.more === '15,-1,5-20,false,2', r.more);
+  check('images replaces a picture', r.images === '0,255,0,255', r.images);
   check('a bad src fires error with a message', /404|Could not load|not a ygg-animation/.test(r.badError), r.badError);
   check('removing the element destroys the player', r.destroyed);
   check('no page errors', errors.length === 0, errors.join('; '));

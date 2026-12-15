@@ -65,10 +65,24 @@ interface PlayerProviderProps {
    * canvas...). Changing an entry swaps just that image without recreating the player.
    */
   images?: Record<string, ImageInput | null> | null;
+  /** The player is made and its images have loaded. */
+  onReady?: (player: YggPlayer) => void;
+  /** Each time playback wraps around. */
+  onLoop?: () => void;
+  /** When playback reaches the end and stops. */
+  onComplete?: () => void;
+  /** The file could not be read. Without this the error is thrown, for an error boundary to catch. */
+  onError?: (error: unknown) => void;
   children: React.ReactNode;
 }
 
-export function PlayerProvider({ data = null, anim = null, autoplay = true, options, overrides = null, images = null, children }: PlayerProviderProps) {
+export function PlayerProvider({ data = null, anim = null, autoplay = true, options, overrides = null, images = null, onReady, onLoop, onComplete, onError, children }: PlayerProviderProps) {
+  // The latest handlers, so a new function each render does not start the player over.
+  const events = useRef({ onReady, onLoop, onComplete, onError });
+  events.current = { onReady, onLoop, onComplete, onError };
+  // Out of view the player is paused, and goes on when it is back if it was playing.
+  const hidden = useRef(false);
+  const resume = useRef(false);
   const imagesRef = useRef<Record<string, ImageInput | null> | null>(images);
   imagesRef.current = images;
   const appliedImages = useRef<Record<string, ImageInput | null>>({});
@@ -78,12 +92,15 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
   const frameSubs = useRef<Set<FrameCallback>>(new Set());
   const stateSubs = useRef<Set<StateCallback>>(new Set());
   const canvasRef = useRef<HTMLElement | null>(null);
+  // A canvas that comes or goes after the provider has mounted (shown on a condition, say) needs a new player.
+  const mounted = useRef(false);
+  const [canvasChange, setCanvasChange] = useState(0);
   const stateRef = useRef<PlayerState>({ playing: false, frame: 0, totalFrames: 0, frameRate: 0, inPoint: 0 });
 
   const ctx = useMemo<PlayerContextValue>(() => {
     const notifyState = () => {
       const p = playerRef.current;
-      if (p) stateRef.current.playing = p.playing;
+      if (p) stateRef.current.playing = p.playing || resume.current;
       for (const cb of stateSubs.current) cb(stateRef.current);
     };
     const notifyFrame = (f: number) => {
@@ -92,7 +109,9 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
     };
     return {
       registerCanvas(el) {
+        if (canvasRef.current === el) return;
         canvasRef.current = el;
+        if (mounted.current) setCanvasChange((n) => n + 1);
       },
       subscribe(cb) {
         frameSubs.current.add(cb);
@@ -103,15 +122,18 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
         return () => void stateSubs.current.delete(cb);
       },
       play() {
-        playerRef.current?.play();
+        if (hidden.current) resume.current = !!playerRef.current;
+        else playerRef.current?.play();
         notifyState();
       },
       pause() {
+        resume.current = false;
         playerRef.current?.pause();
         notifyState();
       },
       stop() {
         const p = playerRef.current;
+        resume.current = false;
         p?.stop();
         notifyState();
         if (p) notifyFrame(p.currentFrame);
@@ -126,6 +148,11 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
     } as PlayerContextValue & { _notifyState(): void; _notifyFrame(f: number): void };
   }, []);
 
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+
   const optionsKey = JSON.stringify(options ?? {});
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -133,7 +160,15 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
     const internal = ctx as PlayerContextValue & { _notifyState(): void; _notifyFrame(f: number): void };
     const opts = { ...options, overrides: overridesRef.current ?? undefined, images: { ...(imagesRef.current ?? {}) } as Record<string, ImageInput> };
     appliedImages.current = { ...(imagesRef.current ?? {}) };
-    const player = anim ? createPlayerFromAnimation(canvas, anim, opts) : createPlayer(canvas, data!, opts);
+    let player: YggPlayer;
+    try {
+      player = anim ? createPlayerFromAnimation(canvas, anim, opts) : createPlayer(canvas, data!, opts);
+    } catch (e) {
+      if (!events.current.onError) throw e;
+      events.current.onError(e);
+      return;
+    }
+    hidden.current = resume.current = false;
     playerRef.current = player;
     stateRef.current = {
       playing: false,
@@ -143,19 +178,39 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
       inPoint: player.inPoint,
     };
     player.onFrame = (f) => internal._notifyFrame(f);
-    player.onComplete = () => internal._notifyState();
+    player.onLoop = () => events.current.onLoop?.();
+    player.onComplete = () => {
+      internal._notifyState();
+      events.current.onComplete?.();
+    };
+    let live = true;
+    void player.ready.then(() => live && events.current.onReady?.(player));
+    const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
+      hidden.current = !entries[entries.length - 1].isIntersecting;
+      if (hidden.current && player.playing) {
+        player.pause();
+        resume.current = true;
+      } else if (!hidden.current && resume.current) {
+        resume.current = false;
+        player.play();
+      }
+    }) : null;
+    observer?.observe(canvas);
     // As the element and the other bindings do: no autoplay for people who asked for less motion.
     if (autoplay && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) player.play();
     internal._notifyState();
     internal._notifyFrame(player.currentFrame);
     return () => {
+      live = false;
+      observer?.disconnect();
+      resume.current = false;
       player.destroy();
       playerRef.current = null;
       internal._notifyState();
     };
     // options are compared by value (optionsKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, anim, autoplay, optionsKey, ctx]);
+  }, [data, anim, autoplay, optionsKey, options?.gpuDevice, ctx, canvasChange]);
 
   useEffect(() => {
     playerRef.current?.setOverrides(overrides);

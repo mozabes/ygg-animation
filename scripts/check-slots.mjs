@@ -110,7 +110,7 @@ const config = {
 };
 await build(config);
 const server = await preview({ ...config, preview: { port: 5198, strictPort: true } });
-const browser = await puppeteer.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium', headless: true });
+const browser = await puppeteer.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
 
 let failed = 0;
 const check = (what, ok) => {

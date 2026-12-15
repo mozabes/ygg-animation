@@ -66,3 +66,15 @@ describe('file facts', () => {
     expect(() => checkSupported(a)).toThrow(/format version/);
   });
 });
+
+describe('a precomp that contains itself', () => {
+  it('is refused with a message, not drawn for ever', () => {
+    const solid = { type: 'solid', width: 5, height: 5, color: '#ff0000' };
+    const anim = parseYgga({ width: 10, height: 10, outPoint: 10, precomps: [{ id: 'a', layers: [solid] }, { id: 'b', layers: [solid] }], layers: [{ type: 'precomp', refId: 'a' }, { type: 'precomp', refId: 'b' }] });
+    expect(() => checkSupported(anim)).not.toThrow();
+    anim.precomps[0].layers.push(anim.layers[1]);
+    expect(() => checkSupported(anim)).not.toThrow(); // a holds b, which the main composition shows too
+    anim.precomps[1].layers.push(anim.layers[0]);
+    expect(() => checkSupported(anim)).toThrow('Precomp "a" contains itself');
+  });
+});

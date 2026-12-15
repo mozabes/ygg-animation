@@ -18,7 +18,7 @@ export interface YggOptions extends Omit<PlayerOptions, 'overrides' | 'autoplay'
   autoplay?: boolean;
   /** true loops forever, a number plays that many times. Default false: play once. */
   loop?: boolean | number;
-  /** A named range to play. */
+  /** The named range to play, instead of the whole animation. It starts with `autoplay` or `play()`, like the rest. */
   marker?: string | null;
   overrides?: Overrides | null;
 }
@@ -67,6 +67,15 @@ const needsRebuild = (a: YggOptions, b: YggOptions) =>
   a.imageBase !== b.imageBase ||
   a.gpuDevice !== b.gpuDevice;
 
+const sameFile = (a: YggOptions, b: YggOptions) => (a.src ?? null) === (b.src ?? null) && (a.animation ?? null) === (b.animation ?? null);
+
+/** The frames to play: the marker's, else the segment, else all (null). */
+function rangeOf(o: YggOptions, player: YggPlayer): [number, number] | null {
+  const m = o.marker ? player.markers.find((x) => x.name === o.marker) : undefined;
+  if (m) return [m.time, m.duration > 0 ? m.time + m.duration : player.outPoint];
+  return o.segment ?? null;
+}
+
 export interface YggController {
   /** The underlying player, once the animation has loaded. */
   readonly player: YggPlayer | null;
@@ -102,12 +111,23 @@ export function createController(target: YggTarget, initial: YggControllerOption
   let ready: Promise<void> = Promise.resolve();
   let generation = 0;
   let visible = true;
-  let wantsPlay = false;
+  /** What was last asked for by play() or pause(); null when neither, and `autoplay` decides. */
+  let wantsPlay: boolean | null = null;
+  /** A frame asked for before there was a player to show it. */
+  let wantsFrame: number | null = null;
   let running = false;
 
   const play = () => {
     wantsPlay = true;
     if (visible) player?.play();
+  };
+
+  const autoplays = () => !!options.autoplay && !reducedMotion();
+
+  /** Waiting to play: show a frame that has something in it. Playing still starts at the beginning. */
+  const rest = (p: YggPlayer) => {
+    const [from, to] = rangeOf(options, p) ?? [p.inPoint, p.outPoint];
+    p.showPoster(from + (to - from) * 0.35);
   };
 
   const teardown = () => {
@@ -158,14 +178,17 @@ export function createController(target: YggTarget, initial: YggControllerOption
       made.onFrame = (frame) => options.onFrame?.(frame);
       made.onLoop = () => options.onLoop?.();
       made.onComplete = () => {
-        wantsPlay = false;
+        wantsPlay = null;
         options.onComplete?.();
       };
-      if (options.marker && made.playMarker(options.marker)) wantsPlay = true;
-      else if (options.autoplay && !reducedMotion()) play();
-      // Paused: show a frame that has something in it.
-      else made.seek(made.inPoint + (made.outPoint - made.inPoint) * 0.35);
-      if (!visible) made.pause();
+      const range = rangeOf(options, made);
+      if (range) made.setSegment(range);
+      if (made.direction < 0) made.stop(); // to the end it plays back from
+      const go = wantsPlay ?? autoplays();
+      if (wantsFrame !== null) made.seek(wantsFrame);
+      else if (!go || !visible) rest(made);
+      wantsFrame = null;
+      if (go) play();
       return made.ready.then(() => {
         if (mine === generation) options.onReady?.(made);
       });
@@ -205,20 +228,32 @@ export function createController(target: YggTarget, initial: YggControllerOption
       const prev = options;
       options = { ...next };
       if (!running) return;
+      if (!sameFile(prev, options)) wantsPlay = wantsFrame = null; // what was asked of the old file
       if (needsRebuild(prev, options)) return build();
-      if (options.autoplay && !prev.autoplay && !reducedMotion()) play();
+      if (options.autoplay && !prev.autoplay && autoplays()) play();
       const p = player;
       if (!p) return; // still loading: the player is made with the new options
       if ((options.loop ?? false) !== (prev.loop ?? false)) p.loop = options.loop ?? false;
       if ((options.speed ?? 1) !== (prev.speed ?? 1)) p.speed = options.speed ?? 1;
       if ((options.direction ?? 1) !== (prev.direction ?? 1)) p.direction = options.direction ?? 1;
-      if (!sameSegment(options.segment, prev.segment)) p.setSegment(options.segment ?? null);
       if ((options.overrides ?? null) !== (prev.overrides ?? null)) p.setOverrides(options.overrides ?? null);
       for (const id of new Set([...Object.keys(prev.images ?? {}), ...Object.keys(options.images ?? {})])) {
         if (options.images?.[id] !== prev.images?.[id]) void p.setImage(id, options.images?.[id] ?? null);
       }
       if ((options.gpu ?? null) !== (prev.gpu ?? null)) void p.setGpuSlots(options.gpu ?? null);
-      if (options.marker && options.marker !== prev.marker && p.playMarker(options.marker)) wantsPlay = true;
+      const range = rangeOf(options, p);
+      if (!sameSegment(range, rangeOf(prev, p))) {
+        const go = p.playing || (wantsPlay ?? autoplays());
+        if ((options.marker ?? null) === (prev.marker ?? null) || !options.marker) p.setSegment(range);
+        else {
+          // Another named range: from its beginning.
+          p.pause();
+          p.setSegment(range);
+          p.stop();
+          if (go) play();
+          else rest(p);
+        }
+      }
     },
     play,
     pause() {
@@ -230,7 +265,8 @@ export function createController(target: YggTarget, initial: YggControllerOption
       player?.stop();
     },
     seek(frame) {
-      player?.seek(frame);
+      if (player) player.seek(frame);
+      else wantsFrame = frame;
     },
     playMarker(name) {
       const ok = player?.playMarker(name) ?? false;
@@ -252,6 +288,7 @@ export function createController(target: YggTarget, initial: YggControllerOption
       running = false;
       observer?.disconnect();
       observer = null;
+      wantsPlay = wantsFrame = null;
       teardown();
     },
   };

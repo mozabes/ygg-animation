@@ -73,7 +73,8 @@ string, never a hash, and sets it before loading).
 - `src/player/render.ts`: the frame renderer. Shapes: bottom-up walk; styles collect the shapes
   above them; modifiers apply top-down; styles draw bottom-up in their own group's space.
   Layers: parenting, timing, masks, mattes, isolation, precomps, solids, images.
-- `src/player/player.ts`: playback (DPR, fit, loop, segments, direction, events).
+- `src/player/player.ts`: playback (DPR, fit, loop, segments, direction, events). It puts expression and override values
+  in the animation only while drawing or reading (`Bindings.use`), because players may share one; don't read driven values outside it.
 - `src/player/stage.ts`: slot layers. Given an element, the player cuts compositions at each slot into canvases
   and boxes, with a group for each precomp that has a slot inside. `npm run build && npm run check:slots` after
   touching it or `YggStage`; `check:bindings` fills slots from the element, Vue, Solid and Svelte.
@@ -115,7 +116,8 @@ npm run dev          # harness :5186; viewer at :5186/view.html
 npm run compare      # with dev running
 npm run golden       # with dev running: player output vs golden/*.png; `node scripts/golden.mjs --update` after an intended change
 npm run storybook    # :6006
-npm run check:bindings   # after npm run build: element, Vue, Svelte, Solid in a real browser
+npm run check:player     # after npm run build and build:cli: playback, pixels, React mounting and the ygga command
+npm run check:bindings   # after npm run build: element, Vue, Svelte, Solid in a real browser (NO_GPU=1 without WebGPU)
 npm run check:slots      # after npm run build: slot placement, order, clicks and React state in a real browser
 npm run check:gpu        # after npm run build: GPU slots in a browser with WebGPU
 npm run check:3d         # after npm run build: cameras against lottie-web, 3D slots, depth order

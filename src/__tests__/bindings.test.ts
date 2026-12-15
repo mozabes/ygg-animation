@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { shapesOf } from '../layers.js';
+import { shapesOf, textOf } from '../layers.js';
 import { convertLottie, type LottieAnimation } from '../convert/lottie-converter.js';
-import { Bindings } from '../player/bindings.js';
+import { Bindings, type Overrides } from '../player/bindings.js';
+import { transformMatrix } from '../player/render.js';
 import { resolveColor, resolveScalar, resolveVector } from '../player/properties.js';
+import { parseYgga } from '../ygga/index.js';
 import type { FillShapeT, GroupShapeT, LayerT } from '../schema/ygg-animation.js';
 
 const json = (): LottieAnimation =>
@@ -69,5 +71,57 @@ describe('overrides', () => {
     b.setOverrides({ Box: { 'shapes/#0/#1.opacity': 20 } });
     expect(resolveScalar(layer.transform!.opacityType, layer.transform!.opacity, 0, 100)).toBe(100);
     expect(resolveScalar(fill(layer).opacityType, fill(layer).opacity, 0)).toBe(20);
+  });
+  it('text colors take a color string or [r, g, b]', () => {
+    const anim = parseYgga({ width: 10, height: 10, outPoint: 10, fonts: [{ name: 'F', family: 'F', style: 'Regular' }], layers: [{ type: 'text', name: 'T', documents: [{ text: 'a', font: 'F', size: 10, fill: '#00ff00' }] }] });
+    const own = new Bindings(() => anim.layers, 30);
+    const fillOf = () => { const f = textOf(anim.layers[0])!.documents[0].fill!; return [f.r, f.g, f.b]; };
+    own.setOverrides({ T: { 'text.fill': '#ff0000' } });
+    expect(fillOf()).toEqual([1, 0, 0]);
+    own.setOverrides({ T: { 'text.fill': [0, 0, 1] } });
+    expect(fillOf()).toEqual([0, 0, 1]);
+    own.setOverrides(null);
+    expect(fillOf()).toEqual([0, 1, 0]);
+  });
+  it('once released, values are in the tree only during use()', () => {
+    const { layer, b } = setup();
+    const opacity = () => resolveScalar(layer.transform!.opacityType, layer.transform!.opacity, 0, 100);
+    b.setOverrides({ Box: { 'transform.opacity': 40 } });
+    b.release();
+    expect(opacity()).toBe(100);
+    expect(b.use(opacity)).toBe(40);
+    expect(opacity()).toBe(100);
+    b.use(() => b.setOverrides({ Box: { 'transform.opacity': 10 } }));
+    expect([opacity(), b.use(opacity)]).toEqual([100, 10]);
+  });
+  it('a property is the same one by name and by index: an override sits on top of its expression', () => {
+    const { layer, b } = setup();
+    b.setExpression(layer, 'shapes/#0/#1.opacity', () => 50);
+    b.setOverrides({ Box: { 'shapes/Group 1/Fill 1.opacity': (v: number) => v / 2 } });
+    b.prepare(layer, 0);
+    expect(resolveScalar(fill(layer).opacityType, fill(layer).opacity, 0)).toBe(25);
+    b.setOverrides(null);
+    b.prepare(layer, 0);
+    expect(resolveScalar(fill(layer).opacityType, fill(layer).opacity, 0)).toBe(50);
+    b.dispose();
+    expect(resolveScalar(fill(layer).opacityType, fill(layer).opacity, 0)).toBe(100);
+  });
+  it('position is one [x, y] or two numbers, whichever the file has', () => {
+    const at = (extra: object, overrides: Overrides) => {
+      const anim = parseYgga({ width: 10, height: 10, outPoint: 10, layers: [{ type: 'null', name: 'A', ...extra }] });
+      const b = new Bindings(() => anim.layers, 30);
+      expect(b.setOverrides(overrides)).toEqual([]);
+      b.prepare(anim.layers[0], 5);
+      const m = transformMatrix(anim.layers[0].transform, 5);
+      expect(b.read(anim.layers[0], 'transform.position', 5)).toEqual([m.e, m.f]);
+      expect(b.read(anim.layers[0], 'transform.positionY', 5)).toBe(m.f);
+      return [m.e, m.f];
+    };
+    const split = { positionX: 1, positionY: 2 };
+    expect(at(split, { A: { 'transform.position': [50, 60] } })).toEqual([50, 60]);
+    expect(at(split, { A: { 'transform.position': ([x, y]: number[]) => [y, x] } })).toEqual([2, 1]);
+    const joined = { position: { keys: [{ t: 0, v: [0, 0] }, { t: 10, v: [10, 20] }] } };
+    expect(at(joined, { A: { 'transform.positionX': 50 } })).toEqual([50, 10]);
+    expect(at(joined, { A: { 'transform.positionX': 50, 'transform.positionY': (y: number) => y + 1 } })).toEqual([50, 11]);
   });
 });

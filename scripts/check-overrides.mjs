@@ -3,7 +3,7 @@
  * back exactly. Needs the harness (`npm run dev`). Exits 1 on failure.
  */
 import puppeteer from 'puppeteer-core';
-const b = await puppeteer.launch({ executablePath: '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
+const b = await puppeteer.launch({ executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium', headless: true, args: ['--no-sandbox'] });
 const p = await b.newPage();
 const errs = [];
 p.on('pageerror', (e) => errs.push(e.message));
