@@ -8,7 +8,7 @@
  * software canvas, which is the least favourable case for caching, so the rule errs towards drawing.
  * They describe one machine: check the result on the GPU canvas and on a phone before trusting it.
  */
-import { precompOf, shapesOf, textOf } from '../layers.js';
+import { precompOf, shapesOf, textOf, isUnseen } from '../layers.js';
 import { analyzeLayer, transformMoves, type AnalysisEnv } from '../player/analysis.js';
 import {
   EllipseShapeT,
@@ -82,7 +82,7 @@ export function optimizeAnimation(anim: AnimationT, options: OptimizeOptions = {
         layer.cache = marked;
         choices.push({ layer, path, marked, reason, cost, pixels });
       };
-      if (layer.contentType === LayerContent.NullLayer || layer.contentType === LayerContent.SlotLayer || layer.contentType === LayerContent.CameraLayer) {
+      if (layer.contentType === LayerContent.SlotLayer || isUnseen(layer)) {
         layer.cache = false;
         continue;
       }

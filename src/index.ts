@@ -23,3 +23,5 @@ export { parseYgga, checkYgga, stringifyYgga, writeYgga, YggaError } from './ygg
 export type { YggaIssue } from './ygga/index.js';
 export { optimizeAnimation } from './ygga/optimize.js';
 export type { LayerChoice, OptimizeOptions } from './ygga/optimize.js';
+export { mixAudio, toWav } from './player/audio.js';
+export type { MixOptions } from './player/audio.js';

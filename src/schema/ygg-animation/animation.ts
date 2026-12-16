@@ -4,6 +4,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { AudioAsset, AudioAssetT } from '../ygg-animation/audio-asset.js';
 import { Feature } from '../ygg-animation/feature.js';
 import { Font, FontT } from '../ygg-animation/font.js';
 import { Glyph, GlyphT } from '../ygg-animation/glyph.js';
@@ -172,8 +173,18 @@ expressionsBaked():boolean {
   return offset ? !!this.bb!.readInt8(this.bb_pos + offset) : false;
 }
 
+audio(index: number, obj?:AudioAsset):AudioAsset|null {
+  const offset = this.bb!.__offset(this.bb_pos, 36);
+  return offset ? (obj || new AudioAsset()).__init(this.bb!.__indirect(this.bb!.__vector(this.bb_pos + offset) + index * 4), this.bb!) : null;
+}
+
+audioLength():number {
+  const offset = this.bb!.__offset(this.bb_pos, 36);
+  return offset ? this.bb!.__vector_len(this.bb_pos + offset) : 0;
+}
+
 static startAnimation(builder:flatbuffers.Builder) {
-  builder.startObject(16);
+  builder.startObject(17);
 }
 
 static addVersion(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset) {
@@ -324,6 +335,22 @@ static addExpressionsBaked(builder:flatbuffers.Builder, expressionsBaked:boolean
   builder.addFieldInt8(15, +expressionsBaked, +false);
 }
 
+static addAudio(builder:flatbuffers.Builder, audioOffset:flatbuffers.Offset) {
+  builder.addFieldOffset(16, audioOffset, 0);
+}
+
+static createAudioVector(builder:flatbuffers.Builder, data:flatbuffers.Offset[]):flatbuffers.Offset {
+  builder.startVector(4, data.length, 4);
+  for (let i = data.length - 1; i >= 0; i--) {
+    builder.addOffset(data[i]!);
+  }
+  return builder.endVector();
+}
+
+static startAudioVector(builder:flatbuffers.Builder, numElems:number) {
+  builder.startVector(4, numElems, 4);
+}
+
 static endAnimation(builder:flatbuffers.Builder):flatbuffers.Offset {
   const offset = builder.endObject();
   return offset;
@@ -337,7 +364,7 @@ static finishSizePrefixedAnimationBuffer(builder:flatbuffers.Builder, offset:fla
   builder.finish(offset, 'YGGA', true);
 }
 
-static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, width:number, height:number, frameRate:number, inPoint:number, outPoint:number, layersOffset:flatbuffers.Offset, precompsOffset:flatbuffers.Offset, imagesOffset:flatbuffers.Offset, fontsOffset:flatbuffers.Offset, glyphsOffset:flatbuffers.Offset, markersOffset:flatbuffers.Offset, formatVersion:number, requiredFeaturesOffset:flatbuffers.Offset, expressionsBaked:boolean):flatbuffers.Offset {
+static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Offset, nameOffset:flatbuffers.Offset, width:number, height:number, frameRate:number, inPoint:number, outPoint:number, layersOffset:flatbuffers.Offset, precompsOffset:flatbuffers.Offset, imagesOffset:flatbuffers.Offset, fontsOffset:flatbuffers.Offset, glyphsOffset:flatbuffers.Offset, markersOffset:flatbuffers.Offset, formatVersion:number, requiredFeaturesOffset:flatbuffers.Offset, expressionsBaked:boolean, audioOffset:flatbuffers.Offset):flatbuffers.Offset {
   Animation.startAnimation(builder);
   Animation.addVersion(builder, versionOffset);
   Animation.addName(builder, nameOffset);
@@ -355,6 +382,7 @@ static createAnimation(builder:flatbuffers.Builder, versionOffset:flatbuffers.Of
   Animation.addFormatVersion(builder, formatVersion);
   Animation.addRequiredFeatures(builder, requiredFeaturesOffset);
   Animation.addExpressionsBaked(builder, expressionsBaked);
+  Animation.addAudio(builder, audioOffset);
   return Animation.endAnimation(builder);
 }
 
@@ -375,7 +403,8 @@ unpack(): AnimationT {
     this.bb!.createObjList<Marker, MarkerT>(this.markers.bind(this), this.markersLength()),
     this.formatVersion(),
     this.bb!.createScalarList<Feature>(this.requiredFeatures.bind(this), this.requiredFeaturesLength()),
-    this.expressionsBaked()
+    this.expressionsBaked(),
+    this.bb!.createObjList<AudioAsset, AudioAssetT>(this.audio.bind(this), this.audioLength())
   );
 }
 
@@ -397,6 +426,7 @@ unpackTo(_o: AnimationT): void {
   _o.formatVersion = this.formatVersion();
   _o.requiredFeatures = this.bb!.createScalarList<Feature>(this.requiredFeatures.bind(this), this.requiredFeaturesLength());
   _o.expressionsBaked = this.expressionsBaked();
+  _o.audio = this.bb!.createObjList<AudioAsset, AudioAssetT>(this.audio.bind(this), this.audioLength());
 }
 }
 
@@ -417,7 +447,8 @@ constructor(
   public markers: (MarkerT)[] = [],
   public formatVersion: number = 1,
   public requiredFeatures: (Feature)[] = [],
-  public expressionsBaked: boolean = false
+  public expressionsBaked: boolean = false,
+  public audio: (AudioAssetT)[] = []
 ){}
 
 
@@ -431,6 +462,7 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
   const glyphs = Animation.createGlyphsVector(builder, builder.createObjectOffsetList(this.glyphs));
   const markers = Animation.createMarkersVector(builder, builder.createObjectOffsetList(this.markers));
   const requiredFeatures = Animation.createRequiredFeaturesVector(builder, this.requiredFeatures);
+  const audio = Animation.createAudioVector(builder, builder.createObjectOffsetList(this.audio));
 
   return Animation.createAnimation(builder,
     version,
@@ -448,7 +480,8 @@ pack(builder:flatbuffers.Builder): flatbuffers.Offset {
     markers,
     this.formatVersion,
     requiredFeatures,
-    this.expressionsBaked
+    this.expressionsBaked,
+    audio
   );
 }
 }

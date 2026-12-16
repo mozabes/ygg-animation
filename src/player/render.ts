@@ -43,7 +43,7 @@ import type {
 } from '../schema/ygg-animation.js';
 import { ShapeItem, GradientType, LineCap, LineJoin, LayerContent, FillRule, BlendMode, MatteType, MaskMode, TrimMode, PolystarType, RepeaterComposite, DashKind, ScalarValue, ZigZagPoint, MergeMode } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
-import { cameraOf, drawnMasks, ignoredByDepth, imageOf, joinsDepthRun, precompOf, shapesOf, solidOf } from '../layers.js';
+import { cameraOf, drawnMasks, ignoredByDepth, imageOf, joinsDepthRun, precompOf, shapesOf, solidOf, isUnseen } from '../layers.js';
 import {
   affineOf, anchorOf, cameraAt, defaultCamera, depthOf, from2D, localMatrix, magnification, mat3From2D, mul3, mul4, planeMatrix, projectRect,
   type Camera, type Mat3, type Mat4,
@@ -808,9 +808,8 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   env.pool.release(buf);
 }
 
-/** Nulls and cameras show nothing; a slot is the host's to fill. */
-const draws = (layer: LayerT) =>
-  layer.contentType !== LayerContent.NullLayer && layer.contentType !== LayerContent.SlotLayer && layer.contentType !== LayerContent.CameraLayer;
+/** Nulls, cameras and sounds show nothing; a slot is the host's to fill. */
+const draws = (layer: LayerT) => layer.contentType !== LayerContent.SlotLayer && !isUnseen(layer);
 
 /** A rectangle in layer space. */
 interface Bounds {

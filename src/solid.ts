@@ -35,7 +35,7 @@ export interface YggAnimationProps extends YggControllerOptions {
 }
 
 const KEYS = [
-  'src', 'animation', 'autoplay', 'loop', 'speed', 'direction', 'segment', 'marker', 'fit', 'subframes', 'expressions',
+  'src', 'animation', 'autoplay', 'loop', 'speed', 'volume', 'muted', 'direction', 'segment', 'marker', 'fit', 'subframes', 'expressions',
   'cache', 'dpr', 'overrides', 'images', 'gpu', 'gpuDevice', 'onGpuError', 'imageBase', 'imageLoader', 'onReady', 'onLoop', 'onComplete', 'onFrame', 'onError',
 ] as const;
 

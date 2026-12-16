@@ -288,22 +288,25 @@ function readLayer(v: unknown, path: string, c: ReadCtx): S.LayerT | null {
   if (kind.asset) {
     if (typeof v.refId === 'string') c.assets.push({ content, key: kind.asset, id: v.refId, path: join(path, 'refId') });
     else if ('refId' in v) c.err(join(path, 'refId'), `expected a string, got ${describe(v.refId)}`);
-    else c.err(join(path, 'refId'), `missing: the id of the ${kind.asset === 'precomp' ? 'precomp' : 'image'} this layer shows`);
+    else c.err(join(path, 'refId'), `missing: the id of the ${kind.asset} this layer ${kind.asset === 'audio' ? 'plays' : 'shows'}`);
   }
   return layer;
 }
 
+type AssetKind = 'precomp' | 'image' | 'audio';
+const assetsOf = (anim: S.AnimationT, kind: AssetKind) => (kind === 'precomp' ? anim.precomps : kind === 'image' ? anim.images : anim.audio);
+
 /** Turn the `refId`s read from text into indices, now that the precomps and images are known. */
 function resolveAssets(anim: S.AnimationT, c: ReadCtx) {
   for (const a of c.assets) {
-    const list = (a.key === 'precomp' ? anim.precomps : anim.images) as { id: string | null }[];
+    const list = assetsOf(anim, a.key) as { id: string | null }[];
     const at = list.findIndex((x) => String(x.id) === a.id);
     if (at >= 0) {
       a.content[a.key] = at;
       continue;
     }
     const near = closest(a.id, list.map((x) => String(x.id)));
-    c.err(a.path, `no ${a.key === 'precomp' ? 'precomp' : 'image'} with id "${a.id}"${near ? `; did you mean "${near}"?` : list.length ? `. Ids: ${list.map((x) => x.id).join(', ')}` : ' (the file has none)'}`);
+    c.err(a.path, `no ${a.key} with id "${a.id}"${near ? `; did you mean "${near}"?` : list.length ? `. Ids: ${list.map((x) => x.id).join(', ')}` : ' (the file has none)'}`);
   }
 }
 
@@ -741,7 +744,7 @@ function writeLayer(l: any, i: number): any {
   const own = writeTable(LAYER, l);
   const content = l.content ? writeTable(kind.spec, l.content) : {};
   if (kind.asset && l.content) {
-    const target = (kind.asset === 'precomp' ? curAnim?.precomps : curAnim?.images)?.[l.content[kind.asset]];
+    const target = curAnim && assetsOf(curAnim, kind.asset)[l.content[kind.asset]];
     if (target) content.refId = String(target.id);
   }
   // Values first, then the lists (masks, shapes, effects...), as in every other table.

@@ -78,6 +78,8 @@ string, never a hash, and sets it before loading).
 - `src/player/stage.ts`: slot layers. Given an element, the player cuts compositions at each slot into canvases
   and boxes, with a group for each precomp that has a slot inside. `npm run build && npm run check:slots` after
   touching it or `YggStage`; `check:bindings` fills slots from the element, React, Vue, Solid and Svelte.
+- `src/player/audio.ts`: sound. Audio layers become cues on the root timeline; `AudioTrack` keeps them in step with the
+  playhead, `mixAudio` renders them for `--video`. `npm run build && npm run build:cli && npm run check:audio`.
 - `src/player/gpu.ts`: GPU slots (the app's WebGPU drawing) and `shaderSlot`. `npm run build && npm run check:gpu`.
   The library has no WebGPU type dependency: public types borrow the app's.
 - `src/player/space.ts`: 3D layers and cameras (lottie-web's HTML renderer's maths). `warp.ts`: WebGL2 perspective
@@ -117,6 +119,7 @@ npm run compare      # with dev running
 npm run golden       # with dev running: player output vs golden/*.png; `node scripts/golden.mjs --update` after an intended change
 npm run storybook    # :6006
 npm run check:player     # after npm run build and build:cli: playback, pixels, React mounting and the ygga command
+npm run check:audio      # after npm run build and build:cli: what is heard, live and in the MP4 (needs ffmpeg)
 npm run check:bindings   # after npm run build: element, React, Vue, Svelte, Solid in a real browser (NO_GPU=1 without WebGPU)
 npm run check:slots      # after npm run build: slot placement, order, clicks and React state in a real browser
 npm run check:gpu        # after npm run build: GPU slots in a browser with WebGPU

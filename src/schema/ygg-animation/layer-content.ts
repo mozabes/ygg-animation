@@ -2,6 +2,7 @@
 
 /* eslint-disable @typescript-eslint/no-unused-vars, @typescript-eslint/no-explicit-any, @typescript-eslint/no-non-null-assertion */
 
+import { AudioLayer, AudioLayerT } from '../ygg-animation/audio-layer.js';
 import { CameraLayer, CameraLayerT } from '../ygg-animation/camera-layer.js';
 import { ImageLayer, ImageLayerT } from '../ygg-animation/image-layer.js';
 import { NullLayer, NullLayerT } from '../ygg-animation/null-layer.js';
@@ -21,13 +22,14 @@ export enum LayerContent {
   TextLayer = 5,
   NullLayer = 6,
   SlotLayer = 7,
-  CameraLayer = 8
+  CameraLayer = 8,
+  AudioLayer = 9
 }
 
 export function unionToLayerContent(
   type: LayerContent,
-  accessor: (obj:CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer) => CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null
-): CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null {
+  accessor: (obj:AudioLayer|CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer) => AudioLayer|CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null
+): AudioLayer|CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null {
   switch(LayerContent[type]) {
     case 'NONE': return null; 
     case 'ShapeLayer': return accessor(new ShapeLayer())! as ShapeLayer;
@@ -38,15 +40,16 @@ export function unionToLayerContent(
     case 'NullLayer': return accessor(new NullLayer())! as NullLayer;
     case 'SlotLayer': return accessor(new SlotLayer())! as SlotLayer;
     case 'CameraLayer': return accessor(new CameraLayer())! as CameraLayer;
+    case 'AudioLayer': return accessor(new AudioLayer())! as AudioLayer;
     default: return null;
   }
 }
 
 export function unionListToLayerContent(
   type: LayerContent, 
-  accessor: (index: number, obj:CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer) => CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null, 
+  accessor: (index: number, obj:AudioLayer|CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer) => AudioLayer|CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null, 
   index: number
-): CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null {
+): AudioLayer|CameraLayer|ImageLayer|NullLayer|PrecompLayer|ShapeLayer|SlotLayer|SolidLayer|TextLayer|null {
   switch(LayerContent[type]) {
     case 'NONE': return null; 
     case 'ShapeLayer': return accessor(index, new ShapeLayer())! as ShapeLayer;
@@ -57,6 +60,7 @@ export function unionListToLayerContent(
     case 'NullLayer': return accessor(index, new NullLayer())! as NullLayer;
     case 'SlotLayer': return accessor(index, new SlotLayer())! as SlotLayer;
     case 'CameraLayer': return accessor(index, new CameraLayer())! as CameraLayer;
+    case 'AudioLayer': return accessor(index, new AudioLayer())! as AudioLayer;
     default: return null;
   }
 }

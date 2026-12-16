@@ -57,6 +57,7 @@
     "bench:calibrate": "node bench/calibrate.mjs",
     "bench:render": "node bench/render.mjs samples/showcase",
     "prepare": "npm run build && npm run build:cli",
+    "check:audio": "node scripts/check-audio.mjs",
     "check:player": "node scripts/check-player.mjs",
     "check:bindings": "node scripts/check-bindings.mjs",
     "check:slots": "node scripts/check-slots.mjs",

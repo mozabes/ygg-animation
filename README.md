@@ -201,6 +201,29 @@ the bytes are never copied into arrays when a file loads. `npm run check:images`
 paths in a browser; `f-images` in the comparison suite covers scaling, rotation, blending, masks,
 mattes, precomps and an asset whose size differs from its pixels.
 
+## Sound
+
+An audio layer plays a recording. It starts at the layer's `startTime` and is heard between its in and out points;
+`volume` is in percent and can be animated.
+
+```json
+"audio": [{ "id": "voice", "mime": "audio/mpeg", "uri": "voice.mp3" }],
+"layers": [{ "type": "audio", "name": "narration", "refId": "voice", "startTime": 30, "volume": 80 }]
+```
+
+A recording is a file (`uri`, found like an external image: beside the page, or from `imageBase`) or embedded
+(`data`, base64 in text). Lottie audio layers convert. `ygga --video` puts the sound in the MP4.
+
+Sound follows the playhead, through jumps, loops and markers. It is silent while paused or playing backwards, and
+changing `speed` changes its pitch. The player and every binding take `volume` (0 to 1) and `muted`; the override
+`audio.volume` sets one layer.
+
+**Browsers block sound until the person clicks.** The picture plays anyway, and `player.soundAllowed` is false. Call
+`player.play()` or set `muted` to false from a click, and the sound joins in step.
+
+`mixAudio(animation)` gives the whole soundtrack as an `AudioBuffer`, and `toWav` makes a file of it. Sound inside a
+precomp with a time remap is skipped with a warning. The Rust runtime plays these files silently.
+
 ## Layer caching
 
 What to cache is decided before the file ships, not while it plays. `npx ygga --optimize file.yggab` (or `.json`,
@@ -400,7 +423,7 @@ the core player (`createPlayer(canvas, bytes, { overrides })`, `player.setOverri
 `player.read(layer, path)`). The value a property has is: keyframes, then its expression, then its
 override. Changing `overrides` redraws without rebuilding anything.
 
-Not supported (the converter drops them and reports each through `onUnsupported`): layer effects other than Gaussian Blur and Drop Shadow (their controls are kept for expressions), layer styles, audio and video layers, and expressions on source text, gradient colors and zig zag point type. Lights and depth of field are dropped; 3D layers and cameras import (see 3D layers and cameras).
+Not supported (the converter drops them and reports each through `onUnsupported`): layer effects other than Gaussian Blur and Drop Shadow (their controls are kept for expressions), layer styles, video layers, and expressions on source text, gradient colors and zig zag point type. Lights and depth of field are dropped; 3D layers and cameras import (see 3D layers and cameras).
 
 ## Formats and numbers
 

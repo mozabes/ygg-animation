@@ -117,6 +117,16 @@ Vue named slots, Solid `slots`, Svelte `data-slot` children, `<ygg-animation>` `
 A GPU slot (`"kind": "gpu"`) is drawn by the app with WebGPU instead, usually a shader over the box. The file
 only says where and when it is; the shader lives in the app (`shaderSlot` in `ygg-animation`).
 
+## Sound
+
+```json
+"audio": [{ "id": "voice", "mime": "audio/mpeg", "uri": "voice.mp3" }],
+"layers": [{ "type": "audio", "name": "narration", "refId": "voice", "startTime": 30, "volume": 80 }]
+```
+
+`startTime` is the frame the recording begins on; `inPoint` and `outPoint` cut it; `volume` is percent and can have
+keys. `--video` includes the sound and warns if the mix is too loud. `--preview` is pictures only: you cannot hear the result, so say so.
+
 ## 3D and cameras
 
 Set `"threeD": true` on a layer to give it depth (`positionZ`, `rotationX`, `rotationY`; +z is away from the

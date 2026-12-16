@@ -158,6 +158,8 @@ export function createController(target: YggTarget, initial: YggControllerOption
         autoplay: false,
         loop: options.loop ?? false,
         speed: options.speed,
+        volume: options.volume,
+        muted: options.muted,
         direction: options.direction,
         segment: options.segment,
         dpr: options.dpr,
@@ -235,6 +237,8 @@ export function createController(target: YggTarget, initial: YggControllerOption
       if (!p) return; // still loading: the player is made with the new options
       if ((options.loop ?? false) !== (prev.loop ?? false)) p.loop = options.loop ?? false;
       if ((options.speed ?? 1) !== (prev.speed ?? 1)) p.speed = options.speed ?? 1;
+      if ((options.volume ?? 1) !== (prev.volume ?? 1)) p.volume = options.volume ?? 1;
+      if ((options.muted ?? false) !== (prev.muted ?? false)) p.muted = options.muted ?? false;
       if ((options.direction ?? 1) !== (prev.direction ?? 1)) p.direction = options.direction ?? 1;
       if ((options.overrides ?? null) !== (prev.overrides ?? null)) p.setOverrides(options.overrides ?? null);
       for (const id of new Set([...Object.keys(prev.images ?? {}), ...Object.keys(options.images ?? {})])) {

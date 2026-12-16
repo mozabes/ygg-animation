@@ -14,6 +14,7 @@
  * Properties are addressed by path (the same strings `Expression.path` stores):
  *   transform.position | transform.opacity | ...      the layer transform
  *   timeRemap                                         a precomp layer's time remap
+ *   audio.volume                                     an audio layer's volume, in percent
  *   camera.zoom | camera.lookAt | camera.lookAtZ      a camera layer's own properties
  *   shapes/<seg>/<seg>.<field>                        a shape item's property (`color`, `size`, `path`, ...)
  *   shapes/<seg>.transform.<field>                    a group's or a repeater's transform
@@ -25,7 +26,7 @@
  * A `<seg>` is `#n` (the n-th) or a name.
  */
 import type { EffectControlT, GroupShapeT, LayerT, MaskT, ShapeT, TextDocumentT } from '../schema/ygg-animation.js';
-import { cameraOf, precompOf, shapesOf, textOf } from '../layers.js';
+import { audioOf, cameraOf, precompOf, shapesOf, textOf } from '../layers.js';
 import { RgbaT, TwistShapeT, ZigZagShapeT, StaticColorT, StaticPathT, StaticScalarT, StaticVectorT } from '../schema/ygg-animation.js';
 import { ColorValue, PathValue, ScalarValue, VectorValue } from '../schema/ygg-animation.js';
 import type { SubPath } from './geometry.js';
@@ -107,6 +108,10 @@ export function locate(layer: LayerT, path: string): Target | null {
     const camera = cameraOf(layer);
     return camera ? { owner: camera, key: path.slice(7) } : null;
   }
+  if (path === 'audio.volume') {
+    const audio = audioOf(layer);
+    return audio ? { owner: audio, key: 'volume' } : null;
+  }
   if (path.startsWith('transform.')) return layer.transform ? { owner: layer.transform, key: path.slice(10) } : null;
   const dot = path.indexOf('.');
   const head = dot < 0 ? path : path.slice(0, dot);
@@ -157,7 +162,7 @@ function typeKeyOf(owner: any, key: string): string | null {
 function readBase(slot: Slot, frame: number): unknown {
   switch (slot.kind) {
     case 'scalar':
-      return resolveScalar(slot.origType, slot.origValue, frame, slot.key === 'opacity' || slot.key === 'scaleZ' ? 100 : 0);
+      return resolveScalar(slot.origType, slot.origValue, frame, slot.key === 'opacity' || slot.key === 'scaleZ' || slot.key === 'volume' ? 100 : 0);
     case 'vector':
       return resolveVector(slot.origType, slot.origValue, frame, slot.key === 'scale' ? [100, 100] : [0, 0]);
     case 'color':

@@ -55,7 +55,7 @@ export interface ReadCtx {
   /** The animation's outPoint: a layer that doesn't say when it ends lasts as long as the animation. */
   defaultOut?: number;
   /** `refId`s waiting for the animation's precomps and images to be read, to become indices. */
-  readonly assets: { content: any; key: 'precomp' | 'image'; id: string; path: string }[];
+  readonly assets: { content: any; key: 'precomp' | 'image' | 'audio'; id: string; path: string }[];
   readonly pending: { layer: any; key: 'parentIndex' | 'matteParent'; name: string; path: string }[];
 }
 
@@ -250,7 +250,7 @@ export const LAYER: Spec = {
  * type-specific fields. In text these sit beside the layer's own fields (the layer is flat); `refId`
  * (a precomp's or image's id) is read and written by name and stored as an index into the asset list.
  */
-export const LAYER_KINDS: { name: string; content: S.LayerContent; spec: Spec; asset?: 'precomp' | 'image' }[] = [
+export const LAYER_KINDS: { name: string; content: S.LayerContent; spec: Spec; asset?: 'precomp' | 'image' | 'audio' }[] = [
   { name: 'shape', content: S.LayerContent.ShapeLayer, spec: { name: 'shapeLayer', make: () => new S.ShapeLayerT(), fields: { shapes: list(() => SHAPE) } } },
   {
     name: 'solid', content: S.LayerContent.SolidLayer,
@@ -268,6 +268,7 @@ export const LAYER_KINDS: { name: string; content: S.LayerContent; spec: Spec; a
   { name: 'null', content: S.LayerContent.NullLayer, spec: { name: 'nullLayer', make: () => new S.NullLayerT(), fields: {} } },
   { name: 'slot', content: S.LayerContent.SlotLayer, spec: { name: 'slotLayer', make: () => new S.SlotLayerT(), fields: { kind: en(S.SlotKind), width: num, height: num } } },
   { name: 'camera', content: S.LayerContent.CameraLayer, spec: { name: 'cameraLayer', make: () => new S.CameraLayerT(), fields: { zoom: scalar, lookAt: vector, lookAtZ: scalar } } },
+  { name: 'audio', content: S.LayerContent.AudioLayer, asset: 'audio', spec: { name: 'audioLayer', make: () => new S.AudioLayerT(), fields: { volume: scalar }, extraKeys: ['refId'] } },
 ];
 
 const PRECOMP: Spec = { name: 'precomp', make: () => new S.PrecompT(), fields: { id: { ...str, required: true }, layers: { kind: { k: 'list', spec: () => LAYER } } } };
@@ -275,6 +276,11 @@ const IMAGE: Spec = {
   name: 'image',
   make: () => new S.ImageAssetT(),
   fields: { id: { ...str, required: true }, width: num, height: num, mime: str, data: { kind: { k: 'bytes' } }, uri: str },
+};
+const AUDIO: Spec = {
+  name: 'audio',
+  make: () => new S.AudioAssetT(),
+  fields: { id: { ...str, required: true }, mime: str, data: { kind: { k: 'bytes' } }, uri: str },
 };
 const FONT: Spec = {
   name: 'font',
@@ -299,14 +305,14 @@ export const ANIMATION: Spec = {
   make: () => new S.AnimationT(),
   fields: {
     version: str, name: str, width: num, height: num, frameRate: num, inPoint: num, outPoint: num,
-    layers: list(() => LAYER), precomps: list(() => PRECOMP), images: list(() => IMAGE), fonts: list(() => FONT), glyphs: list(() => GLYPH),
+    layers: list(() => LAYER), precomps: list(() => PRECOMP), images: list(() => IMAGE), audio: list(() => AUDIO), fonts: list(() => FONT), glyphs: list(() => GLYPH),
     markers: list(() => MARKER),
   },
 };
 
 /** Every table spec, for generating the reference docs from the same data the reader uses. */
 export const ALL_SPECS: Spec[] = [
-  ANIMATION, MARKER, LAYER, ...LAYER_KINDS.map((k) => k.spec), TRANSFORM, MASK, ...SHAPE_KINDS.map((k) => k.spec), ...FILTER_KINDS.map((k) => k.spec), DASH, PRECOMP, IMAGE, FONT, GLYPH,
+  ANIMATION, MARKER, LAYER, ...LAYER_KINDS.map((k) => k.spec), TRANSFORM, MASK, ...SHAPE_KINDS.map((k) => k.spec), ...FILTER_KINDS.map((k) => k.spec), DASH, PRECOMP, IMAGE, AUDIO, FONT, GLYPH,
   TEXT_DOCUMENT, TEXT_ANIMATOR, EFFECT, EFFECT_CONTROL, EXPRESSION,
 ];
 

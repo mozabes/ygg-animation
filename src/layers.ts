@@ -7,6 +7,7 @@ import {
   MaskMode,
   type MaskT,
   type AnimationT,
+  type AudioLayerT,
   type CameraLayerT,
   type ImageLayerT,
   type LayerT,
@@ -27,14 +28,18 @@ export const imageOf = (l: LayerT) => (l.contentType === LayerContent.ImageLayer
 export const precompOf = (l: LayerT) => (l.contentType === LayerContent.PrecompLayer ? (l.content as PrecompLayerT) : null);
 export const textOf = (l: LayerT) => (l.contentType === LayerContent.TextLayer ? (l.content as TextLayerT) : null);
 export const cameraOf = (l: LayerT) => (l.contentType === LayerContent.CameraLayer ? (l.content as CameraLayerT) : null);
+export const audioOf = (l: LayerT) => (l.contentType === LayerContent.AudioLayer ? (l.content as AudioLayerT) : null);
 export const slotOf = (l: LayerT) => (l.contentType === LayerContent.SlotLayer ? (l.content as SlotLayerT) : null);
 
 /** Does this layer take part in a run of 3D layers that paints by depth? */
 export const joinsDepthRun = (l: LayerT) => l.threeD && !ignoredByDepth(l);
 
+/** Layers with no picture of their own: nulls, cameras and sound. */
+export const isUnseen = (l: LayerT) =>
+  l.contentType === LayerContent.NullLayer || l.contentType === LayerContent.CameraLayer || l.contentType === LayerContent.AudioLayer;
+
 /** Layers that neither paint nor stand between 3D layers. */
-export const ignoredByDepth = (l: LayerT) =>
-  l.hidden || l.isMatteSource || l.contentType === LayerContent.NullLayer || l.contentType === LayerContent.CameraLayer;
+export const ignoredByDepth = (l: LayerT) => l.hidden || l.isMatteSource || isUnseen(l);
 
 /** What an app calls a slot (and overrides call any layer): its `id`, else its `name`. */
 export const slotKey = (l: LayerT) => String(l.id || l.name || '');

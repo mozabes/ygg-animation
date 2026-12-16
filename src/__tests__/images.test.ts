@@ -80,6 +80,6 @@ describe('files a Lottie names', () => {
       { ty: 9, ind: 1, nm: 'clip', ip: 0, op: 10, ks: {} }, { ty: 6, ind: 2, nm: 'song', ip: 0, op: 10, ks: {} }, { ty: 3, ind: 3, nm: 'null', ip: 0, op: 10, ks: {} },
     ] } as unknown as LottieAnimation, { onUnsupported: (f) => seen.push(f) });
     expect(a.layers).toHaveLength(3);
-    expect(seen).toEqual(['video layer "clip"', 'audio layer "song"']);
+    expect(seen).toEqual(['video layer "clip"', 'audio layer "song" (the file does not have its recording)']);
   });
 });

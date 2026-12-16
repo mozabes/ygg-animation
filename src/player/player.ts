@@ -3,6 +3,7 @@ import { installPathCodec } from '../pathcodec.js';
 import * as flatbuffers from 'flatbuffers';
 import { inflate, isGzip } from '../codec.js';
 import { Animation } from '../schema/ygg-animation/animation.js';
+import { AudioAsset, AudioAssetT } from '../schema/ygg-animation/audio-asset.js';
 import { ImageAsset, ImageAssetT } from '../schema/ygg-animation/image-asset.js';
 import { LayerContent, type AnimationT } from '../schema/ygg-animation.js';
 import { Mat2D } from './matrix.js';
@@ -10,6 +11,7 @@ import { Bindings, type Overrides } from './bindings.js';
 import { installExpressions } from './expressions.js';
 import { ImageStore, type ImageInput, type ImageSources } from './images.js';
 export type { ImageInput } from './images.js';
+import { AudioTrack, hasAudio } from './audio.js';
 import { embeddedFonts } from './text.js';
 import { createLayerCache, clearLayerCache, clearPlanes, openFrame, renderFrame, SurfacePool, type Ctx2D, type RenderEnv } from './render.js';
 import { createStage, unhostedSlots, type PlayerSlot, type Stage } from './stage.js';
@@ -25,7 +27,11 @@ export interface PlayerOptions extends ImageSources {
   autoplay?: boolean;
   /** true loops forever, false plays once, a number plays that many times. Default true. */
   loop?: boolean | number;
-  /** Playback rate multiplier. Default 1. */
+  /** Loudness of the file's sound, 0 to 1. Default 1. */
+  volume?: number;
+  /** Play without sound. Default false. A browser may block sound until the person clicks: see `soundAllowed`. */
+  muted?: boolean;
+  /** Playback rate multiplier (it changes the pitch of sound). Default 1. */
   speed?: number;
   /** 1 forwards, -1 backwards. Default 1. */
   direction?: 1 | -1;
@@ -73,7 +79,16 @@ export interface YggPlayer {
   canvas: HTMLCanvasElement;
   /** The file's slots, including those inside precomps, bottom first. Fill one by putting content in its `element`. */
   readonly slots: readonly PlayerSlot[];
-  /** Resolves once images and embedded fonts have loaded (the first frames draw without them). */
+  /** Does the file have any sound? */
+  readonly hasAudio: boolean;
+  volume: number;
+  muted: boolean;
+  /**
+   * False while the browser is blocking sound (the picture plays on). Calling `play()` or setting `muted` to false
+   * from a click lets it through, in step with the picture.
+   */
+  readonly soundAllowed: boolean;
+  /** Resolves once images, sound and embedded fonts have loaded (the first frames draw without them). */
   ready: Promise<void>;
   play(): void;
   pause(): void;
@@ -139,6 +154,10 @@ export interface YggPlayer {
 // generated output, so this is done here rather than there).
 ImageAsset.prototype.unpack = function unpackImage(this: ImageAsset): ImageAssetT {
   return new ImageAssetT(this.id(), this.width(), this.height(), this.mime(), this.dataArray() as unknown as number[], this.uri());
+};
+
+AudioAsset.prototype.unpack = function unpackAudio(this: AudioAsset): AudioAssetT {
+  return new AudioAssetT(this.id(), this.mime(), this.dataArray() as unknown as number[] ?? [], this.uri());
 };
 
 /** Decode .yggab bytes. For .yggabz (gzip) bytes, `await inflate(data)` first, or use `decode`. */
@@ -253,6 +272,24 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     draw();
   });
 
+  const audio = hasAudio(anim) ? new AudioTrack(anim, options.imageBase) : null;
+  if (audio) {
+    audio.volume = options.volume ?? 1;
+    audio.muted = options.muted ?? false;
+  }
+  let volume = options.volume ?? 1;
+  let muted = options.muted ?? false;
+  // No frames are drawn in a hidden tab, so the sound would run on without the picture.
+  const tabHidden = () => document.hidden && audio?.silence();
+  if (audio && typeof document !== 'undefined') document.addEventListener('visibilitychange', tabHidden);
+  const hear = (frame: number) => {
+    if (!audio) return;
+    const b = env.bindings;
+    const speed = player.speed * player.direction;
+    if (b) b.use(() => audio.sync(frame, speed, b));
+    else audio.sync(frame, speed);
+  };
+
   // A font the page loads changes text the file has no outlines for, cached or not.
   const pageFonts = typeof document !== 'undefined' && hasText(anim) ? (document.fonts as FontFaceSet & { readonly size: number }) : undefined;
   let fontCount = pageFonts?.size ?? 0;
@@ -288,7 +325,29 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
   const player: YggPlayer = {
     canvas,
     slots: stage?.slots ?? unhostedSlots(anim),
-    ready: loaded,
+    ready: audio ? Promise.all([loaded, audio.ready]).then(() => {}) : loaded,
+    hasAudio: !!audio,
+    get volume() {
+      return volume;
+    },
+    set volume(v) {
+      volume = v;
+      if (!audio) return;
+      audio.volume = v;
+      if (player.playing) audio.wake();
+    },
+    get muted() {
+      return muted;
+    },
+    set muted(m) {
+      muted = m;
+      if (!audio) return;
+      audio.muted = m;
+      if (!m && player.playing) audio.wake();
+    },
+    get soundAllowed() {
+      return audio?.allowed ?? false;
+    },
     speed: options.speed ?? 1,
     direction: options.direction ?? 1,
     loop: options.loop ?? true,
@@ -308,6 +367,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
       if (player.direction < 0 && player.currentFrame <= a + 1e-6) player.currentFrame = b;
       player.playing = true;
       poster = null;
+      audio?.wake();
       lastTime = performance.now();
       rafId = requestAnimationFrame(tick);
     },
@@ -316,6 +376,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
       player.playing = false;
       cancelAnimationFrame(rafId);
       rafId = 0;
+      audio?.sleep();
     },
 
     stop() {
@@ -403,6 +464,8 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
       player.pause();
       observer?.disconnect();
       pageFonts?.removeEventListener?.('loadingdone', fontsArrived);
+      if (audio && typeof document !== 'undefined') document.removeEventListener('visibilitychange', tabHidden);
+      audio?.destroy();
       env.bindings?.dispose();
       clearLayerCache(env);
       store.destroy();
@@ -485,6 +548,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     }
     player.currentFrame = f;
     draw();
+    if (!finished) hear(f);
     player.onFrame?.(f);
     if (finished) {
       player.pause();
@@ -500,7 +564,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
 
   measure();
   if (gpuContent) {
-    player.ready = Promise.all([loaded, connectGpu()]).then(() => {});
+    player.ready = Promise.all([player.ready, connectGpu()]).then(() => {});
   }
   draw();
   if (options.autoplay) player.play();

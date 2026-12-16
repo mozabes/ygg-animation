@@ -4,10 +4,11 @@
  * same however fast the machine is. Nothing is downloaded or installed.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type ServerResponse } from 'node:http';
 import { createRequire } from 'node:module';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findBrowser } from './preview.js';
@@ -33,7 +34,7 @@ const page = (scale: number) => `<!doctype html><meta charset="utf-8">
 const problems = [];
 console.warn = (...a) => problems.push(a.join(' '));
 try {
-  const { createPlayerFromAnimation, decode, parseYgga } = await import('/dist/index.js');
+  const { createPlayerFromAnimation, decode, mixAudio, parseYgga, toWav } = await import('/dist/index.js');
   const bytes = new Uint8Array(await (await fetch('/animation')).arrayBuffer());
   const anim = bytes[0] === 0x7b || bytes[0] === 0x20 || bytes[0] === 0x0a ? parseYgga(new TextDecoder().decode(bytes)) : await decode(bytes);
   const canvas = document.body.appendChild(document.createElement('canvas'));
@@ -41,6 +42,13 @@ try {
   canvas.style.height = anim.height + 'px';
   const player = createPlayerFromAnimation(canvas, anim, { dpr: ${scale}, cache: false, autoplay: false, imageBase: location.origin + '/file/' });
   await player.ready;
+  const sound = await mixAudio(anim, { base: location.origin + '/file/', onWarning: (m) => problems.push(m) });
+  if (sound) {
+    let peak = 0;
+    for (let c = 0; c < sound.numberOfChannels; c++) for (const v of sound.getChannelData(c)) peak = Math.max(peak, Math.abs(v));
+    if (peak > 1) problems.push('the sound is ' + (20 * Math.log10(peak)).toFixed(1) + ' dB too loud and will distort: lower the volume of its audio layers');
+    await fetch('/audio', { method: 'POST', body: toWav(sound) });
+  }
   await fetch('/start', { method: 'POST', body: JSON.stringify({ total: player.outPoint - player.inPoint, fps: anim.frameRate, width: canvas.width, height: canvas.height }) });
   for (let f = player.inPoint, k = 0; f < player.outPoint; f++, k++) {
     player.seek(f);
@@ -70,6 +78,8 @@ export async function renderVideo(file: string, out: string, options: VideoOptio
 
   let ffmpeg: ReturnType<typeof spawn> | null = null;
   let ffmpegDone: Promise<void> | null = null;
+  /** A folder holding the mixed sound, if the file has any. */
+  let soundDir: string | null = null;
   let total = 0;
   let written = 0;
   let finish!: (problems: string[]) => void;
@@ -94,11 +104,18 @@ export async function renderVideo(file: string, out: string, options: VideoOptio
   const server = createServer(async (req, res) => {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]);
     try {
+      if (req.method === 'POST' && path === '/audio') {
+        const wav = await body(req);
+        soundDir = mkdtempSync(join(tmpdir(), 'ygga-'));
+        writeFileSync(join(soundDir, 'sound.wav'), wav);
+        return send(res, 'text/plain', 'ok');
+      }
       if (req.method === 'POST' && path === '/start') {
         const info = JSON.parse((await body(req)).toString());
         total = info.total;
         const filters = [...(grain > 0 ? [`noise=c0s=${grain}:c0f=t+u`] : []), 'scale=trunc(iw/2)*2:trunc(ih/2)*2'];
         ffmpeg = spawn('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(info.fps), '-i', '-',
+          ...(soundDir ? ['-i', join(soundDir, 'sound.wav'), '-c:a', 'aac', '-b:a', '256k'] : []),
           '-vf', filters.join(','), '-c:v', 'libx264', '-preset', 'slow', '-crf', String(crf), ...(grain > 0 || options.keepGrain ? ['-tune', 'grain'] : []),
           '-pix_fmt', 'yuv420p', '-movflags', '+faststart', resolve(out)], { stdio: ['pipe', 'ignore', 'inherit'] });
         ffmpegDone = new Promise<void>((ok, no) => {
@@ -159,5 +176,6 @@ export async function renderVideo(file: string, out: string, options: VideoOptio
     child.kill();
     server.close();
     server.closeAllConnections();
+    if (soundDir) rmSync(soundDir, { recursive: true, force: true });
   }
 }

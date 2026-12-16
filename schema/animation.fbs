@@ -632,6 +632,15 @@ table CameraLayer {
   look_at_z: ScalarValue;
 }
 
+/// A sound. It starts at the layer's `start_time`, is heard between its in and out points, and draws nothing.
+/// A runtime without sound ignores it.
+table AudioLayer {
+  /// Index into `Animation.audio`; -1 for none.
+  audio: int = -1;
+  /// Percent; absent is 100.
+  volume: ScalarValue;
+}
+
 union LayerContent {
   ShapeLayer,
   SolidLayer,
@@ -640,7 +649,8 @@ union LayerContent {
   TextLayer,
   NullLayer,
   SlotLayer,
-  CameraLayer
+  CameraLayer,
+  AudioLayer
 }
 
 table Layer {
@@ -814,6 +824,14 @@ table ImageAsset {
   uri: string;
 }
 
+/// A recording for audio layers (which reference it by index). Embedded or external, like ImageAsset.
+table AudioAsset {
+  id: string;
+  mime: string;
+  data: [ubyte];
+  uri: string;
+}
+
 // ─── Root ───────────────────────────────────────────────────────────
 
 table Animation {
@@ -838,6 +856,7 @@ table Animation {
   /// True when every expression has been sampled into keyframes: the file has no `Expression` tables and
   /// needs no scripting engine.
   expressions_baked: bool = false;
+  audio: [AudioAsset];
 }
 
 /// A named range of the timeline. A marker with `duration` 0 names a single frame.

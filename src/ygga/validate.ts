@@ -4,7 +4,7 @@
  * and keyframes that cannot be evaluated. Paths follow the object shape, like `layers[2].parentIndex`.
  */
 import * as S from '../schema/ygg-animation.js';
-import { cameraOf, hostsSlots, imageOf, precompOf, slotKey, slotOf, textOf } from '../layers.js';
+import { audioOf, cameraOf, hostsSlots, imageOf, precompOf, slotKey, slotOf, textOf } from '../layers.js';
 import type { YggaIssue } from './ygga.js';
 
 export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
@@ -113,6 +113,8 @@ export function validateAnimation(anim: S.AnimationT): YggaIssue[] {
       if (comp.path.startsWith('precomps') && hostsSlots(anim, l) && comp.layers.some((o) => cameraOf(o))) {
         err(`${at}`, `${who}: a precomp with a camera cannot have a slot inside`);
       }
+      const sound = audioOf(l);
+      if (sound && !anim.audio[sound.audio]) err(`${at}.refId`, `${who}: no audio at index ${sound.audio}`);
       const il = imageOf(l);
       if (il && !anim.images[il.image]) err(`${at}.refId`, `${who}: no image at index ${il.image}`);
     });

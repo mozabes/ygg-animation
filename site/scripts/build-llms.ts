@@ -69,6 +69,9 @@ out.push('```ts\n' + [
 ].join('\n') + '\n```\n');
 out.push('Vue: a template per slot name (`<template #card>`). Solid: `slots={{ card: () => <Chart /> }}`. Svelte: `use:ygg` on an element, with children marked `data-slot="card"`. Element: `<ygg-animation><my-chart slot="card"></my-chart></ygg-animation>`, and set its `gpu` property for shaders.\n');
 out.push('Art paints over or under slot content but never filters or samples it, and never blocks the pointer. Without WebGPU a gpu slot stays empty.\n');
+out.push('## Sound\n');
+out.push('An audio layer plays a recording from the file\'s `audio` list, starting at the layer\'s `startTime` (frames) and cut by its in and out points. `volume` is percent and can have keys; override it with `audio.volume`. Browsers block sound until a click: the picture plays on, and calling `player.play()` or setting `player.muted = false` from a click lets the sound join in step. `npx ygga --video` includes it.\n');
+out.push('```json\n"audio": [{ "id": "voice", "mime": "audio/mpeg", "uri": "voice.mp3" }],\n"layers": [{ "type": "audio", "name": "narration", "refId": "voice", "startTime": 30, "volume": 80 }]\n```\n');
 out.push('## Examples (all valid; each plays as written)\n');
 for (const c of catalog) {
   out.push(`### ${c.title}: ${c.shows}\n`);

@@ -4,6 +4,7 @@
 
 import * as flatbuffers from 'flatbuffers';
 
+import { AudioLayer, AudioLayerT } from '../ygg-animation/audio-layer.js';
 import { BlendMode } from '../ygg-animation/blend-mode.js';
 import { CameraLayer, CameraLayerT } from '../ygg-animation/camera-layer.js';
 import { Effect, EffectT } from '../ygg-animation/effect.js';
@@ -450,7 +451,7 @@ unpackTo(_o: LayerT): void {
 export class LayerT implements flatbuffers.IGeneratedObject {
 constructor(
   public contentType: LayerContent = LayerContent.NONE,
-  public content: CameraLayerT|ImageLayerT|NullLayerT|PrecompLayerT|ShapeLayerT|SlotLayerT|SolidLayerT|TextLayerT|null = null,
+  public content: AudioLayerT|CameraLayerT|ImageLayerT|NullLayerT|PrecompLayerT|ShapeLayerT|SlotLayerT|SolidLayerT|TextLayerT|null = null,
   public index: number = 0,
   public uid: number = 0,
   public name: string|Uint8Array|null = null,

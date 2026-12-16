@@ -57,6 +57,8 @@ jobs:
       - run: echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
       - run: npm run build && npm run build:cli
       - run: npm run check:player
+      - run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+      - run: npm run check:audio
       - run: npm run check:bindings
       - run: npm run check:slots
       - name: Serve the harness

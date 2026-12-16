@@ -6,7 +6,7 @@
  *
  * Attributes: `src` (a .yggab, .yggabz or .ygga URL), `autoplay`, `loop` (or `loop="3"`), `speed`,
  * `fit`, `expressions="false"`, `cache`, `marker` (the named range to play, when it plays), `label` (the accessible
- * name), `direction="-1"`, `segment="30 90"`, `image-base`, `subframes="false"`, `dpr`. Properties: all of
+ * name), `direction="-1"`, `volume="0.5"`, `muted`, `segment="30 90"`, `image-base`, `subframes="false"`, `dpr`. Properties: all of
  * those, plus `animation` (an AnimationT in memory), `overrides`, `images`, `imageLoader`, `gpuDevice` and
  * `player` (the underlying YggPlayer, once ready). Methods: `play`, `pause`, `stop`, `seek`,
  * `playMarker`, `read`. Events: `ready`, `loop`, `complete`, `error`. Style it like an `<img>`: it is
@@ -31,7 +31,7 @@ const Base: typeof HTMLElement = typeof HTMLElement === 'undefined' ? (class {} 
 
 export class YggAnimationElement extends Base {
   static get observedAttributes() {
-    return ['src', 'autoplay', 'loop', 'speed', 'fit', 'expressions', 'cache', 'marker', 'label', 'direction', 'segment', 'image-base', 'subframes', 'dpr'];
+    return ['src', 'autoplay', 'loop', 'speed', 'fit', 'expressions', 'cache', 'marker', 'label', 'direction', 'volume', 'muted', 'segment', 'image-base', 'subframes', 'dpr'];
   }
 
   private canvas!: HTMLCanvasElement;
@@ -147,6 +147,21 @@ export class YggAnimationElement extends Base {
   }
   set speed(v: number) {
     this.setAttribute('speed', String(v));
+  }
+
+  /** Loudness of the file's sound, 0 to 1. */
+  get volume(): number {
+    const v = Number(this.getAttribute('volume') ?? 1);
+    return Number.isFinite(v) ? v : 1;
+  }
+  set volume(v: number) {
+    this.setAttribute('volume', String(v));
+  }
+  get muted(): boolean {
+    return this.hasAttribute('muted');
+  }
+  set muted(v: boolean) {
+    this.toggleAttribute('muted', !!v);
   }
 
   get direction(): 1 | -1 {
@@ -310,6 +325,8 @@ export class YggAnimationElement extends Base {
       expressions: this.expressions,
       cache: cache === 'false' ? false : cache === 'fast' ? 'fast' : 'exact',
       direction: this.direction,
+      volume: this.volume,
+      muted: this.muted,
       segment: this.segment ?? undefined,
       subframes: this.subframes,
       dpr: this.dpr ?? undefined,

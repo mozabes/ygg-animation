@@ -8,7 +8,7 @@
  * shape modifiers are dropped; everything the player can draw is carried through.
  */
 import * as flatbuffers from 'flatbuffers';
-import { AnimationT, AnimatedScalarT, AnimatedVectorT, AnimatedColorT, AnimatedPathT, StaticScalarT, StaticVectorT, StaticColorT, StaticPathT, ScalarKeyframeT, VectorKeyframeT, ColorKeyframeT, PathKeyframeT, GradientKeyframeT, BezierHandleT, TransformT, LayerT, ShapeT, GroupShapeT, RectShapeT, EllipseShapeT, PathShapeT, FillShapeT, StrokeShapeT, GradientFillShapeT, GradientStrokeShapeT, TrimShapeT, TransformShapeT, PolystarShapeT, RoundedCornersShapeT, RepeaterShapeT, DashT, MaskT, ZigZagShapeT, OffsetPathShapeT, PuckerBloatShapeT, TwistShapeT, MergePathsShapeT, TextPathT, PrecompT, ImageAssetT, FontT, GlyphT, TextDocumentT, TextAnimatorT, EffectT, EffectControlT, ExpressionT, FilterT, FilterItem, GaussianBlurFilterT, DropShadowFilterT } from '../schema/ygg-animation.js';
+import { AnimationT, AnimatedScalarT, AnimatedVectorT, AnimatedColorT, AnimatedPathT, StaticScalarT, StaticVectorT, StaticColorT, StaticPathT, ScalarKeyframeT, VectorKeyframeT, ColorKeyframeT, PathKeyframeT, GradientKeyframeT, BezierHandleT, TransformT, LayerT, ShapeT, GroupShapeT, RectShapeT, EllipseShapeT, PathShapeT, FillShapeT, StrokeShapeT, GradientFillShapeT, GradientStrokeShapeT, TrimShapeT, TransformShapeT, PolystarShapeT, RoundedCornersShapeT, RepeaterShapeT, DashT, MaskT, ZigZagShapeT, OffsetPathShapeT, PuckerBloatShapeT, TwistShapeT, MergePathsShapeT, TextPathT, PrecompT, AudioAssetT, AudioLayerT, ImageAssetT, FontT, GlyphT, TextDocumentT, TextAnimatorT, EffectT, EffectControlT, ExpressionT, FilterT, FilterItem, GaussianBlurFilterT, DropShadowFilterT } from '../schema/ygg-animation.js';
 import {
   LayerContent,
   ShapeLayerT,
@@ -110,7 +110,7 @@ interface LottieLayer {
 
 export interface ConvertOptions {
   /**
-   * Supplies the bytes of an image that isn't embedded in the JSON (`u` + `p`), to embed them in
+   * Supplies the bytes of an image or sound that isn't embedded in the JSON (`u` + `p`), to embed them in
    * the file. Without it the file keeps the reference (`ImageAsset.uri`) and the player loads the
    * image at run time (see `PlayerOptions.imageBase`).
    */
@@ -678,7 +678,7 @@ function convertMask(m: any): MaskT | null {
 // ─── Layers ────────────────────────────────────────────────────────────
 
 /** Where each asset id sits in the animation's `precomps` and `images`: layers refer to them by index. */
-let assetIndex = { precomp: new Map<string, number>(), image: new Map<string, number>() };
+let assetIndex = { precomp: new Map<string, number>(), image: new Map<string, number>(), audio: new Map<string, number>() };
 
 const EFFECT_KINDS = new Set([0, 1, 2, 3, 4, 7, 10]); // 10: layer control (the value is a layer index)
 
@@ -785,6 +785,7 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions, above?: LottieLayer)
     for (const a of l.t?.a ?? []) for (const k of ['bl', 'fh', 'fs', 'fb']) if (a.a?.[k]) opts.onUnsupported?.(`text animator property ${k}`);
   }
   if (!DRAWN_LAYERS.has(l.ty)) opts.onUnsupported?.(`${OTHER_LAYERS[l.ty] ?? `layer type ${l.ty}`} layer "${l.nm ?? l.ind ?? ''}"`);
+  if (l.ty === 6 && !assetIndex.audio.has(String(l.refId))) opts.onUnsupported?.(`audio layer "${l.nm ?? l.ind ?? ''}" (the file does not have its recording)`);
   if (((l as any).sy ?? []).length) opts.onUnsupported?.(`layer styles on "${l.nm ?? l.ind ?? ''}"`);
   const expressions: ExpressionT[] = [];
   sink = expressions;
@@ -796,6 +797,7 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions, above?: LottieLayer)
     note('transform.', 'rotationY', l.ks?.ry);
   }
   note('', 'timeRemap', l.tm);
+  if (l.ty === 6 && assetIndex.audio.has(String(l.refId))) note('', 'audio.volume', (l as any).au?.lv);
   const masks: MaskT[] = [];
   (l.masksProperties ?? []).forEach((m: any) => {
     const c = convertMask(m);
@@ -841,8 +843,8 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions, above?: LottieLayer)
 }
 
 /** Lottie layer types that convert. Others are reported and become nulls, so layers parented to them still move. */
-const DRAWN_LAYERS = new Set([0, 1, 2, 3, 4, 5, 13]);
-const OTHER_LAYERS: Record<number, string> = { 6: 'audio', 7: 'video placeholder', 8: 'image sequence', 9: 'video', 10: 'image placeholder', 11: 'guide', 12: 'adjustment', 14: 'light', 15: 'data' };
+const DRAWN_LAYERS = new Set([0, 1, 2, 3, 4, 5, 6, 13]);
+const OTHER_LAYERS: Record<number, string> = { 7: 'video placeholder', 8: 'image sequence', 9: 'video', 10: 'image placeholder', 11: 'guide', 12: 'adjustment', 14: 'light', 15: 'data' };
 
 /** The layer's type and the fields only that type has. */
 function layerContent(l: LottieLayer, tm: { type: ScalarValue; value: any } | null, shapes?: ShapeT[]): { contentType: LayerContent; content: LayerT['content'] } {
@@ -853,6 +855,12 @@ function layerContent(l: LottieLayer, tm: { type: ScalarValue; value: any } | nu
       return { contentType: LayerContent.SolidLayer, content: new SolidLayerT(l.sw ?? 0, l.sh ?? 0, hexToRgba(l.sc)) };
     case 2:
       return { contentType: LayerContent.ImageLayer, content: new ImageLayerT(assetIndex.image.get(String(l.refId)) ?? -1) };
+    case 6: {
+      const audio = assetIndex.audio.get(String(l.refId));
+      if (audio === undefined) return { contentType: LayerContent.NullLayer, content: new NullLayerT() };
+      const volume = scalarOrNone((l as any).au?.lv, 100);
+      return { contentType: LayerContent.AudioLayer, content: new AudioLayerT(audio, volume.type, volume.value) };
+    }
     case 0:
       return {
         contentType: LayerContent.PrecompLayer,
@@ -1021,7 +1029,18 @@ function decodeDataUri(uri: string): { mime: string; data: Uint8Array } | null {
 
 function mimeFromName(name: string): string {
   const ext = name.toLowerCase().split('.').pop();
-  return ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : ext === 'svg' ? 'image/svg+xml' : 'application/octet-stream';
+  return ext === 'png' ? 'image/png' : ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : ext === 'svg' ? 'image/svg+xml' : ext === 'mp3' ? 'audio/mpeg' : ext === 'wav' ? 'audio/wav' : ext === 'm4a' || ext === 'aac' ? 'audio/mp4' : ext === 'ogg' || ext === 'opus' ? 'audio/ogg' : 'application/octet-stream';
+}
+
+function convertAudio(a: LottieAsset, opts: ConvertOptions): AudioAssetT | null {
+  if (!a.p) return null;
+  if (a.e === 1 || a.p.startsWith('data:')) {
+    const found = decodeDataUri(a.p);
+    if (!found) opts.onUnsupported?.(`audio "${a.id}" (unreadable data URI)`);
+    return found && new AudioAssetT(a.id, found.mime, found.data as unknown as number[]);
+  }
+  const data = opts.resolveImage?.(a.u ?? '', a.p);
+  return new AudioAssetT(a.id, mimeFromName(a.p), (data ?? []) as unknown as number[], data?.length ? null : `${a.u ?? ''}${a.p}`);
 }
 
 function convertImage(a: LottieAsset, opts: ConvertOptions): ImageAssetT | null {
@@ -1100,11 +1119,15 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
   if (!Array.isArray(source?.layers)) throw new Error('This is not a Lottie animation: it has no "layers" list');
   const json = upgradeLegacy(source);
   const assets = json.assets ?? [];
-  const images = assets.filter((a) => !Array.isArray(a.layers)).map((a) => convertImage(a, opts)).filter((i): i is ImageAssetT => i !== null);
+  // Nothing on an asset says it is sound: only that an audio layer plays it.
+  const heard = new Set([json.layers, ...assets.map((a) => a.layers ?? [])].flat().filter((l) => l.ty === 6).map((l) => String(l.refId)));
+  const audio = assets.filter((a) => heard.has(String(a.id))).map((a) => convertAudio(a, opts)).filter((a): a is AudioAssetT => a !== null);
+  const images = assets.filter((a) => !Array.isArray(a.layers) && !heard.has(String(a.id))).map((a) => convertImage(a, opts)).filter((i): i is ImageAssetT => i !== null);
   const precompAssets = assets.filter((a) => Array.isArray(a.layers));
   assetIndex = {
     precomp: new Map(precompAssets.map((a, i) => [String(a.id), i])),
     image: new Map(images.map((im, i) => [String(im.id), i])),
+    audio: new Map(audio.map((a, i) => [String(a.id), i])),
   };
   return finalizeAnimation(quantizePaths(make(AnimationT, {
     version: json.v ?? '0.0.0',
@@ -1117,6 +1140,7 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
     layers: json.layers.map((l, i, all) => convertLayer(l, opts, all[i - 1])),
     precomps: precompAssets.map((a) => new PrecompT(a.id, a.layers!.map((l, i, all) => convertLayer(l, opts, all[i - 1])))),
     images,
+    audio,
     fonts: convertFonts(json),
     glyphs: convertGlyphs(json, opts),
     markers: (json.markers ?? []).map((m) => make(MarkerT, { name: m.cm ?? '', time: m.tm ?? 0, duration: m.dr ?? 0 })),
@@ -1126,6 +1150,13 @@ export function convertLottie(source: LottieAnimation, opts: ConvertOptions = {}
 /** Pack an object tree into .yggab bytes. */
 export function packAnimation(anim: AnimationT): Uint8Array {
   installPathCodec();
+  if (!anim.audio?.length) return pack(anim, () => 0); // a silent file carries nothing for it
+  return pack(anim);
+}
+
+const audioVector = Animation.createAudioVector;
+function pack(anim: AnimationT, vector = audioVector): Uint8Array {
+  Animation.createAudioVector = vector;
   const builder = new flatbuffers.Builder(1024);
   const offset = anim.pack(builder);
   Animation.finishAnimationBuffer(builder, offset);

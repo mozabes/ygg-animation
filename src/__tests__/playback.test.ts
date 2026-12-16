@@ -195,6 +195,13 @@ describe('controller', () => {
     expect([going.playing, going.currentFrame]).toEqual([true, 12]);
   });
 
+  it('volume and muted reach the player, and follow changes', async () => {
+    const { c, update } = await control({ volume: 0.4, muted: true });
+    expect([c.player!.volume, c.player!.muted, c.player!.hasAudio]).toEqual([0.4, true, false]);
+    update({ volume: 0.9, muted: false });
+    expect([c.player!.volume, c.player!.muted]).toEqual([0.9, false]);
+  });
+
   it('a marker is the range to play, not a reason to play', async () => {
     const still = (await control({ marker: 'mid' })).c.player!;
     expect([still.playing, still.currentFrame, still.totalFrames]).toEqual([false, 10, 20]);

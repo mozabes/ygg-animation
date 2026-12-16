@@ -8,6 +8,8 @@ export { AnimatedPath, AnimatedPathT } from './ygg-animation/animated-path.js';
 export { AnimatedScalar, AnimatedScalarT } from './ygg-animation/animated-scalar.js';
 export { AnimatedVector, AnimatedVectorT } from './ygg-animation/animated-vector.js';
 export { Animation, AnimationT } from './ygg-animation/animation.js';
+export { AudioAsset, AudioAssetT } from './ygg-animation/audio-asset.js';
+export { AudioLayer, AudioLayerT } from './ygg-animation/audio-layer.js';
 export { BezierHandle, BezierHandleT } from './ygg-animation/bezier-handle.js';
 export { BlendMode } from './ygg-animation/blend-mode.js';
 export { BlurDimensions } from './ygg-animation/blur-dimensions.js';

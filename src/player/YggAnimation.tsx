@@ -30,7 +30,7 @@ const NONE: readonly PlayerSlot[] = [];
  */
 export const YggAnimation = forwardRef<YggAnimationHandle, YggAnimationProps>(function YggAnimation(props, ref) {
   const {
-    src, animation, autoplay, loop, speed, direction, segment, marker, fit, subframes, expressions, cache, dpr,
+    src, animation, autoplay, loop, speed, volume, muted, direction, segment, marker, fit, subframes, expressions, cache, dpr,
     overrides, images, imageBase, imageLoader, gpu, gpuDevice, onGpuError,
     onReady, onLoop, onComplete, onFrame, onError,
     label, style, slots, ...rest
@@ -42,7 +42,7 @@ export const YggAnimation = forwardRef<YggAnimationHandle, YggAnimationProps>(fu
   const [slotted] = useState(() => slots !== undefined || gpu != null);
 
   const options: YggControllerOptions = {
-    src, animation, autoplay, loop, speed, direction, segment, marker, fit, subframes, expressions, cache, dpr,
+    src, animation, autoplay, loop, speed, volume, muted, direction, segment, marker, fit, subframes, expressions, cache, dpr,
     overrides, images, imageBase, imageLoader, gpu, gpuDevice, onGpuError,
     onReady, onLoop, onComplete, onFrame, onError, onSlots: setBoxes,
   };
