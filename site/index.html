@@ -9,7 +9,7 @@
     <script>
       try {
         const theme = localStorage.getItem('ygg-animation-theme');
-        if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+        if (theme === 'light' || theme === 'dark') document.documentElement.classList.add(`ygg-theme-${theme}`);
       } catch {}
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />

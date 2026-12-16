@@ -1,3 +1,4 @@
+import { Badge, Container, Eyebrow, Heading, SimpleTable, Text } from '@mozabes/ygg-ui';
 import { Ruler } from '../components/Ruler';
 
 const NOW = [
@@ -36,22 +37,22 @@ const LATER = [
 
 function List({ items, badge }: { items: string[][]; badge: 'live' | 'soon' | '' }) {
   return (
-    <div className="table-wrap"><table><tbody>
+    <SimpleTable><tbody>
       {items.map(([t, d, label]) => (
         <tr key={t}>
-          <td className="item">{t}{badge && <div className="status"><span className={`badge ${badge}`}>{label ?? (badge === 'live' ? 'shipped' : 'planned')}</span></div>}</td>
+          <td className="item">{t}{badge && <div className="status"><Badge variant={badge === 'live' ? 'primary' : 'neutral'}>{label ?? (badge === 'live' ? 'shipped' : 'planned')}</Badge></div>}</td>
           <td>{d}</td>
         </tr>
       ))}
-    </tbody></table></div>
+    </tbody></SimpleTable>
   );
 }
 
 export function Roadmap() {
   return (
-    <div className="container prose" style={{ maxWidth: 900, paddingTop: 64 }}>
-      <p className="eyebrow"><i /> Roadmap</p>
-      <h1>What's here, what's next.</h1>
+    <Container size="custom" className="prose" style={{ maxWidth: 900, paddingTop: 64 }}>
+      <Eyebrow className="eyebrow">Roadmap</Eyebrow>
+      <Heading level={1}>What's here, what's next.</Heading>
       <p className="lede">Where the project is, and where it is going.</p>
       <Ruler label="Now" />
       <List items={NOW} badge="live" />
@@ -59,7 +60,7 @@ export function Roadmap() {
       <List items={NEXT} badge="soon" />
       <Ruler label="Later: runtimes everywhere" from={24} />
       <List items={LATER} badge="soon" />
-      <p className="note">The goal behind all of it: a format and a runtime that an agent can pick up and use well, on any platform, with documentation and examples that are tested rather than aspirational.</p>
-    </div>
+      <Text size="small" tone="faint" className="note">The goal behind all of it: a format and a runtime that an agent can pick up and use well, on any platform, with documentation and examples that are tested rather than aspirational.</Text>
+    </Container>
   );
 }

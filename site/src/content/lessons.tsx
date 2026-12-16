@@ -1,5 +1,5 @@
 import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Heading, Link, Range, SimpleTable, Tabs, Text } from '@mozabes/ygg-ui';
 import { parseYgga } from 'ygg-animation';
 import { Anim } from '../components/Anim';
 import { Callout } from '../components/Callout';
@@ -85,19 +85,15 @@ import 'ygg-animation/element';
 };
 
 function FrameworkTabs() {
-  const names = Object.keys(FRAMEWORKS);
-  const [tab, setTab] = useState(names[0]);
   return (
-    <div>
-      <div className="tabs" role="tablist">
-        {names.map((n) => <button key={n} role="tab" aria-selected={tab === n} onClick={() => setTab(n)}>{n}</button>)}
-      </div>
-      <Code lang={FRAMEWORKS[tab].lang} code={FRAMEWORKS[tab].code} />
-    </div>
+    <Tabs
+      label="Framework"
+      tabs={Object.entries(FRAMEWORKS).map(([name, { lang, code }]) => ({ value: name, label: name, content: <Code lang={lang} code={code} /> }))}
+    />
   );
 }
 
-/** The element itself, live on this page (React 18: attributes, as strings). */
+/** The element itself, live on this page . */
 function ElementDemo() {
   const ref = useRef<HTMLElement>(null);
   const [speed, setSpeed] = useState(1);
@@ -109,11 +105,8 @@ function ElementDemo() {
   }, [speed]);
   return (
     <div style={{ display: 'grid', gap: 12, maxWidth: 320, margin: '1.5em 0' }}>
-      {createElement('ygg-animation', { ref, src: orbitsUrl, autoplay: '', loop: '', label: 'Planets and moons orbiting a sun', style: { width: 320 } })}
-      <label className="mono" style={{ fontSize: '0.8rem' }}>
-        speed {speed.toFixed(1)}×
-        <input type="range" min="0" max="3" step="0.1" value={speed} onChange={(e) => setSpeed(Number(e.target.value))} style={{ width: '100%' }} aria-label="Playback speed" />
-      </label>
+      {createElement('ygg-animation', { ref, src: orbitsUrl, autoplay: true, loop: true, label: 'Planets and moons orbiting a sun', style: { width: 320 } })}
+      <Range label="Speed" showValue min={0} max={3} step={0.1} value={speed} format={(v) => `${v.toFixed(1)}×`} onChange={(e) => setSpeed(Number(e.target.value))} />
     </div>
   );
 }
@@ -144,10 +137,10 @@ function Knobs() {
         <Anim anim={anim} overrides={overrides} controls={false} paused label="Planet and moon orbiting a sun, driven by sliders" />
       </div>
       <div className="knobs">
-        <label className="knob">sun rotation<input type="range" min={0} max={360} value={spin} onChange={(e) => setSpin(+e.target.value)} /><output>{spin}°</output></label>
-        <label className="knob">planet reach<input type="range" min={20} max={80} value={reach} onChange={(e) => setReach(+e.target.value)} /><output>{reach}</output></label>
-        <label className="knob">moon hue<input type="range" min={0} max={360} value={hue} onChange={(e) => setHue(+e.target.value)} /><output>{hue}</output></label>
-        <p className="note">The planet and moon still follow the sun-pivot (parenting), so turning one slider moves everything attached to it.</p>
+        <Range label="Sun rotation" showValue min={0} max={360} value={spin} format={(v) => `${v}°`} onChange={(e) => setSpin(+e.target.value)} />
+        <Range label="Planet reach" showValue min={20} max={80} value={reach} onChange={(e) => setReach(+e.target.value)} />
+        <Range label="Moon hue" showValue min={0} max={360} value={hue} onChange={(e) => setHue(+e.target.value)} />
+        <Text size="small" tone="faint" className="note">The planet and moon still follow the sun-pivot (parenting), so turning one slider moves everything attached to it.</Text>
       </div>
     </div>
   );
@@ -162,12 +155,12 @@ export const lessons: Lesson[] = [
     body: () => (
       <>
         <p className="lede">An animation file is a recipe: a list of things to draw, and how each one changes over time. The player follows the recipe, one picture at a time.</p>
-        <h2>Pictures per second</h2>
+        <Heading level={2}>Pictures per second</Heading>
         <p>A film is a stack of still pictures shown quickly. Each picture is a <b>frame</b>. How many show per second is the <b>frame rate</b>: <code>frameRate: 30</code> means thirty a second, so <code>outPoint: 60</code> is a two-second animation.</p>
         <p>Frames are just counted from 0. Everything in the file that mentions time ("at frame 30, be over here") uses these counts, not seconds.</p>
-        <h2>The canvas</h2>
+        <Heading level={2}>The canvas</Heading>
         <p><code>width</code> and <code>height</code> are the size of the picture in pixels, <em>before</em> it is scaled to fit wherever it is shown. Drawing at 200×200 and showing at 800×800 stays sharp, because this is vector art: shapes described by math, not a grid of pixels.</p>
-        <h2>Layers</h2>
+        <Heading level={2}>Layers</Heading>
         <p>A layer is one thing on the canvas: a shape, a picture, a solid color, a group of other layers. Layers stack like sheets of glass. <b>The first layer in the list is on top.</b></p>
         <p>Here is the smallest useful animation: one layer, holding one circle, with <b>position</b> changing between three moments. Edit anything. Break it on purpose; the error appears under the text and the last good version keeps playing.</p>
         <P name="first-ball" label="A red ball sliding right and back" />
@@ -175,7 +168,7 @@ export const lessons: Lesson[] = [
           <p>Change <code>"color"</code> to <code>"#2748d6"</code>. Change the second keyframe's <code>t</code> from 30 to 15 and watch the ball speed up on the way out. Try deleting a comma.</p>
         </Callout>
         <Callout kind="agent">
-          <p>A <code>.ygga</code> file is JSON. Required at the top level: <code>width</code>, <code>height</code>, <code>outPoint</code> (frames). <code>frameRate</code> defaults to 30. A layer with no <code>outPoint</code> lasts as long as the animation. See the <Link to="/agents/reference">reference</Link>.</p>
+          <p>A <code>.ygga</code> file is JSON. Required at the top level: <code>width</code>, <code>height</code>, <code>outPoint</code> (frames). <code>frameRate</code> defaults to 30. A layer with no <code>outPoint</code> lasts as long as the animation. See the <Link href="/agents/reference">reference</Link>.</p>
         </Callout>
       </>
     ),
@@ -188,16 +181,16 @@ export const lessons: Lesson[] = [
     body: () => (
       <>
         <p className="lede">A shape is an outline. On its own it draws nothing. To see it, you add paint: a <b>fill</b> colors the inside, a <b>stroke</b> draws along the edge.</p>
-        <h2>Outlines</h2>
+        <Heading level={2}>Outlines</Heading>
         <ul>
           <li><code>rect</code>: a rectangle with a <code>size</code> and optional <code>roundness</code> for soft corners.</li>
           <li><code>ellipse</code>: a circle or oval, by <code>size</code>.</li>
           <li><code>polystar</code>: a star (<code>starType: "star"</code>) or a regular polygon, with <code>points</code> and radii.</li>
-          <li><code>path</code>: any outline, point by point. <Link to="/learn/paths">Its own lesson</Link>.</li>
+          <li><code>path</code>: any outline, point by point. <Link href="/learn/paths">Its own lesson</Link>.</li>
         </ul>
-        <h2>Paint</h2>
+        <Heading level={2}>Paint</Heading>
         <p>A <code>fill</code> and <code>stroke</code> apply to the shapes <b>above them</b> in the same list. That sounds backwards until you see it: the list reads "here is a circle, and here is how to paint it".</p>
-        <h2>Groups</h2>
+        <Heading level={2}>Groups</Heading>
         <p>A <code>group</code> bundles shapes with their paint, and gives the bundle its own position, rotation and scale. Below, four groups on one layer: each sits in its own corner, and each is painted differently. Rounded corners, stroke joins and a star all come from a few fields.</p>
         <P name="shapes" label="A blue rounded square, a red oval, a yellow star and an outlined triangle" />
         <Callout kind="trap">
@@ -224,7 +217,7 @@ export const lessons: Lesson[] = [
           <li><b>opacity</b>: 0 to 100.</li>
           <li><b>anchor</b> <code>[x, y]</code>: the point <em>on the layer</em> that rotation and scaling happen around, and that <code>position</code> places.</li>
         </ul>
-        <h2>The anchor</h2>
+        <Heading level={2}>The anchor</Heading>
         <p>A door swings around its hinge, not its middle. The anchor is the hinge. In the demo, both bars rotate by the same keyframes. The blue one has the default anchor (its own center). The red one has <code>anchor: [-40, 0]</code>, which is the left end of an 80-pixel bar.</p>
         <P name="anchor" label="Two bars rotating: one around its middle, one around its left end" />
         <Callout kind="trap">
@@ -245,7 +238,7 @@ export const lessons: Lesson[] = [
       <>
         <p className="lede">You never write every frame. You write a few <b>keyframes</b>: "at frame 0, be here. At frame 30, be there." The player fills in everything between.</p>
         <p>A keyframe is <code>{'{ "t": frame, "v": value }'}</code>. Any value can be animated: numbers, positions, colors, even paths.</p>
-        <h2>Easing: the feel between the keys</h2>
+        <Heading level={2}>Easing: the feel between the keys</Heading>
         <p>Without help, the in-between is a straight line: constant speed, which looks robotic. <b>Easing</b> changes the speed. Put <code>ease</code> on a keyframe to shape the journey <em>to the next one</em>:</p>
         <ul>
           <li><code>linear</code>: constant speed.</li>
@@ -334,7 +327,7 @@ export const lessons: Lesson[] = [
         <p className="lede">A <b>mask</b> is a cut-out. Draw a path on a layer; only the part of the layer inside the path stays visible.</p>
         <p>The mask belongs to the layer it is on and affects only that layer. Below, a layer of three stripes is masked by a circle. The mask's <code>expansion</code> grows the cutout outward by that many pixels, so it breathes.</p>
         <P name="masks" label="Stripes seen through a breathing circular mask" rows={22} />
-        <h3>Mask modes</h3>
+        <Heading level={3}>Mask modes</Heading>
         <ul>
           <li><code>add</code>: show what is inside this mask (the default).</li>
           <li><code>subtract</code>: hide what is inside, show the rest.</li>
@@ -344,7 +337,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p><code>masks: [{'{ path, mode, inverted, opacity, expansion }'}]</code>. <code>path</code> is a path value in the layer's own coordinates (the layer's anchor and transform apply). <code>feather: [x, y]</code> softens the edge.</p>
         </Callout>
-        <h2>Feather: a soft edge</h2>
+        <Heading level={2}>Feather: a soft edge</Heading>
         <p><code>feather</code> blurs the mask's edge, in pixels, centred on the outline.</p>
         <P name="feather" label="A circle of blue whose edge softens and sharpens" rows={16} />
         <Callout kind="trap" title="How far to trust feather">
@@ -364,7 +357,7 @@ export const lessons: Lesson[] = [
         <p>The difference, in one line: <b>a mask is a path drawn on a layer; a matte is a whole layer used as a mask.</b> Use a matte when the stencil is itself an animated shape, text, or a picture.</p>
         <p>Two pieces: the stencil layer says <code>"isMatteSource": true</code> (it is no longer drawn itself), and the layer below it says <code>"matteType": "alpha"</code>. Here the stripes slide while the star stays put:</p>
         <P name="mattes" label="Sliding stripes seen through a star-shaped matte" rows={22} />
-        <h3>Matte types</h3>
+        <Heading level={3}>Matte types</Heading>
         <ul>
           <li><code>alpha</code>: show where the stencil is opaque.</li>
           <li><code>invertedAlpha</code>: show where the stencil is <em>not</em>.</li>
@@ -452,7 +445,7 @@ export const lessons: Lesson[] = [
       <>
         <p className="lede">A <b>modifier</b> reshapes the paths above it before they are painted. So the order in the list is shape, modifier, paint.</p>
         <P name="shapers" label="Four shapes: one zig zagging, one growing, one puckering and bloating, one twisting" rows={20} />
-        <div className="table-wrap"><table>
+        <SimpleTable>
           <thead><tr><th>Type</th><th>Does</th><th>Checked against lottie-web</th></tr></thead>
           <tbody>
             <tr><td><code>zigZag</code></td><td><code>ridges</code> points per segment, <code>size</code> high; <code>corner</code> or <code>smooth</code></td><td>pixel comparison</td></tr>
@@ -460,7 +453,7 @@ export const lessons: Lesson[] = [
             <tr><td><code>puckerBloat</code></td><td>positive bloats into petals, negative puckers into points</td><td>pixel comparison</td></tr>
             <tr><td><code>twist</code></td><td>turns by <code>angle</code> at <code>center</code>, less further out</td><td>no: lottie-web has none, and it is not checked against After Effects</td></tr>
           </tbody>
-        </table></div>
+        </SimpleTable>
         <Callout kind="trap" title="Not in the Rust runtime yet">
           <p>The Rust runtime refuses files that use these, merge paths, mask feather, box text or text on a path, and says why, instead of drawing them wrong.</p>
         </Callout>
@@ -497,10 +490,10 @@ export const lessons: Lesson[] = [
     body: () => (
       <>
         <p className="lede">Text normally starts at a point and runs on. Give it a box and it wraps; give it a path and it follows.</p>
-        <h2>Box text</h2>
+        <Heading level={2}>Box text</Heading>
         <p>A document with <code>boxSize</code> and <code>boxPosition</code> (its top left corner) breaks lines at spaces to fit the width. <code>justify</code> aligns within the box.</p>
         <P name="box-text" label="A paragraph wrapped inside a box" rows={16} />
-        <h2>Text on a path</h2>
+        <Heading level={2}>Text on a path</Heading>
         <p>A text layer's <code>path</code> names one of its own masks. Set that mask's mode to <code>none</code> so it guides the text without cutting it.</p>
         <Code lang="json" code={`{
   "type": "text",
@@ -579,8 +572,8 @@ export const lessons: Lesson[] = [
         <p>Pick yours:</p>
         <FrameworkTabs />
         <p>The tag and the Vue, Svelte and Solid bindings run on the same controller, so the settings below mean the same in each. In the bindings they are props or options with the same names, and you give <code>overrides</code> or an in-memory <code>animation</code> the same way.</p>
-        <h2>What you can set</h2>
-        <div className="table-wrap"><table>
+        <Heading level={2}>What you can set</Heading>
+        <SimpleTable>
           <thead><tr><th>Setting</th><th>Does</th></tr></thead>
           <tbody>
             <tr><td><code>src</code></td><td>The file: <code>.yggab</code>, <code>.yggabz</code> or <code>.ygga</code>. A file that is not an animation is an <code>error</code> event with a message.</td></tr>
@@ -592,7 +585,7 @@ export const lessons: Lesson[] = [
             <tr><td><code>expressions</code>, <code>cache</code></td><td><code>expressions="false"</code> plays keyframes only; <code>cache</code> (how to honour <code>ygga --optimize</code> marks) is <code>exact</code>, <code>fast</code> or <code>false</code>.</td></tr>
             <tr><td><code>label</code></td><td>The accessible name. Without one the canvas is silent to screen readers.</td></tr>
           </tbody>
-        </table></div>
+        </SimpleTable>
         <p>From script, on the element: the properties <code>animation</code> (an animation already in memory), <code>overrides</code> (as in the last lesson), <code>player</code> and <code>ready</code>; the methods <code>play()</code>, <code>pause()</code>, <code>stop()</code>, <code>seek(frame)</code>, <code>playMarker(name)</code> and <code>read(layer, path)</code>; the events <code>ready</code>, <code>loop</code>, <code>complete</code> and <code>error</code>. It pauses itself while scrolled out of view, and the canvas is <code>::part(canvas)</code> if you need to style it.</p>
         <Callout kind="agent">
           <p>Every import is safe on a server. Vue: <code>YggAnimation</code> emits <code>ready</code>, <code>loop</code>, <code>complete</code>, <code>frame</code>, <code>error</code>; a template ref has the methods. Svelte: <code>use:ygg</code> takes <code>onReady</code>, <code>onLoop</code>, <code>onComplete</code>, <code>onFrame</code>, <code>onError</code> and <code>onController</code>; pass a new object to change anything. Solid 2: the same callbacks as props. <code>loop</code> is off unless you set it.</p>
@@ -608,19 +601,19 @@ export const lessons: Lesson[] = [
     body: () => (
       <>
         <p className="lede">An animation that stutters is worse than none. The player does a few things to stay smooth, and you can help it.</p>
-        <h2>Static layers are drawn once</h2>
+        <Heading level={2}>Static layers are drawn once</Heading>
         <p>Often most of a scene doesn't move: a background, a logo, a frame. The player works out which layers are static, and, using a cost model tuned offline on real hardware (nothing is measured while it plays), decides whether it's cheaper to redraw them or to keep a picture of them and reuse it. A background that never changes costs almost nothing after the first frame.</p>
-        <h2>Expressions can be baked</h2>
+        <Heading level={2}>Expressions can be baked</Heading>
         <p>Expressions are flexible but run code every frame. Run <code>npx ygga --bake anim.ygga</code> and each one is sampled into plain keyframes: slightly bigger file, zero code at runtime. Run live, the expression-heavy files we benchmark take about the same frame time as lottie-web's.</p>
-        <h2>Three file formats</h2>
-        <div className="table-wrap"><table>
+        <Heading level={2}>Three file formats</Heading>
+        <SimpleTable>
           <thead><tr><th>Format</th><th>What it is</th><th>Use it for</th></tr></thead>
           <tbody>
             <tr><td><code>.ygga</code></td><td>text, written and read by people and agents</td><td>authoring, reviewing diffs, sharing</td></tr>
             <tr><td><code>.yggab</code></td><td>compact binary (FlatBuffers)</td><td>shipping; about a quarter of the equivalent Lottie JSON's bytes before compression</td></tr>
             <tr><td><code>.yggabz</code></td><td>the binary, gzipped</td><td>serving over a network; across a set of real files, about half the size of the equivalent <code>.lottie</code> (under half on the largest files, a few KB larger on the smallest)</td></tr>
           </tbody>
-        </table></div>
+        </SimpleTable>
         <Callout kind="agent">
           <p>Author in <code>.ygga</code>, ship <code>.yggab</code>. <code>npx ygga --check file.ygga</code> validates; <code>npx ygga file.ygga</code> builds the binary; <code>npx ygga --text file.yggab</code> goes back; <code>npx ygga --optimize file.yggab</code> marks still layers to cache. Player options: <code>cache</code> (<code>'exact'</code> default, <code>'fast'</code>, <code>false</code>), <code>subframes</code>, <code>dpr</code>.</p>
         </Callout>
@@ -637,21 +630,21 @@ export const lessons: Lesson[] = [
         <p className="lede">An animation can hold more than vector art. Leave a place in the stack for a real component, another for a WebGPU shader, and keep drawing above and below them.</p>
         <MixDemo />
         <p>That is one <code>.ygga</code> file: a background, a floor and a ring, a slot for the card, a GPU slot for the shader, a dot in front, and a camera. The card is ordinary React; the file only says where it goes.</p>
-        <h2>Three kinds of content</h2>
-        <div className="table-wrap"><table>
+        <Heading level={2}>Three kinds of content</Heading>
+        <SimpleTable>
           <thead><tr><th>Kind</th><th>Who draws it</th><th>What the camera does to it</th></tr></thead>
           <tbody>
             <tr><td>Vector layers</td><td>the player, on 2D canvases</td><td>warps each tilted layer into perspective</td></tr>
             <tr><td>Element slot</td><td>the browser: your components</td><td>places the box with a CSS 3D transform; it stays interactive</td></tr>
             <tr><td>GPU slot</td><td>your WebGPU code</td><td>hands your shader the same view and projection</td></tr>
           </tbody>
-        </table></div>
-        <h2>The stack</h2>
+        </SimpleTable>
+        <Heading level={2}>The stack</Heading>
         <p>List order is paint order, top first, as for any layers. With 3D layers next to each other, depth decides instead, and your content trades places with the art as the camera goes round.</p>
         <p>The pieces stay separate surfaces. Art can paint over your component, but cannot blur, tint or sample it, and a shader cannot read what is under it.</p>
-        <h2>What it costs</h2>
+        <Heading level={2}>What it costs</Heading>
         <p>A file with no slots and no 3D layers starts no WebGL or WebGPU and plays on one canvas. With slots, the player adds at most one canvas below, between and above them.</p>
-        <p><Link to="/learn/three-d">Cameras and depth →</Link>{' · '}<Link to="/learn/slots">Components →</Link>{' · '}<Link to="/learn/gpu-slots">Shaders →</Link></p>
+        <p><Link href="/learn/three-d">Cameras and depth →</Link>{' · '}<Link href="/learn/slots">Components →</Link>{' · '}<Link href="/learn/gpu-slots">Shaders →</Link></p>
       </>
     ),
   },
@@ -664,11 +657,11 @@ export const lessons: Lesson[] = [
       <>
         <p className="lede">Layers are flat sheets. Give them depth and a camera, and the sheets can stand at different distances, tilt, and pass each other.</p>
         <P name="camera" label="Three shapes and a floor, seen by a camera that swings from side to side" rows={26} />
-        <h2>Depth is opt-in</h2>
+        <Heading level={2}>Depth is opt-in</Heading>
         <p>A layer with <code>"threeD": true</code> takes <code>positionZ</code>, <code>rotationX</code> and <code>rotationY</code>. Positive z is away from you. Layers without it stay flat on the screen, like the red frame above: right for titles and controls.</p>
-        <h2>The camera is a layer</h2>
+        <Heading level={2}>The camera is a layer</Heading>
         <p>A <code>camera</code> layer sits at its position and looks forward, or at its <code>lookAt</code> point. A layer at distance <code>zoom</code> from it draws at its own size. Parent it to a 3D null and turn the null to orbit, as above. With no camera, 3D layers are seen straight on.</p>
-        <h2>Order follows depth</h2>
+        <Heading level={2}>Order follows depth</Heading>
         <p>3D layers next to each other in the list paint farthest first. A 2D layer between them splits them into two groups. Layers are flat, so two that cross are not cut into each other, and none turns to face the camera by itself.</p>
         <Callout kind="agent">
           <p>Put the camera at the centre with <code>positionZ</code> = -<code>zoom</code> and layers at z 0 look as they would in 2D. Overrides drive it like any layer: <code>transform.position</code>, <code>transform.positionZ</code>, <code>camera.zoom</code>, <code>camera.lookAt</code>. Each composition has its own camera. Lottie 3D layers and cameras import.</p>
@@ -686,14 +679,14 @@ export const lessons: Lesson[] = [
       <>
         <p className="lede">A slot is a layer you fill. With art A, a slot and art C, your content paints over A and under C, and moves, turns and fades with the slot layer.</p>
         <Code lang="ts" code={`{ "type": "slot", "name": "card", "width": 320, "height": 200, "position": [480, 260] }`} />
-        <h2>Components</h2>
+        <Heading level={2}>Components</Heading>
         <p>In React, map slot names to content. State, events and context work as usual, and it stays mounted while its layer is out of sight.</p>
         <Code
           lang="ts"
           code={`<YggAnimation src="/anim.yggab" autoplay slots={{ card: <Chart /> }} style={{ width: 640 }} />`}
         />
         <p>Vue takes named templates, Solid a <code>slots</code> prop, Svelte children marked <code>data-slot</code>, and the <code>&lt;ygg-animation&gt;</code> tag children with a <code>slot</code> attribute. Without a framework, give <code>createPlayer</code> an empty element and fill each box in <code>player.slots</code>.</p>
-        <h2>What a slot can't do</h2>
+        <Heading level={2}>What a slot can't do</Heading>
         <ul>
           <li>A slot has no masks, matte or blend mode, and nothing in the animation can read or filter your content.</li>
           <li>Art never blocks the pointer, even where it covers your content.</li>
@@ -715,7 +708,7 @@ export const lessons: Lesson[] = [
       <>
         <p className="lede">A slot with <code>"kind": "gpu"</code> is drawn by your WebGPU code, in its place among the layers.</p>
         <Code lang="ts" code={`{ "type": "slot", "kind": "gpu", "name": "glow", "width": 240, "height": 240, "position": [320, 60] }`} />
-        <h2>A fragment shader</h2>
+        <Heading level={2}>A fragment shader</Heading>
         <p><code>shaderSlot</code> fills the box with one. Make it once, outside any render function.</p>
         <Code
           lang="ts"
@@ -729,7 +722,7 @@ const glow = shaderSlot(\`@fragment fn fs(in: VertexOut) -> @location(0) vec4f {
 <YggStage gpu={{ glow }} />`}
         />
         <p>The shader gets <code>in.uv</code> across the box and a uniform named <code>slot</code>: <code>time</code> in seconds, <code>frame</code>, <code>size</code>, <code>resolution</code>, <code>model</code>, <code>view</code>, <code>projection</code> and <code>params</code>.</p>
-        <h2>A whole scene</h2>
+        <Heading level={2}>A whole scene</Heading>
         <p>For your own geometry, passes or compute, write the content yourself. It sets up once and returns what draws a frame.</p>
         <Code
           lang="ts"

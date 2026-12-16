@@ -18,22 +18,34 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # The site links ygg-ui as a folder (../../ygg-ui), so lay the two out as siblings.
       - uses: actions/checkout@v4
+        with:
+          path: ygg-animation
+      - uses: actions/checkout@v4
+        with:
+          repository: mozabes/ygg-ui
+          path: ygg-ui
       - run: corepack enable
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Build ygg-ui
+        working-directory: ygg-ui
+        run: yarn install --immutable && yarn build
       - name: Install (also builds the library, via `prepare`)
+        working-directory: ygg-animation
         run: npm ci
       - name: Build the site (Vite + React, served at /)
-        working-directory: site
+        working-directory: ygg-animation/site
         run: npm ci && npm run build
       - name: Build Storybook into the site (served at /storybook/)
+        working-directory: ygg-animation
         run: npx storybook build -o site/dist/storybook
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site/dist
+          path: ygg-animation/site/dist
 
   deploy:
     needs: build

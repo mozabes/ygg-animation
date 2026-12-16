@@ -17,6 +17,16 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx vitest run
+      # The site links ygg-ui as a folder beside this repo (../../ygg-ui from site/).
+      - uses: actions/checkout@v4
+        with:
+          repository: mozabes/ygg-ui
+          path: ygg-ui
+      - name: Build ygg-ui
+        run: |
+          mv ygg-ui ../ygg-ui
+          corepack enable
+          cd ../ygg-ui && yarn install --immutable && yarn build
       - name: Site builds
         working-directory: site
         run: npm ci && npm run build

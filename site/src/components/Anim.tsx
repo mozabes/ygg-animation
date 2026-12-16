@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Button, PauseIcon, PlayIcon, Range, Text } from '@mozabes/ygg-ui';
 import { createPlayerFromAnimation, decode, type AnimationT, type Overrides, type YggPlayer } from 'ygg-animation';
 
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,8 +24,7 @@ interface Props {
 export function Anim({ src, anim, controls = true, loop = true, paused, overrides, className = '', label, onPlayer }: Props) {
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const scrub = useRef<HTMLInputElement>(null);
-  const readout = useRef<HTMLSpanElement>(null);
+  const showFrame = useRef<((f: number) => void) | null>(null);
   const player = useRef<YggPlayer | null>(null);
   const overridesRef = useRef(overrides);
   overridesRef.current = overrides;
@@ -46,8 +46,7 @@ export function Anim({ src, anim, controls = true, loop = true, paused, override
       setMax(Math.max(1, made.outPoint - made.inPoint));
       setPlaying(made.playing);
       made.onFrame = (f) => {
-        if (scrub.current) scrub.current.value = String(f - made.inPoint);
-        if (readout.current) readout.current.textContent = `f ${String(Math.round(f)).padStart(3, '0')}`;
+        showFrame.current?.(f - made.inPoint);
       };
       if (startPaused) made.seek(made.inPoint + (made.outPoint - made.inPoint) * 0.35);
     };
@@ -113,32 +112,58 @@ export function Anim({ src, anim, controls = true, loop = true, paused, override
   return (
     <div ref={wrap} className={`anim ${className}`}>
       <canvas ref={canvas} role="img" aria-label={label} className="anim-canvas" />
-      {error && <p className="anim-error">Could not load: {error}</p>}
+      {error && <Text tone="danger" className="anim-error">Could not load: {error}</Text>}
       {controls && (
         <div className="anim-controls">
-          <button type="button" className="icon-btn" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
-            {playing ? '❚❚' : '▶'}
-          </button>
-          <input
-            ref={scrub}
-            type="range"
-            min={0}
+          <Button circle size="small" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
+            {playing ? <PauseIcon /> : <PlayIcon />}
+          </Button>
+          <Scrubber
             max={max}
-            step={0.01}
-            defaultValue={0}
-            aria-label="Scrub through frames"
-            onChange={(e) => {
+            show={showFrame}
+            onSeek={(f) => {
               const p = player.current;
               if (!p) return;
               p.pause();
               userPaused.current = true;
               setPlaying(false);
-              p.seek(p.inPoint + Number(e.target.value));
+              p.seek(p.inPoint + f);
             }}
           />
-          <span ref={readout} className="mono readout">f 000</span>
         </div>
       )}
     </div>
+  );
+}
+
+/** The timeline. It holds the frame itself, so playing re-renders only this. */
+function Scrubber({ max, show, onSeek }: { max: number; show: RefObject<((f: number) => void) | null>; onSeek: (f: number) => void }) {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    show.current = setFrame;
+    return () => {
+      show.current = null;
+    };
+  }, [show]);
+  return (
+    <>
+      <Range
+        className="scrub"
+        tooltip="none"
+        aria-label="Scrub through frames"
+        min={0}
+        max={max}
+        step={0.01}
+        value={frame}
+        format={(f) => `frame ${Math.round(f)}`}
+        onChange={(e) => {
+          setFrame(Number(e.target.value));
+          onSeek(Number(e.target.value));
+        }}
+      />
+      <Text as="span" mono size="xSmall" tone="muted" className="readout">
+        f {String(Math.round(frame)).padStart(3, '0')}
+      </Text>
+    </>
   );
 }

@@ -1,0 +1,82 @@
+/* "Dope sheet" as a ygg-ui theme: paper, ink, one hot accent, one keyframe blue. Every colour, corner
+   and typeface is chosen here. Loaded after @mozabes/ygg-ui/styles. */
+:root,
+:root.ygg-theme-light,
+:root.ygg-theme-dark {
+  /* light-dark() follows color-scheme: the system's, unless the header button has picked a theme. */
+  color-scheme: light dark;
+  --paper: light-dark(#f3eee3, #151310);
+  --paper-2: light-dark(#eae3d3, #1e1b16);
+  --stage: light-dark(#fbf8f1, #f3eee3);
+  --ink: light-dark(#17140f, #f0eadb);
+  --ink-2: light-dark(#4a443a, #c8c0ad);
+  --mute: light-dark(#6b6458, #968e7a);
+  --rule: light-dark(#cdc4ae, #3a352c);
+  --hot: light-dark(#cf3820, #ff6446);
+  --blue: light-dark(#2748d6, #8aa2ff);
+  --code-bg: light-dark(#1b1813, #0d0c0a);
+  --code-ink: #ece5d4;
+  --code-mute: #9b927d;
+
+  --ygg-font-sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ygg-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --ygg-font-display: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
+  --ygg-container-max: 1176px;
+
+  --ygg-body-background-color: var(--paper);
+  --ygg-body-color: var(--ink);
+  --ygg-text-strong: var(--ink);
+  --ygg-text-muted: var(--ink-2);
+  --ygg-text-faint: var(--mute);
+  --ygg-text-accent: var(--hot);
+  --ygg-panel-background-color: var(--paper);
+  --ygg-panel-border-color: var(--ink);
+  --ygg-surface-base-color: var(--paper);
+  --ygg-surface-raised-color: var(--paper-2);
+  --ygg-surface-raised-color-hover: var(--rule);
+  --ygg-surface-overlay-color: var(--paper);
+  --ygg-surface-border-soft-color: var(--rule);
+
+  --ygg-color-primary-400: var(--hot);
+  --ygg-color-primary-500: var(--hot);
+  --ygg-color-primary-600: var(--hot);
+  --ygg-fill-primary: var(--hot);
+  --ygg-fill-primary-hover: color-mix(in srgb, var(--hot) 88%, black);
+  --ygg-fill-primary-active: color-mix(in srgb, var(--hot) 78%, black);
+  --ygg-fill-primary-label: light-dark(#fff, #17140f);
+  --ygg-tint-primary-background: var(--paper-2);
+  --ygg-tint-primary-foreground: var(--blue);
+  --ygg-tint-primary-border: var(--blue);
+  --ygg-tint-danger-background: var(--paper-2);
+  --ygg-tint-danger-foreground: var(--hot);
+  --ygg-tint-danger-border: var(--hot);
+
+  --ygg-border-radius-small: 3px;
+  --ygg-border-radius-medium: 4px;
+  --ygg-border-radius-large: 4px;
+
+  --ygg-code-background: var(--code-bg);
+  --ygg-code-color: var(--code-ink);
+  --ygg-code-border: #3a352c;
+  --ygg-code-header-background: var(--code-bg);
+  --ygg-code-muted: var(--code-mute);
+  --ygg-code-comment: var(--code-mute);
+  --ygg-code-punctuation: var(--code-mute);
+  --ygg-code-variable: var(--code-ink);
+  --ygg-code-function: #8fb8ff;
+  --ygg-code-type: #f0a475;
+  --ygg-code-property: #f0a475;
+  --ygg-code-string: #a9d58f;
+  --ygg-code-number: #8fb8ff;
+  --ygg-code-keyword: #e98ea0;
+
+  --ygg-navbar-background: color-mix(in srgb, var(--paper) 94%, transparent);
+  --ygg-navbar-border: 1px solid var(--rule);
+  --ygg-navbar-gap: 1.75rem;
+  --ygg-navbar-active-color: var(--hot);
+  --ygg-tabs-active-color: var(--hot);
+  --ygg-table-header-text-transform: uppercase;
+  --ygg-table-header-letter-spacing: 0.06em;
+}
+:root.ygg-theme-light { color-scheme: light; }
+:root.ygg-theme-dark { color-scheme: dark; }

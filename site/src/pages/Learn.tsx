@@ -1,13 +1,14 @@
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
+import { Container, Eyebrow, Heading, Link, PrevNext } from '@mozabes/ygg-ui';
 import { Ruler } from '../components/Ruler';
 import { lessonGroups, lessons } from '../content/lessons';
 import { NotFound } from './NotFound';
 
 export function LearnIndex() {
   return (
-    <div className="container" style={{ paddingTop: 64 }}>
-      <p className="eyebrow"><i /> Learn</p>
-      <h1 style={{ maxWidth: 820 }}>Animation, from <em style={{ color: 'var(--hot)' }}>nothing</em>.</h1>
+    <Container size="custom" style={{ paddingTop: 64 }}>
+      <Eyebrow className="eyebrow">Learn</Eyebrow>
+      <Heading level={1} style={{ maxWidth: 820 }}>Animation, from <em style={{ color: 'var(--hot)' }}>nothing</em>.</Heading>
       <p className="lede" style={{ maxWidth: 680, fontSize: '1.2rem', color: 'var(--ink-2)', margin: '24px 0 12px' }}>
         You don't need to know any motion design to use this. Each lesson explains one idea in plain words, then lets you play with a real, editable example: change the text, and it animates as you type.
       </p>
@@ -19,16 +20,16 @@ export function LearnIndex() {
           <Ruler label={g} />
           <div className="lesson-list">
             {lessons.filter((l) => l.group === g).map((l) => (
-              <Link key={l.slug} to={`/learn/${l.slug}`}>
+              <Link key={l.slug} href={`/learn/${l.slug}`}>
                 <span className="n mono">{String(lessons.indexOf(l) + 1).padStart(2, '0')}</span>
-                <h3>{l.title}</h3>
+                <Heading level={3}>{l.title}</Heading>
                 <p>{l.blurb}</p>
               </Link>
             ))}
           </div>
         </section>
       ))}
-    </div>
+    </Container>
   );
 }
 
@@ -40,13 +41,13 @@ export function Lesson() {
   const prev = lessons[i - 1];
   const next = lessons[i + 1];
   return (
-    <div className="container learn">
+    <Container size="custom" className="learn">
       <nav className="side" aria-label="Lessons">
         {lessonGroups.map((g) => (
           <div key={g}>
-            <h4>{g}</h4>
+            <Heading level={4}>{g}</Heading>
             {lessons.filter((l) => l.group === g).map((l) => (
-              <Link key={l.slug} to={`/learn/${l.slug}`} className={l.slug === slug ? 'active' : ''} aria-current={l.slug === slug ? 'page' : undefined}>
+              <Link key={l.slug} href={`/learn/${l.slug}`} className={l.slug === slug ? 'active' : ''} aria-current={l.slug === slug ? 'page' : undefined}>
                 <span>{String(lessons.indexOf(l) + 1).padStart(2, '0')}</span>
                 {l.title.replace(/ \(and.*\)/, '')}
               </Link>
@@ -55,16 +56,17 @@ export function Lesson() {
         ))}
       </nav>
       <article className="prose">
-        <Link to="/learn" className="back-link mono">← All lessons</Link>
-        <p className="eyebrow"><i /> Lesson {String(i + 1).padStart(2, '0')} · {lesson.group}</p>
-        <h1>{lesson.title}</h1>
+        <Link href="/learn" className="back-link mono">← All lessons</Link>
+        <Eyebrow className="eyebrow">Lesson {String(i + 1).padStart(2, '0')} · {lesson.group}</Eyebrow>
+        <Heading level={1}>{lesson.title}</Heading>
         <div style={{ height: 22 }} />
         {lesson.body()}
-        <div className="pager">
-          {prev ? <Link to={`/learn/${prev.slug}`}><small>Previous</small>{prev.title}</Link> : <span />}
-          {next ? <Link to={`/learn/${next.slug}`} style={{ textAlign: 'right' }}><small>Next</small>{next.title}</Link> : <Link to="/agents" style={{ textAlign: 'right' }}><small>Next</small>For agents</Link>}
-        </div>
+        <PrevNext
+          className="pager"
+          previous={prev && { href: `/learn/${prev.slug}`, title: prev.title }}
+          next={next ? { href: `/learn/${next.slug}`, title: next.title } : { href: '/agents', title: 'For agents' }}
+        />
       </article>
-    </div>
+    </Container>
   );
 }

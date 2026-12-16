@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Button, Range, Text } from '@mozabes/ygg-ui';
 import { createPlayerFromAnimation, parseYgga, shaderSlot, type YggPlayer } from 'ygg-animation';
 import { example } from '../content/examples';
 
@@ -56,14 +57,14 @@ export function MixDemo() {
           <div style={{ width: '100%', height: '100%', boxSizing: 'border-box', padding: 14, borderRadius: 12, background: '#fff', color: '#1b1b1f', fontSize: 13, lineHeight: 1.35, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
             <b>A real component</b>
             <span>Select this text. Press the button.</span>
-            <button type="button" onClick={() => setClicks((n) => n + 1)} style={{ padding: '6px 10px', cursor: 'pointer' }}>
+            <Button size="small" onClick={() => setClicks((n) => n + 1)}>
               Pressed {clicks} {clicks === 1 ? 'time' : 'times'}
-            </button>
+            </Button>
           </div>,
           card,
         )}
-      <label className="knob">swing the camera<input type="range" min={-40} max={40} value={turn} onChange={(e) => swing(+e.target.value)} /><output>{turn}°</output></label>
-      {problem && <p className="note">The shader needs WebGPU, which isn't available here, so its slot is empty.</p>}
+      <Range label="Swing the camera" showValue min={-40} max={40} value={turn} format={(v) => `${v}°`} onChange={(e) => swing(+e.target.value)} />
+      {problem && <Text size="small" tone="faint" className="note">The shader needs WebGPU, which isn't available here, so its slot is empty.</Text>}
     </div>
   );
 }

@@ -42,6 +42,6 @@ export default defineConfig({
       { find: /^react\/(.*)$/, replacement: path.resolve(here, 'node_modules/react/$1') },
     ],
   },
-  server: { fs: { allow: ['..'] } },
+  server: { fs: { allow: ['..', '../../ygg-ui'] } },
   build: { sourcemap: true, chunkSizeWarningLimit: 900 },
 });

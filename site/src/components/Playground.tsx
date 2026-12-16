@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseYgga, YggaError, type YggaIssue } from 'ygg-animation';
+import { Button, Text, Textarea } from '@mozabes/ygg-ui';
 import { Anim } from './Anim';
 
 /** An editable .ygga document next to the animation it describes. Errors show with their paths. */
@@ -7,7 +8,7 @@ export function Playground({ code, label, rows }: { code: string; label: string;
   const [text, setText] = useState(code.trim());
   const [issues, setIssues] = useState<YggaIssue[]>([]);
   const [anim, setAnim] = useState(() => tryParse(code.trim()).anim);
-  const timer = useRef<number>();
+  const timer = useRef<number>(undefined);
 
   useEffect(() => {
     window.clearTimeout(timer.current);
@@ -28,12 +29,11 @@ export function Playground({ code, label, rows }: { code: string; label: string;
         <div className="pg-bar mono">
           <span>anim.ygga</span>
           {edited && (
-            <button type="button" onClick={() => setText(code.trim())}>
-              reset
-            </button>
+            <Button variant="text" size="small" onClick={() => setText(code.trim())}>Reset</Button>
           )}
         </div>
-        <textarea
+        <Textarea
+          resize="vertical"
           value={text}
           onChange={(e) => setText(e.target.value)}
           spellCheck={false}
@@ -41,7 +41,6 @@ export function Playground({ code, label, rows }: { code: string; label: string;
           autoCorrect="off"
           aria-label={`Editable .ygga source for ${label}`}
           rows={rows ?? Math.min(26, Math.max(8, lines + 1))}
-          className="mono"
         />
         {issues.length > 0 && (
           <ul className="pg-issues mono" role="alert">
@@ -56,7 +55,7 @@ export function Playground({ code, label, rows }: { code: string; label: string;
       </div>
       <div className="pg-stage">
         <Anim anim={anim} label={label} />
-        <p className="pg-hint mono">{issues.length ? 'showing the last valid version' : 'edit the text; it plays as you type'}</p>
+        <Text mono size="xSmall" tone="faint" className="pg-hint">{issues.length ? 'showing the last valid version' : 'edit the text; it plays as you type'}</Text>
       </div>
     </div>
   );
