@@ -1,3 +1,4 @@
+// ygg-allow-file: a drawing.
 /** A timeline ruler as a section divider: frame ticks, with a label sitting on the playhead. */
 export function Ruler({ label, from = 0, step = 12 }: { label?: string; from?: number; step?: number }) {
   const ticks = Array.from({ length: 49 }, (_, i) => i);

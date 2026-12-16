@@ -12,7 +12,7 @@ const BASE = import.meta.env.BASE_URL;
 /** ygg-ui's links through the router. Storybook and the .txt files are served beside the app, not by it. */
 function RouterLink({ href = '', ...rest }: ComponentProps<'a'>) {
   if (href.startsWith('#') || href.startsWith(`${BASE}storybook`) || href.endsWith('.txt')) return <a href={href} {...rest} />;
-  return <Link to={href} {...rest} />;
+  return <Link to={href} {...rest} />; // ygg-allow: the adapter itself
 }
 
 function Root() {

@@ -1,4 +1,4 @@
-import { Code as YggCode, CopyButton, Text } from '@mozabes/ygg-ui';
+import { Code as YggCode } from '@mozabes/ygg-ui';
 
 type Lang = 'json' | 'ts' | 'sh' | 'text';
 
@@ -13,11 +13,8 @@ export function Code({ code, lang = 'text', caption }: { code: string; lang?: La
 /** One line to copy, like an install command. */
 export function Command({ children }: { children: string }) {
   return (
-    <div className="command">
-      <Text as="span" mono size="small" tone="inherit">
-        <span className="prompt">$</span> {children}
-      </Text>
-      <CopyButton value={children} variant="text" aria-label={`Copy: ${children}`} />
-    </div>
+    <YggCode block copyable language="sh" className="command">
+      {children}
+    </YggCode>
   );
 }

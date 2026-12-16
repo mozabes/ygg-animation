@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Button, PauseIcon, PlayIcon, Range, Text } from '@mozabes/ygg-ui';
+import { Button, Card, PauseIcon, PlayIcon, Range, Stack, Text } from '@mozabes/ygg-ui';
 import { createPlayerFromAnimation, decode, type AnimationT, type Overrides, type YggPlayer } from 'ygg-animation';
 
 const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -110,11 +110,11 @@ export function Anim({ src, anim, controls = true, loop = true, paused, override
   };
 
   return (
-    <div ref={wrap} className={`anim ${className}`}>
+    <Card ref={wrap} padded={false} className={`anim ${className}`}>
       <canvas ref={canvas} role="img" aria-label={label} className="anim-canvas" />
       {error && <Text tone="danger" className="anim-error">Could not load: {error}</Text>}
       {controls && (
-        <div className="anim-controls">
+        <Stack direction="row" gap="small" align="center" className="anim-controls">
           <Button circle size="small" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>
             {playing ? <PauseIcon /> : <PlayIcon />}
           </Button>
@@ -130,9 +130,9 @@ export function Anim({ src, anim, controls = true, loop = true, paused, override
               p.seek(p.inPoint + f);
             }}
           />
-        </div>
+        </Stack>
       )}
-    </div>
+    </Card>
   );
 }
 

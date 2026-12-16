@@ -4,7 +4,7 @@ import { Home } from './pages/Home';
 import { LearnIndex, Lesson } from './pages/Learn';
 import { Agents, Reference } from './pages/Agents';
 import { Roadmap } from './pages/Roadmap';
-import { Sheet } from './pages/Sheet';
+import { ExampleSheet } from './pages/Sheet';
 import { NotFound } from './pages/NotFound';
 
 export function App() {
@@ -17,7 +17,7 @@ export function App() {
         <Route path="agents" element={<Agents />} />
         <Route path="agents/reference" element={<Reference />} />
         <Route path="roadmap" element={<Roadmap />} />
-        <Route path="sheet" element={<Sheet />} />
+        <Route path="sheet" element={<ExampleSheet />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

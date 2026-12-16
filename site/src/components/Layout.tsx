@@ -21,6 +21,7 @@ export function Layout() {
 
   return (
     <>
+      {/* ygg-allow */}
       <a href="#main" className="skip">Skip to content</a>
       <Navbar sticky contained="custom" plainLinks collapseLinks linksAlign="end" navLabel="Main" brand={<Brand />} actions={<ThemeButton />}>
         <Link href="/learn" variant="muted">Learn</Link>
@@ -66,7 +67,7 @@ export function Layout() {
           },
         ]}
       >
-        <span>MIT licensed. Made by <a href="https://mikeobrien.io">Mike O'Brien</a>.</span>
+        <span>MIT licensed. Made by <Link href="https://mikeobrien.io">Mike O'Brien</Link>.</span>
       </SiteFooter>
     </>
   );

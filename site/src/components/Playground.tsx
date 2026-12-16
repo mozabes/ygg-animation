@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { parseYgga, YggaError, type YggaIssue } from 'ygg-animation';
-import { Button, Text, Textarea } from '@mozabes/ygg-ui';
+import { Button, Callout, Card, Grid, Stack, Text, Textarea } from '@mozabes/ygg-ui';
 import { Anim } from './Anim';
 
 /** An editable .ygga document next to the animation it describes. Errors show with their paths. */
@@ -24,14 +24,16 @@ export function Playground({ code, label, rows }: { code: string; label: string;
   const edited = text !== code.trim();
 
   return (
-    <div className="playground">
-      <div className="pg-editor">
-        <div className="pg-bar mono">
-          <span>anim.ygga</span>
+    <Grid minColumnWidth="26rem" gap="large" className="playground">
+      <Card padded={false} className="pg-editor">
+        <Stack direction="row" justify="between" align="center" className="pg-bar">
+          <Text as="span" mono size="xSmall" tone="muted">anim.ygga</Text>
           {edited && (
-            <Button variant="text" size="small" onClick={() => setText(code.trim())}>Reset</Button>
+            <Button variant="text" size="small" onClick={() => setText(code.trim())}>
+              Reset
+            </Button>
           )}
-        </div>
+        </Stack>
         <Textarea
           resize="vertical"
           value={text}
@@ -43,21 +45,23 @@ export function Playground({ code, label, rows }: { code: string; label: string;
           rows={rows ?? Math.min(26, Math.max(8, lines + 1))}
         />
         {issues.length > 0 && (
-          <ul className="pg-issues mono" role="alert">
-            {issues.slice(0, 6).map((i, k) => (
-              <li key={k}>
-                <b>{i.path || '(root)'}</b> {i.message}
-              </li>
-            ))}
-            {issues.length > 6 && <li>…and {issues.length - 6} more</li>}
-          </ul>
+          <Callout variant="danger" role="alert" className="pg-issues">
+            <Stack as="ul" gap="2xSmall">
+              {issues.slice(0, 6).map((i, k) => (
+                <Text as="li" key={k} mono size="xSmall" tone="inherit">
+                  <b>{i.path || '(root)'}</b> {i.message}
+                </Text>
+              ))}
+              {issues.length > 6 && <Text as="li" mono size="xSmall" tone="inherit">…and {issues.length - 6} more</Text>}
+            </Stack>
+          </Callout>
         )}
-      </div>
+      </Card>
       <div className="pg-stage">
         <Anim anim={anim} label={label} />
-        <Text mono size="xSmall" tone="faint" className="pg-hint">{issues.length ? 'showing the last valid version' : 'edit the text; it plays as you type'}</Text>
+        <Text mono size="xSmall" tone="faint" className="note">{issues.length ? 'showing the last valid version' : 'edit the text; it plays as you type'}</Text>
       </div>
-    </div>
+    </Grid>
   );
 }
 

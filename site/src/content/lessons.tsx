@@ -1,5 +1,5 @@
 import { createElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Heading, Link, Range, SimpleTable, Tabs, Text } from '@mozabes/ygg-ui';
+import { Grid, Heading, Link, Prose, Range, SimpleTable, Stack, Tabs, Text } from '@mozabes/ygg-ui';
 import { parseYgga } from 'ygg-animation';
 import { Anim } from '../components/Anim';
 import { Callout } from '../components/Callout';
@@ -104,10 +104,10 @@ function ElementDemo() {
     ref.current?.setAttribute('speed', String(speed));
   }, [speed]);
   return (
-    <div style={{ display: 'grid', gap: 12, maxWidth: 320, margin: '1.5em 0' }}>
+    <Stack gap="small" className="demo">
       {createElement('ygg-animation', { ref, src: orbitsUrl, autoplay: true, loop: true, label: 'Planets and moons orbiting a sun', style: { width: 320 } })}
       <Range label="Speed" showValue min={0} max={3} step={0.1} value={speed} format={(v) => `${v.toFixed(1)}×`} onChange={(e) => setSpeed(Number(e.target.value))} />
-    </div>
+    </Stack>
   );
 }
 
@@ -132,17 +132,17 @@ function Knobs() {
     [spin, reach, moon],
   );
   return (
-    <div className="two">
-      <div>
+    <Grid minColumnWidth="18rem" gap="xLarge" className="spaced">
+      <>
         <Anim anim={anim} overrides={overrides} controls={false} paused label="Planet and moon orbiting a sun, driven by sliders" />
-      </div>
-      <div className="knobs">
+      </>
+      <Stack gap="large">
         <Range label="Sun rotation" showValue min={0} max={360} value={spin} format={(v) => `${v}°`} onChange={(e) => setSpin(+e.target.value)} />
         <Range label="Planet reach" showValue min={20} max={80} value={reach} onChange={(e) => setReach(+e.target.value)} />
         <Range label="Moon hue" showValue min={0} max={360} value={hue} onChange={(e) => setHue(+e.target.value)} />
         <Text size="small" tone="faint" className="note">The planet and moon still follow the sun-pivot (parenting), so turning one slider moves everything attached to it.</Text>
-      </div>
-    </div>
+      </Stack>
+    </Grid>
   );
 }
 
@@ -153,7 +153,7 @@ export const lessons: Lesson[] = [
     group: 'Basics',
     blurb: 'Frames, frame rate, the canvas, and layers. Start here.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">An animation file is a recipe: a list of things to draw, and how each one changes over time. The player follows the recipe, one picture at a time.</p>
         <Heading level={2}>Pictures per second</Heading>
         <p>A film is a stack of still pictures shown quickly. Each picture is a <b>frame</b>. How many show per second is the <b>frame rate</b>: <code>frameRate: 30</code> means thirty a second, so <code>outPoint: 60</code> is a two-second animation.</p>
@@ -170,7 +170,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>A <code>.ygga</code> file is JSON. Required at the top level: <code>width</code>, <code>height</code>, <code>outPoint</code> (frames). <code>frameRate</code> defaults to 30. A layer with no <code>outPoint</code> lasts as long as the animation. See the <Link href="/agents/reference">reference</Link>.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -179,7 +179,7 @@ export const lessons: Lesson[] = [
     group: 'Basics',
     blurb: 'Rectangles, ellipses, stars and paths; how paint is applied.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A shape is an outline. On its own it draws nothing. To see it, you add paint: a <b>fill</b> colors the inside, a <b>stroke</b> draws along the edge.</p>
         <Heading level={2}>Outlines</Heading>
         <ul>
@@ -199,7 +199,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>Shape types: <code>group rect ellipse path fill stroke gradientFill gradientStroke trim transform polystar roundedCorners repeater</code>. A <code>fill</code> and <code>stroke</code> style every shape above them in the same list, including shapes in nested groups. Colors: <code>"#rrggbb"</code> or <code>[r, g, b]</code> in 0..1.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -208,7 +208,7 @@ export const lessons: Lesson[] = [
     group: 'Basics',
     blurb: 'Moving, turning and sizing a layer, and the one concept everyone trips on: the anchor.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">Every layer can be moved, scaled, rotated and faded. Those five controls are its <b>transform</b>.</p>
         <ul>
           <li><b>position</b> <code>[x, y]</code>: where the layer's anchor lands on the canvas. (0, 0) is the top-left corner; y grows downward.</li>
@@ -226,7 +226,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>On a layer or group, write the transform fields directly: <code>position anchor scale rotation opacity skew</code>. All are scalar/vector values, so each can be a constant or <code>{'{ keys: [...] }'}</code>.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -235,7 +235,7 @@ export const lessons: Lesson[] = [
     group: 'Basics',
     blurb: 'How motion is described: a few moments, and the feel between them.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">You never write every frame. You write a few <b>keyframes</b>: "at frame 0, be here. At frame 30, be there." The player fills in everything between.</p>
         <p>A keyframe is <code>{'{ "t": frame, "v": value }'}</code>. Any value can be animated: numbers, positions, colors, even paths.</p>
         <Heading level={2}>Easing: the feel between the keys</Heading>
@@ -253,7 +253,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>Easing belongs to the keyframe it is written on and describes the segment leaving it. Add <code>"hold": true</code> to jump to the next value with no in-between. A vector key can also have <code>easeY</code> to ease the axes differently. Times are frame numbers, not seconds.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -262,7 +262,7 @@ export const lessons: Lesson[] = [
     group: 'Structure',
     blurb: 'Make one layer follow another, so a single change moves a whole family.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A <b>parent</b> layer carries its <b>children</b> with it. Move the parent and the children come along; rotate it and they swing around it.</p>
         <p>This is how arms attach to bodies, wheels to cars, and moons to planets. A child's position is measured <em>from its parent</em>, not from the corner of the canvas.</p>
         <p>Below: a sun, a hidden <code>null</code> layer at its center that just spins (<b>a null layer is an invisible handle</b>), a planet parented to the null, and a moon parented to the planet. Only the null and the planet have rotation keyframes, yet the moon traces a loop within a loop.</p>
@@ -273,7 +273,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p><code>"parent": "name"</code> (or an index) takes the layer's name; the file stores the index. Names must be unique among layers that are referenced. <code>"type": "null"</code> layers have a transform and no content.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -282,7 +282,7 @@ export const lessons: Lesson[] = [
     group: 'Structure',
     blurb: 'Draw any outline with points and handles, then morph it.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A <b>path</b> is a connect-the-dots outline, but the lines between dots can curve.</p>
         <p>Each point can have two <b>handles</b>: <code>in</code> (how the curve arrives) and <code>out</code> (how it leaves). They are little levers. Longer handles make rounder, more committed curves; zero-length handles make a sharp corner. In <code>.ygga</code>, handles are offsets from their point.</p>
         <Code lang="json" code={`{ "closed": true, "points": [
@@ -297,7 +297,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>Points: <code>[x, y]</code> or <code>{'{ p, in, out }'}</code>; <code>in</code>/<code>out</code> are offsets, default <code>[0, 0]</code>. A circle of radius r from four smooth points uses handles of length <code>0.5523 * r</code>. <code>closed: true</code> joins the last point to the first.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -306,7 +306,7 @@ export const lessons: Lesson[] = [
     group: 'Structure',
     blurb: 'A whole animation, used as one layer. Build once, reuse everywhere.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A <b>precomp</b> (short for "pre-composition") is a small animation stored once and placed as a layer, as many times as you like.</p>
         <p>It's a function call for animation. Define the spinner once under <code>precomps</code> with an <code>id</code>. Then any layer with <code>"type": "precomp"</code> and a matching <code>refId</code> plays it. Each use gets its own position, scale and timing.</p>
         <P name="precomps" label="The same spinner at three sizes and speeds" rows={20} />
@@ -314,7 +314,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>Layers in a precomp live in the precomp's own time, which starts at 0 and is mapped through the precomp layer's <code>startTime</code>, <code>timeStretch</code> and optional <code>timeRemap</code>. Set <code>precompWidth</code>/<code>precompHeight</code> to clip to a box; leave them out for no clipping.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -323,7 +323,7 @@ export const lessons: Lesson[] = [
     group: 'Compositing',
     blurb: 'Cut a layer to a shape, like a stencil held against it.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A <b>mask</b> is a cut-out. Draw a path on a layer; only the part of the layer inside the path stays visible.</p>
         <p>The mask belongs to the layer it is on and affects only that layer. Below, a layer of three stripes is masked by a circle. The mask's <code>expansion</code> grows the cutout outward by that many pixels, so it breathes.</p>
         <P name="masks" label="Stripes seen through a breathing circular mask" rows={22} />
@@ -343,7 +343,7 @@ export const lessons: Lesson[] = [
         <Callout kind="trap" title="How far to trust feather">
           <p>It has not been checked against After Effects, and lottie-web does not draw it, so there is nothing to compare with. The two numbers are averaged into one blur, and where a canvas has no <code>filter</code> (older Safari) the edge stays hard.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -352,7 +352,7 @@ export const lessons: Lesson[] = [
     group: 'Compositing',
     blurb: 'Use one layer as the stencil for another.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A <b>matte</b> is a mask that comes from <em>another layer</em>. The layer above acts as the stencil; the layer below shows only through it.</p>
         <p>The difference, in one line: <b>a mask is a path drawn on a layer; a matte is a whole layer used as a mask.</b> Use a matte when the stencil is itself an animated shape, text, or a picture.</p>
         <p>Two pieces: the stencil layer says <code>"isMatteSource": true</code> (it is no longer drawn itself), and the layer below it says <code>"matteType": "alpha"</code>. Here the stripes slide while the star stays put:</p>
@@ -366,7 +366,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>The matte source is the layer directly above the matted layer unless <code>matteParent</code> (index or name) says otherwise. Layers are listed top first, so the source comes <em>before</em> the matted layer in <code>layers</code>.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -375,7 +375,7 @@ export const lessons: Lesson[] = [
     group: 'Compositing',
     blurb: 'How a layer mixes with what is beneath it.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">Normally a layer just covers what is below it. A <b>blend mode</b> changes the arithmetic so it mixes instead.</p>
         <p><code>multiply</code> multiplies the colors: result is never lighter, like stacking two sheets of tinted glass. Where the yellow overlaps the blue, you get a dark green. <code>screen</code> does the opposite and only brightens.</p>
         <P name="blend" label="A yellow circle multiplying with a blue one" rows={20} />
@@ -383,7 +383,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p><code>blendMode</code> is per layer and blends that layer (with its masks, mattes and opacity applied) against everything composited beneath it.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -392,7 +392,7 @@ export const lessons: Lesson[] = [
     group: 'Effects',
     blurb: 'Draw a line on, or wipe it off. The most-used trick in motion graphics.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede"><b>Trim</b> shows only part of a path's length. Animate how much and the line draws itself.</p>
         <p><code>start</code> and <code>end</code> are percentages along the path: 0 is the beginning, 100 the end. <code>{'{ "type": "trim", "end": 40 }'}</code> shows the first 40%. Animate <code>end</code> from 0 to 100 and you get the classic "line draws on".</p>
         <P name="trim" label="A squiggle drawing itself on" rows={24} />
@@ -400,7 +400,7 @@ export const lessons: Lesson[] = [
         <Callout kind="trap">
           <p>Put the <code>trim</code> <em>below</em> the path and <em>above</em> the stroke: it trims the shapes above it, and the stroke paints whatever is left. Round line ends need <code>"lineCap": "round"</code> on the stroke.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -409,7 +409,7 @@ export const lessons: Lesson[] = [
     group: 'Effects',
     blurb: 'Fades between colors, along a line or out from a point.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A gradient is a fill that changes color across space.</p>
         <p><code>linear</code> runs along the line from <code>startPoint</code> to <code>endPoint</code>. <code>radial</code> spreads out from <code>startPoint</code> in a circle that reaches full size at <code>endPoint</code>. Stops are <code>[position, color]</code>, with positions from 0 (start) to 1 (end).</p>
         <P name="gradients" label="A linear and a radial gradient" rows={24} />
@@ -417,7 +417,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>Points are in the shape group's coordinates. Animate stops with <code>{'"keys": [{ "t", "colorStops", "alphaStops?", "ease?" }]'}</code>. <code>gradientStroke</code> takes the same fields plus the stroke's width and caps.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -426,14 +426,14 @@ export const lessons: Lesson[] = [
     group: 'Effects',
     blurb: 'Copy a shape many times, each a little different.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A <b>repeater</b> stamps copies of the shapes above it. Each copy gets one more dose of a transform than the one before.</p>
         <p>One petal, twelve copies, each rotated 30° more than the last: a flower. Change <code>copies</code> to 6 and <code>rotation</code> to 60, or give the repeater a <code>position</code> to make a fan instead of a ring.</p>
         <P name="repeater" label="A flower made from twelve rotated petals" rows={18} />
         <Callout kind="agent">
           <p>Repeater fields: <code>copies</code>, <code>offset</code>, <code>composite</code> (<code>above</code> | <code>below</code>), <code>startOpacity</code>, <code>endOpacity</code>, and transform fields (<code>position scale rotation anchor</code>) applied cumulatively per copy.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -442,7 +442,7 @@ export const lessons: Lesson[] = [
     group: 'Effects',
     blurb: 'Zig zag, offset, pucker & bloat, twist.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A <b>modifier</b> reshapes the paths above it before they are painted. So the order in the list is shape, modifier, paint.</p>
         <P name="shapers" label="Four shapes: one zig zagging, one growing, one puckering and bloating, one twisting" rows={20} />
         <SimpleTable>
@@ -460,7 +460,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p><code>{'{ "type": "zigZag", "size", "ridges", "point" }'}</code>, <code>{'{ "type": "offsetPath", "amount", "join", "miterLimit" }'}</code>, <code>{'{ "type": "puckerBloat", "amount" }'}</code>, <code>{'{ "type": "twist", "angle", "center" }'}</code>. Each acts on the shapes above it.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -469,7 +469,7 @@ export const lessons: Lesson[] = [
     group: 'Effects',
     blurb: 'Add, subtract and intersect shapes.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede"><code>mergePaths</code> combines the paths above it into one outline, which a fill or stroke then paints as a single shape.</p>
         <P name="merge-paths" label="A disc with a moving bite taken out of it" rows={18} />
         <p>The <code>mode</code> is <code>merge</code> (keep every path, as one), <code>add</code>, <code>subtract</code> (the first shape in the list minus the rest), <code>intersect</code> or <code>exclude</code> (where an odd number overlap).</p>
@@ -479,7 +479,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p><code>{'{ "type": "mergePaths", "mode": "subtract" }'}</code> goes after the shapes and before the paint. Preview the result.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -488,7 +488,7 @@ export const lessons: Lesson[] = [
     group: 'Effects',
     blurb: 'Paragraphs that wrap, words that follow a curve.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">Text normally starts at a point and runs on. Give it a box and it wraps; give it a path and it follows.</p>
         <Heading level={2}>Box text</Heading>
         <p>A document with <code>boxSize</code> and <code>boxPosition</code> (its top left corner) breaks lines at spaces to fit the width. <code>justify</code> aligns within the box.</p>
@@ -510,7 +510,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p><code>boxSize</code> and <code>boxPosition</code> are on a document; <code>path</code> is on the layer. A positive <code>baselineShift</code> moves text up. Compared with lottie-web, box text differs only by one pixel after the first line, which lottie-web adds and this player does not.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -519,7 +519,7 @@ export const lessons: Lesson[] = [
     group: 'Dynamic',
     blurb: 'A property computed by a little program, every frame.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">Keyframes say what to do at specific moments. An <b>expression</b> is a tiny program that decides a value at <em>every</em> moment.</p>
         <p>The ball below has no keyframes at all. Its position comes from a formula: start from the resting <code>value</code>, then add waves driven by <code>time</code> (in seconds). Two different speeds (4 and 8) make a figure-eight.</p>
         <P name="expressions" label="A ball tracing a figure eight from a formula" rows={18} />
@@ -532,7 +532,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p><code>{'expressions: [{ path, source }]'}</code> on a layer. <code>path</code> is a property path such as <code>transform.position</code>, <code>transform.rotation</code>, <code>shapes/#0/#1.color</code>. The dialect is After Effects' (as exported by Lottie): assign <code>$bm_rt</code>; <code>value</code>, <code>time</code>, <code>thisComp</code>, <code>thisLayer</code>, <code>effect()</code>, <code>wiggle()</code>, <code>loopOut()</code>, <code>valueAtTime()</code>.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -541,7 +541,7 @@ export const lessons: Lesson[] = [
     group: 'Dynamic',
     blurb: 'Sliders, state and data driving properties. Live.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">An animation doesn't have to play on its own. Your app can reach in and set any property: from a slider, from the weather, from a score.</p>
         <p>These are <b>overrides</b>: a map of layer, then property path, then value. The sliders below drive the parenting example from the earlier lesson.</p>
         <Knobs />
@@ -557,7 +557,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>Layers are addressed by <code>id</code> or <code>name</code>. Paths: <code>transform.position|anchor|scale|rotation|opacity|skew</code>, <code>shapes/#i/#j.color|opacity|size|position|path|width</code>, <code>masks/#i.path|opacity|expansion</code>, <code>text.text|size|fill</code>, <code>camera.zoom|lookAt</code>. The same API exists on the core player: <code>setOverrides()</code> and <code>read()</code>.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -566,7 +566,7 @@ export const lessons: Lesson[] = [
     group: 'Dynamic',
     blurb: 'React, Vue, Svelte and Solid bindings, and a tag for everything else.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">Vue, Svelte, Solid and React have their own bindings. Everything else can write a tag: <code>ygg-animation/element</code> defines <code>&lt;ygg-animation&gt;</code>. The demo below is that tag.</p>
         <ElementDemo />
         <p>Pick yours:</p>
@@ -590,7 +590,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>Every import is safe on a server. Vue: <code>YggAnimation</code> emits <code>ready</code>, <code>loop</code>, <code>complete</code>, <code>frame</code>, <code>error</code>; a template ref has the methods. Svelte: <code>use:ygg</code> takes <code>onReady</code>, <code>onLoop</code>, <code>onComplete</code>, <code>onFrame</code>, <code>onError</code> and <code>onController</code>; pass a new object to change anything. Solid 2: the same callbacks as props. <code>loop</code> is off unless you set it.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -599,7 +599,7 @@ export const lessons: Lesson[] = [
     group: 'Dynamic',
     blurb: 'Why it plays smoothly, and the knobs you have.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">An animation that stutters is worse than none. The player does a few things to stay smooth, and you can help it.</p>
         <Heading level={2}>Static layers are drawn once</Heading>
         <p>Often most of a scene doesn't move: a background, a logo, a frame. The player works out which layers are static, and, using a cost model tuned offline on real hardware (nothing is measured while it plays), decides whether it's cheaper to redraw them or to keep a picture of them and reuse it. A background that never changes costs almost nothing after the first frame.</p>
@@ -617,7 +617,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>Author in <code>.ygga</code>, ship <code>.yggab</code>. <code>npx ygga --check file.ygga</code> validates; <code>npx ygga file.ygga</code> builds the binary; <code>npx ygga --text file.yggab</code> goes back; <code>npx ygga --optimize file.yggab</code> marks still layers to cache. Player options: <code>cache</code> (<code>'exact'</code> default, <code>'fast'</code>, <code>false</code>), <code>subframes</code>, <code>dpr</code>.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -626,7 +626,7 @@ export const lessons: Lesson[] = [
     group: 'Beyond 2D',
     blurb: 'Three kinds of content in one stack, under one camera.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">An animation can hold more than vector art. Leave a place in the stack for a real component, another for a WebGPU shader, and keep drawing above and below them.</p>
         <MixDemo />
         <p>That is one <code>.ygga</code> file: a background, a floor and a ring, a slot for the card, a GPU slot for the shader, a dot in front, and a camera. The card is ordinary React; the file only says where it goes.</p>
@@ -645,7 +645,7 @@ export const lessons: Lesson[] = [
         <Heading level={2}>What it costs</Heading>
         <p>A file with no slots and no 3D layers starts no WebGL or WebGPU and plays on one canvas. With slots, the player adds at most one canvas below, between and above them.</p>
         <p><Link href="/learn/three-d">Cameras and depth →</Link>{' · '}<Link href="/learn/slots">Components →</Link>{' · '}<Link href="/learn/gpu-slots">Shaders →</Link></p>
-      </>
+      </Prose>
     ),
   },
   {
@@ -654,7 +654,7 @@ export const lessons: Lesson[] = [
     group: 'Beyond 2D',
     blurb: 'Give layers depth, then move the viewpoint.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">Layers are flat sheets. Give them depth and a camera, and the sheets can stand at different distances, tilt, and pass each other.</p>
         <P name="camera" label="Three shapes and a floor, seen by a camera that swings from side to side" rows={26} />
         <Heading level={2}>Depth is opt-in</Heading>
@@ -667,7 +667,7 @@ export const lessons: Lesson[] = [
           <p>Put the camera at the centre with <code>positionZ</code> = -<code>zoom</code> and layers at z 0 look as they would in 2D. Overrides drive it like any layer: <code>transform.position</code>, <code>transform.positionZ</code>, <code>camera.zoom</code>, <code>camera.lookAt</code>. Each composition has its own camera. Lottie 3D layers and cameras import.</p>
         </Callout>
         <p>While its content holds still, a tilted layer is drawn once and only re-angled as the camera moves. Art that animates while tilted is redrawn every frame, so keep large tilted layers still where you can.</p>
-      </>
+      </Prose>
     ),
   },
   {
@@ -676,7 +676,7 @@ export const lessons: Lesson[] = [
     group: 'Beyond 2D',
     blurb: 'Real UI between the layers, in any binding.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A slot is a layer you fill. With art A, a slot and art C, your content paints over A and under C, and moves, turns and fades with the slot layer.</p>
         <Code lang="ts" code={`{ "type": "slot", "name": "card", "width": 320, "height": 200, "position": [480, 260] }`} />
         <Heading level={2}>Components</Heading>
@@ -696,7 +696,7 @@ export const lessons: Lesson[] = [
         <Callout kind="agent">
           <p>Slots work inside precomps. A precomp used twice gives two boxes that share a <code>name</code> and differ in <code>path</code> (<code>left/card</code>). Lay content out in composition units: the box is <code>width</code> × <code>height</code> CSS pixels before the layer's transform.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
   {
@@ -705,7 +705,7 @@ export const lessons: Lesson[] = [
     group: 'Beyond 2D',
     blurb: 'A layer your own GPU code draws.',
     body: () => (
-      <>
+      <Prose className="article">
         <p className="lede">A slot with <code>"kind": "gpu"</code> is drawn by your WebGPU code, in its place among the layers.</p>
         <Code lang="ts" code={`{ "type": "slot", "kind": "gpu", "name": "glow", "width": 240, "height": 240, "position": [320, 60] }`} />
         <Heading level={2}>A fragment shader</Heading>
@@ -747,7 +747,7 @@ const glow = shaderSlot(\`@fragment fn fs(in: VertexOut) -> @location(0) vec4f {
         <Callout kind="agent">
           <p>The <code>gpu</code> map is keyed by slot name or path: a prop on <code>YggStage</code> and the Vue and Solid components, an option of the Svelte action and <code>createPlayer(element, ...)</code>, a property on the element.</p>
         </Callout>
-      </>
+      </Prose>
     ),
   },
 ];

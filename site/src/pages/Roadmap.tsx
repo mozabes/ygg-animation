@@ -1,4 +1,4 @@
-import { Badge, Container, Eyebrow, Heading, SimpleTable, Text } from '@mozabes/ygg-ui';
+import { Badge, Container, Hero, SimpleTable, Stack, Text } from '@mozabes/ygg-ui';
 import { Ruler } from '../components/Ruler';
 
 const NOW = [
@@ -35,12 +35,12 @@ const LATER = [
   ['Video', 'Video layers. Parked until the rest is solid.'],
 ];
 
-function List({ items, badge }: { items: string[][]; badge: 'live' | 'soon' | '' }) {
+function StatusList({ items, badge }: { items: string[][]; badge: 'live' | 'soon' | '' }) {
   return (
     <SimpleTable><tbody>
       {items.map(([t, d, label]) => (
         <tr key={t}>
-          <td className="item">{t}{badge && <div className="status"><Badge variant={badge === 'live' ? 'primary' : 'neutral'}>{label ?? (badge === 'live' ? 'shipped' : 'planned')}</Badge></div>}</td>
+          <td className="item"><Stack gap="xSmall" align="start">{t}{badge && <Badge variant={badge === 'live' ? 'primary' : 'neutral'}>{label ?? (badge === 'live' ? 'shipped' : 'planned')}</Badge>}</Stack></td>
           <td>{d}</td>
         </tr>
       ))}
@@ -50,16 +50,14 @@ function List({ items, badge }: { items: string[][]; badge: 'live' | 'soon' | ''
 
 export function Roadmap() {
   return (
-    <Container size="custom" className="prose" style={{ maxWidth: 900, paddingTop: 64 }}>
-      <Eyebrow className="eyebrow">Roadmap</Eyebrow>
-      <Heading level={1}>What's here, what's next.</Heading>
-      <p className="lede">Where the project is, and where it is going.</p>
+    <Container size="custom">
+      <Hero className="hero" eyebrow="Roadmap" title="What's here, what's next." lede="Where the project is, and where it is going." />
       <Ruler label="Now" />
-      <List items={NOW} badge="live" />
+      <StatusList items={NOW} badge="live" />
       <Ruler label="Next" from={12} />
-      <List items={NEXT} badge="soon" />
+      <StatusList items={NEXT} badge="soon" />
       <Ruler label="Later: runtimes everywhere" from={24} />
-      <List items={LATER} badge="soon" />
+      <StatusList items={LATER} badge="soon" />
       <Text size="small" tone="faint" className="note">The goal behind all of it: a format and a runtime that an agent can pick up and use well, on any platform, with documentation and examples that are tested rather than aspirational.</Text>
     </Container>
   );

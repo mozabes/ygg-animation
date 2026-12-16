@@ -55,6 +55,11 @@
   --ygg-border-radius-medium: 4px;
   --ygg-border-radius-large: 4px;
 
+  --ygg-heading-letter-spacing: -0.02em;
+  --ygg-heading-font-weight: 600;
+  --ygg-card-shadow: none;
+  --ygg-card-body-padding: var(--ygg-spacing-large);
+
   --ygg-code-background: var(--code-bg);
   --ygg-code-color: var(--code-ink);
   --ygg-code-border: #3a352c;

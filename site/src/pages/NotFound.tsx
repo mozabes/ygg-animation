@@ -1,10 +1,20 @@
-import { Container, Eyebrow, Heading, Link } from '@mozabes/ygg-ui';
+import { Button, Container, Hero } from '@mozabes/ygg-ui';
+
 export function NotFound() {
   return (
-    <Container size="custom" style={{ padding: '96px 28px' }}>
-      <Eyebrow className="eyebrow">404</Eyebrow>
-      <Heading level={1}>No such frame.</Heading>
-      <p className="lede" style={{ marginTop: 20 }}>That page isn't here. <Link href="/">Back to the start</Link>, or try <Link href="/learn">Learn</Link>.</p>
+    <Container size="custom">
+      <Hero
+        className="hero"
+        eyebrow="404"
+        title="No such frame."
+        lede="That page isn't here."
+        actions={
+          <>
+            <Button variant="primary" size="large" href="/">Back to the start</Button>
+            <Button size="large" href="/learn">Learn</Button>
+          </>
+        }
+      />
     </Container>
   );
 }

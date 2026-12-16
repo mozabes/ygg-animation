@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Button, Range, Text } from '@mozabes/ygg-ui';
+import { Button, Card, Range, Stack, Text } from '@mozabes/ygg-ui';
 import { createPlayerFromAnimation, parseYgga, shaderSlot, type YggPlayer } from 'ygg-animation';
 import { example } from '../content/examples';
 
@@ -50,21 +50,21 @@ export function MixDemo() {
   };
 
   return (
-    <div style={{ margin: '1.5em 0' }}>
-      <div ref={box} style={{ width: '100%', borderRadius: 12 }} />
+    <Stack gap="medium" className="spaced">
+      <div ref={box} className="mix-stage" />
       {card &&
         createPortal(
-          <div style={{ width: '100%', height: '100%', boxSizing: 'border-box', padding: 14, borderRadius: 12, background: '#fff', color: '#1b1b1f', fontSize: 13, lineHeight: 1.35, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-            <b>A real component</b>
-            <span>Select this text. Press the button.</span>
+          <Card fill gap="small" className="mix-card">
+            <Text weight="semibold" tone="strong">A real component</Text>
+            <Text size="small">Select this text. Press the button.</Text>
             <Button size="small" onClick={() => setClicks((n) => n + 1)}>
               Pressed {clicks} {clicks === 1 ? 'time' : 'times'}
             </Button>
-          </div>,
+          </Card>,
           card,
         )}
       <Range label="Swing the camera" showValue min={-40} max={40} value={turn} format={(v) => `${v}°`} onChange={(e) => swing(+e.target.value)} />
       {problem && <Text size="small" tone="faint" className="note">The shader needs WebGPU, which isn't available here, so its slot is empty.</Text>}
-    </div>
+    </Stack>
   );
 }
