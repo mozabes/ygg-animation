@@ -110,7 +110,7 @@ It animates like any layer (position, scale, rotation, opacity, parent, in and o
 precomp at any depth. Rules the check enforces: an `id` or `name` unique within its composition, a width and
 height, no masks, matte or blend mode; and no masks or matte on a precomp layer that has a slot inside.
 `--preview` shows nothing where a slot is: to check the layout, temporarily change `"type": "slot"` to
-`"type": "solid"` with a `"color"`, preview, and change it back. The app fills it by name (React `YggStage`,
+`"type": "solid"` with a `"color"`, preview, and change it back. The app fills it by name (React `<YggAnimation slots>`,
 Vue named slots, Solid `slots`, Svelte `data-slot` children, `<ygg-animation>` `slot="..."` children, or
 `player.slots`); a slot nothing fills stays empty.
 

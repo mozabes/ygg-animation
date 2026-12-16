@@ -51,6 +51,15 @@ once embedded images have decoded.
 React:
 
 ```tsx
+import { YggAnimation } from 'ygg-animation/react';
+
+<YggAnimation src="/anim.yggab" autoplay loop label="A spinning loader" />;
+```
+
+A `ref` gives `play`, `pause`, `stop`, `seek`, `playMarker`, `read` and `player`. For controls, or several
+components around one player, use the parts instead:
+
+```tsx
 import { PlayerProvider, YggCanvas, PlayerControls } from 'ygg-animation/react';
 
 <PlayerProvider data={bytes} options={{ loop: true }}>
@@ -94,9 +103,9 @@ Astro, Solid 1.x or plain HTML: the custom element.
 <ygg-animation src="/anim.yggab" autoplay loop label="A spinning loader"></ygg-animation>
 ```
 
-The element and the Vue, Svelte and Solid bindings share one controller, so they behave alike: `src` or
+The element, React's `YggAnimation` and the Vue, Svelte and Solid bindings share one controller, so they behave alike: `src` or
 `animation`, `autoplay` (not for people who prefer reduced motion), `loop` (off unless asked), `marker` (the named
-range to play; it starts with `autoplay` or `play()`, like the rest), `overrides`, pause while out of view. `npm run check:bindings` runs all four in a browser.
+range to play; it starts with `autoplay` or `play()`, like the rest), `overrides`, pause while out of view. `npm run check:bindings` runs all five in a browser.
 
 `label` names the animation for assistive tech (a named image). Without one the canvas is treated as
 decorative and hidden from it, rather than announced as an unnamed image. React's `YggCanvas` and `YggStage`
@@ -224,16 +233,16 @@ under C, and moves, turns and fades with the slot layer.
 { "type": "slot", "name": "card", "width": 320, "height": 200, "position": [480, 260] }
 ```
 
-React: use `YggStage` instead of `YggCanvas`, and map slot names to content. It is ordinary React: state,
+React: map slot names to content. It is ordinary React: state,
 events and context work, and it stays mounted (hidden) while its layer is out of sight.
 
 ```tsx
-import { PlayerProvider, YggStage } from 'ygg-animation/react';
+import { YggAnimation } from 'ygg-animation/react';
 
-<PlayerProvider data={bytes}>
-  <YggStage slots={{ card: <Chart /> }} style={{ width: 640 }} />
-</PlayerProvider>;
+<YggAnimation src="/anim.yggab" autoplay slots={{ card: <Chart /> }} style={{ width: 640 }} />;
 ```
+
+Inside a `PlayerProvider`, `YggStage` takes the same `slots`.
 
 The other bindings do the same in their own way:
 

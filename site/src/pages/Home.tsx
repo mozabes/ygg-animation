@@ -29,13 +29,10 @@ player.onComplete = () => console.log('done');`,
   },
   React: {
     lang: 'ts' as const,
-    code: `import { PlayerProvider, YggCanvas, PlayerControls } from 'ygg-animation/react';
+    code: `import { YggAnimation } from 'ygg-animation/react';
 
-<PlayerProvider data={bytes} options={{ loop: true }}
-  overrides={{ ball: { 'transform.opacity': opacity } }}>   {/* a slider, live */}
-  <YggCanvas style={{ width: 400, height: 400 }} />
-  <PlayerControls />
-</PlayerProvider>`,
+<YggAnimation src="/anim.yggab" autoplay loop label="A bouncing ball"
+  overrides={{ ball: { 'transform.opacity': opacity } }} />   {/* a slider, live */}`,
   },
   'From text': {
     lang: 'ts' as const,

@@ -554,13 +554,11 @@ export const lessons: Lesson[] = [
         <Knobs />
         <Code
           lang="ts"
-          code={`<PlayerProvider data={bytes} overrides={{
+          code={`<YggAnimation src="/orbit.yggab" autoplay loop overrides={{
   'sun-pivot': { 'transform.rotation': spin },
   planet:      { 'transform.position': [reach, 0] },
   moon:        { 'shapes/#1.color': '#2748d6' },
-}}>
-  <YggCanvas />
-</PlayerProvider>`}
+}} />`}
         />
         <p>A value can also be a function of what the property would have been: <code>(base, {'{ frame, time }'}) =&gt; base + wobble</code>. An override wins over an expression, which wins over keyframes. Changing the object redraws immediately; nothing is rebuilt.</p>
         <Callout kind="agent">
@@ -689,12 +687,10 @@ export const lessons: Lesson[] = [
         <p className="lede">A slot is a layer you fill. With art A, a slot and art C, your content paints over A and under C, and moves, turns and fades with the slot layer.</p>
         <Code lang="ts" code={`{ "type": "slot", "name": "card", "width": 320, "height": 200, "position": [480, 260] }`} />
         <h2>Components</h2>
-        <p>In React, use <code>YggStage</code> and map slot names to content. State, events and context work as usual, and it stays mounted while its layer is out of sight.</p>
+        <p>In React, map slot names to content. State, events and context work as usual, and it stays mounted while its layer is out of sight.</p>
         <Code
           lang="ts"
-          code={`<PlayerProvider data={bytes}>
-  <YggStage slots={{ card: <Chart /> }} style={{ width: 640 }} />
-</PlayerProvider>`}
+          code={`<YggAnimation src="/anim.yggab" autoplay slots={{ card: <Chart /> }} style={{ width: 640 }} />`}
         />
         <p>Vue takes named templates, Solid a <code>slots</code> prop, Svelte children marked <code>data-slot</code>, and the <code>&lt;ygg-animation&gt;</code> tag children with a <code>slot</code> attribute. Without a framework, give <code>createPlayer</code> an empty element and fill each box in <code>player.slots</code>.</p>
         <h2>What a slot can't do</h2>

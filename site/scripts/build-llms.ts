@@ -56,7 +56,7 @@ out.push('## Slots: the app\'s UI and shaders\n');
 out.push('A slot only shows content when the player is given an element, not a canvas. Slots work inside precomps; a precomp used twice gives two boxes with the same name and different paths (`left/card`).\n');
 out.push('```ts\n' + [
   "// React",
-  "<PlayerProvider data={bytes}><YggStage slots={{ card: <Chart /> }} gpu={{ glow }} /></PlayerProvider>",
+  "<YggAnimation src=\"/anim.yggab\" autoplay slots={{ card: <Chart /> }} gpu={{ glow }} />",
   "",
   "// Plain JavaScript",
   "const player = createPlayer(element, bytes, { gpu: { glow } });",

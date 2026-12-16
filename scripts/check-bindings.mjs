@@ -1,4 +1,4 @@
-// The <ygg-animation> element and the Vue, Solid and Svelte bindings in a real browser, from the
+// The <ygg-animation> element and the React, Vue, Solid and Svelte bindings in a real browser, from the
 // built package (`npm run build` first): each draws, follows changed props, fills slots, and cleans up.
 //   node scripts/check-bindings.mjs
 // NO_GPU=1 leaves the GPU slots out, for a machine without WebGPU (CI).
@@ -34,6 +34,23 @@ window.canvas = () => el.shadowRoot.querySelector('canvas');
 window.player = () => el.player;
 window.set = (p) => Object.assign(el, p);
 window.unmount = () => el.remove();
+`);
+
+put('react.js', `${common}
+import { createElement as h, createRef, StrictMode } from 'react';
+import { flushSync } from 'react-dom';
+import { createRoot } from 'react-dom/client';
+import { YggAnimation } from 'ygg-animation/react';
+let props = { src: '/a.yggab', autoplay: true, loop: true, label: 'first' };
+const handle = createRef();
+const root = createRoot(document.getElementById('app'));
+// New handlers on every render, as inline ones are: they must not start the player over.
+const draw = () => flushSync(() => root.render(h(StrictMode, null, h(YggAnimation, { ...props, ref: handle, onReady: note('ready'), onComplete: note('complete'), onError: note('error') }))));
+draw();
+window.canvas = () => document.querySelector('canvas');
+window.player = () => handle.current?.player;
+window.set = (p) => { props = { ...props, ...p }; draw(); };
+window.unmount = () => root.unmount();
 `);
 
 put('vue.js', `${common}
@@ -85,7 +102,7 @@ import App from './App.svelte';
 mount(App, { target: document.getElementById('app') });
 `);
 
-// ─── The same four, filling a slot that is inside a precomp ───
+// ─── The same five, filling a slot that is inside a precomp ───
 
 writeFileSync(path.join(app, 'public/s.ygga'), JSON.stringify({
   width: 200, height: 100, outPoint: 60,
@@ -122,6 +139,19 @@ el.gpu = gpu;
 document.getElementById('app').append(el);
 window.set = (p) => Object.assign(el, p);
 window.unmount = () => el.remove();
+`);
+put('react-slots.js', `${common}${gpu}
+import { createElement as h, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { YggAnimation } from 'ygg-animation/react';
+let props = { src: '/s.ygga', autoplay: true, loop: true };
+const Card = () => { const [n, setN] = useState(0); return h('button', { id: 'card', 'data-n': n, onClick: () => setN(n + 1), style: { display: 'block', width: '100%', height: '100%', border: 0, padding: 0 } }); };
+const root = createRoot(document.getElementById('app'));
+const draw = () => root.render(h(YggAnimation, { ...props, gpu, className: 'mine', onError: note('error'), slots: { 'deck/card': h(Card) } }));
+draw();
+window.set = (p) => { props = { ...props, ...p }; draw(); };
+window.unmount = () => root.unmount();
+window.extra = () => !!document.querySelector('div.mine');
 `);
 put('vue-slots.js', `${common}${gpu}
 import { createApp, h, reactive, ref } from 'vue';
@@ -165,7 +195,7 @@ import App from './Slots.svelte';
 mount(App, { target: document.getElementById('app') });
 `);
 
-const NAMES = ['element', 'vue', 'solid', 'svelte'];
+const NAMES = ['element', 'react', 'vue', 'solid', 'svelte'];
 const SLOTTED = NAMES.map((n) => `${n}-slots`);
 for (const n of [...NAMES, ...SLOTTED]) put(`${n}.html`, `<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><div id="app" style="width:300px"></div><script type="module" src="./${n}.js"></script>`);
 
