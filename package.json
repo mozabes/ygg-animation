@@ -124,7 +124,7 @@
   "sideEffects": [
     "./dist/element.js"
   ],
-  "homepage": "https://mozabes.github.io/ygg-animation/",
+  "homepage": "https://ygg-animation.mikeobrien.io/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mozabes/ygg-animation.git"

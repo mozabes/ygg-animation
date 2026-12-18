@@ -23,7 +23,7 @@ const BROKEN = `{
   ]
 }`;
 
-const PROMPT = `You are making a vector animation. Read https://mozabes.github.io/ygg-animation/llms-full.txt first.
+const PROMPT = `You are making a vector animation. Read https://ygg-animation.mikeobrien.io/llms-full.txt first.
 Write it as anim.ygga (JSON). Then run:
   npx ygga --check anim.ygga     # fix every reported problem
   npx ygga --preview anim.ygga   # look at anim.preview.png; fix what is wrong

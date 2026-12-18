@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, MoonIcon, SunIcon } from '@mozabes/ygg-ui';
 
-// Every mozabes.github.io site shares one localStorage, so the key is this site's own.
+// Sites on one origin share one localStorage, so the key is this site's own.
 // index.html reads it before the first paint.
 const KEY = 'ygg-animation-theme';
 

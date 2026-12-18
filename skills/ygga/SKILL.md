@@ -143,7 +143,7 @@ titles. Keep neighbouring 3D layers together in the list so they sort by depth.
 ## Where the details are
 
 - Every field, with defaults, and tested examples:
-  <https://mozabes.github.io/ygg-animation/llms-full.txt>
+  <https://ygg-animation.mikeobrien.io/llms-full.txt>
 - The schema ships with the package: `node_modules/ygg-animation/schema/animation.fbs`.
 - From Lottie: `npx ygga --text animation.json` writes the `.ygga` beside the binary and reports
   anything it had to drop.

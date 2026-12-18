@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { catalog } from '../src/content/catalog';
 import { rules, tables, valueForms } from '../src/content/reference';
 
-const BASE = process.env.SITE_ORIGIN ?? 'https://mozabes.github.io/ygg-animation';
+const BASE = process.env.SITE_ORIGIN ?? 'https://ygg-animation.mikeobrien.io';
 mkdirSync('public', { recursive: true });
 
 const example = (name: string) => readFileSync(`src/content/examples/${name}.ygga`, 'utf8').trim();

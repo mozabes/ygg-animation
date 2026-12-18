@@ -26,8 +26,8 @@ const staticRoutes = (): Plugin => ({
 });
 
 export default defineConfig({
-  // https://mozabes.github.io/ygg-animation/ (set SITE_BASE=/ for a root deploy)
-  base: process.env.SITE_BASE ?? '/ygg-animation/',
+  // https://ygg-animation.mikeobrien.io/ (set SITE_BASE=/folder/ to serve it from a folder)
+  base: process.env.SITE_BASE ?? '/',
   plugins: [react(), staticRoutes()],
   resolve: {
     alias: [
