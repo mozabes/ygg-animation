@@ -299,6 +299,19 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
   };
   pageFonts?.addEventListener?.('loadingdone', fontsArrived);
 
+  // A browser short of graphics memory, or whose GPU process restarted, empties its canvases and says so.
+  // The layer cache may be gone too. A stage's canvases each say it, so draw once for all of them. The event
+  // doesn't bubble, so catch it on the way down.
+  let restoring = 0;
+  const contextRestored = () => {
+    restoring ||= requestAnimationFrame(() => {
+      restoring = 0;
+      clearLayerCache(env);
+      draw();
+    });
+  };
+  target.addEventListener?.('contextrestored', contextRestored, true);
+
   /** Hand the GPU slots their content, getting a device first if any has some. */
   async function connectGpu(): Promise<void> {
     if (!stage || destroyed) return;
@@ -464,6 +477,8 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
       player.pause();
       observer?.disconnect();
       pageFonts?.removeEventListener?.('loadingdone', fontsArrived);
+      target.removeEventListener?.('contextrestored', contextRestored, true);
+      if (restoring) cancelAnimationFrame(restoring);
       if (audio && typeof document !== 'undefined') document.removeEventListener('visibilitychange', tabHidden);
       audio?.destroy();
       env.bindings?.dispose();

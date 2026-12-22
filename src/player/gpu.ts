@@ -7,12 +7,12 @@
 import type { PlayerSlot } from './stage.js';
 
 /** The WebGPU types of the app's own TypeScript setup (`lib.dom` or `@webgpu/types`), or `any` without them. */
-type Web<Name extends string> = typeof globalThis extends Record<Name, { prototype: infer T }> ? T : any; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Web<Name extends string> = typeof globalThis extends Record<Name, { prototype: infer T }> ? T : any;
 export type GpuDevice = Web<'GPUDevice'>;
 export type GpuCommandEncoder = Web<'GPUCommandEncoder'>;
 export type GpuTextureView = Web<'GPUTextureView'>;
 /** A `GPUTextureFormat`: the format of the canvases the player gives out. */
-export type GpuTextureFormat = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+export type GpuTextureFormat = any;
 
 export interface GpuSlotSetup {
   device: GpuDevice;
@@ -66,7 +66,7 @@ let shared: Promise<GpuDevice> | null = null;
  */
 export function sharedGpuDevice(): Promise<GpuDevice> {
   return (shared ??= (async () => {
-    const gpu = (globalThis.navigator as { gpu?: any } | undefined)?.gpu; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const gpu = (globalThis.navigator as { gpu?: any } | undefined)?.gpu;
     const adapter = await gpu?.requestAdapter();
     if (!adapter) throw new Error('WebGPU is not available here, so GPU slots stay empty');
     const device = await adapter.requestDevice();
@@ -91,7 +91,7 @@ export interface GpuPlacement {
 }
 
 export class GpuSurface {
-  private context: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  private context: any = null;
   private content: GpuSlotContent | null = null;
   private device: GpuDevice | null = null;
   private draw: GpuDraw | null = null;
@@ -120,12 +120,12 @@ export class GpuSurface {
 
   render(place: GpuPlacement) {
     if (!this.ready) return;
-    const device: any = this.device; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const device: any = this.device;
     // The first frame's validation errors (a shader that does not compile) are reported, not thrown.
     const check = !this.checked;
     if (check) device.pushErrorScope('validation');
     try {
-      const format = (globalThis.navigator as any).gpu.getPreferredCanvasFormat(); // eslint-disable-line @typescript-eslint/no-explicit-any
+      const format = (globalThis.navigator as any).gpu.getPreferredCanvasFormat();
       if (!this.context) {
         this.context = this.canvas.getContext('webgpu' as '2d');
         this.context.configure({ device, format, alphaMode: 'premultiplied' });
@@ -228,10 +228,10 @@ const UNIFORM_FLOATS = 72;
  */
 export function shaderSlot(code: string, options: ShaderSlotOptions = {}): GpuSlotContent {
   return ({ device, format }) => {
-    const d: any = device; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const d: any = device;
     const module = d.createShaderModule({ code: SHADER_PRELUDE + code });
     const samples = options.antialias === false ? 1 : 4;
-    let multisampled: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+    let multisampled: any = null;
     const pipeline = d.createRenderPipeline({
       layout: 'auto',
       vertex: { module, entryPoint: 'slot_vertex' },
@@ -257,7 +257,7 @@ export function shaderSlot(code: string, options: ShaderSlotOptions = {}): GpuSl
           // 0x10: GPUTextureUsage.RENDER_ATTACHMENT.
           multisampled = d.createTexture({ size: [frame.targetWidth, frame.targetHeight], format, sampleCount: samples, usage: 0x10 });
         }
-        const pass = (frame.encoder as any).beginRenderPass({ // eslint-disable-line @typescript-eslint/no-explicit-any
+        const pass = (frame.encoder as any).beginRenderPass({
           colorAttachments: [multisampled
             ? { view: multisampled.createView(), resolveTarget: frame.target, loadOp: 'clear', storeOp: 'discard' }
             : { view: frame.target, loadOp: 'clear', storeOp: 'store' }],

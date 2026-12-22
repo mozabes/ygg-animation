@@ -18,13 +18,11 @@ import type {
   StrokeShapeT,
   GradientFillShapeT,
   TrimShapeT,
-  TransformT,
   StaticScalarT,
   AnimatedScalarT,
   StaticVectorT,
   AnimatedVectorT,
   StaticColorT,
-  MaskT,
   StaticPathT,
 } from '../schema/ygg-animation.js';
 import { ShapeItem, LayerContent, ScalarValue, VectorValue, ColorValue, PathValue, GradientType, MaskMode, FillRule, LineCap, LineJoin, BlendMode } from '../schema/ygg-animation.js';

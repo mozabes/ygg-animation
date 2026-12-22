@@ -32,8 +32,13 @@ export function packVertices(v: ArrayLike<number>): Packed | null {
       const q = Math.round(scaled);
       if (Math.abs(scaled - q) > 1e-4) return null; // not on the grid: keep the float form
       let step = q;
-      if (j === 0) (step = q - px), (px = q);
-      else if (j === 1) (step = q - py), (py = q);
+      if (j === 0) {
+        step = q - px;
+        px = q;
+      } else if (j === 1) {
+        step = q - py;
+        py = q;
+      }
       if (step < -32768 || step > 32767) return null;
       packed[i + j] = step;
     }

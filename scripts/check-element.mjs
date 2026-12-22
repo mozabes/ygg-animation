@@ -67,7 +67,7 @@ async function run(reduce) {
     // errors
     out.badError = await new Promise((res) => { const bad = $('bad'); if (bad.dispatchEvent) setTimeout(() => res('timeout'), 2500); bad.addEventListener('error', (e) => res(String(e.detail?.message ?? e.detail)), { once: true }); bad.src = '/nope2.yggab'; });
     // cleanup
-    const el = $('txt'); const pl = el.player; el.remove();
+    const el = $('txt'); el.remove();
     out.destroyed = el.player === null;
     return out;
   });

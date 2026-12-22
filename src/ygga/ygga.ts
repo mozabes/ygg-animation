@@ -458,12 +458,21 @@ function readPathValue(v: unknown, path: string, c: ReadCtx): { vertices: number
     if (pt(p)) vertices.push(p[0], p[1], 0, 0, 0, 0);
     else if (isObj(p) && pt(p.p)) {
       for (const k of Object.keys(p)) if (!['p', 'in', 'out'].includes(k)) c.err(join(at, k), 'unknown field; a point is { p, in, out }');
-      if ('in' in p && !pt(p.in)) (ok = false), c.err(join(at, 'in'), 'expected [dx, dy], the handle offset from the point');
-      if ('out' in p && !pt(p.out)) (ok = false), c.err(join(at, 'out'), 'expected [dx, dy], the handle offset from the point');
+      if ('in' in p && !pt(p.in)) {
+        ok = false;
+        c.err(join(at, 'in'), 'expected [dx, dy], the handle offset from the point');
+      }
+      if ('out' in p && !pt(p.out)) {
+        ok = false;
+        c.err(join(at, 'out'), 'expected [dx, dy], the handle offset from the point');
+      }
       const i2 = pt(p.in) ? p.in : [0, 0];
       const o2 = pt(p.out) ? p.out : [0, 0];
       vertices.push(p.p[0], p.p[1], i2[0], i2[1], o2[0], o2[1]);
-    } else (ok = false), c.err(at, 'expected [x, y] or { p: [x, y], in: [dx, dy], out: [dx, dy] }');
+    } else {
+      ok = false;
+      c.err(at, 'expected [x, y] or { p: [x, y], in: [dx, dy], out: [dx, dy] }');
+    }
   });
   if ('closed' in v && typeof v.closed !== 'boolean') {
     c.err(join(path, 'closed'), 'expected true or false');
@@ -591,15 +600,22 @@ function readStops(color: unknown, alpha: unknown, path: string, c: ReadCtx): S.
   }
   color.forEach((s, i) => {
     const col = Array.isArray(s) && s.length === 2 && isNum(s[0]) ? parseColorValue(s[1]) : null;
-    if (!col) (ok = false), c.err(join(join(path, 'colorStops'), i), 'expected [position, color], like [0, "#ff0000"]');
-    else out.colors.push(new S.ColorStopT(s[0], col[0], col[1], col[2]));
+    if (!col) {
+      ok = false;
+      c.err(join(join(path, 'colorStops'), i), 'expected [position, color], like [0, "#ff0000"]');
+    } else out.colors.push(new S.ColorStopT(s[0], col[0], col[1], col[2]));
   });
   if (alpha !== undefined) {
-    if (!Array.isArray(alpha)) (ok = false), c.err(join(path, 'alphaStops'), 'expected a list of [position, alpha] pairs');
-    else
+    if (!Array.isArray(alpha)) {
+      ok = false;
+      c.err(join(path, 'alphaStops'), 'expected a list of [position, alpha] pairs');
+    } else
       alpha.forEach((s, i) => {
         if (Array.isArray(s) && s.length === 2 && s.every(isNum)) out.alphas.push(new S.AlphaStopT(s[0], s[1]));
-        else (ok = false), c.err(join(join(path, 'alphaStops'), i), 'expected [position, alpha], like [0, 1]');
+        else {
+          ok = false;
+          c.err(join(join(path, 'alphaStops'), i), 'expected [position, alpha], like [0, 1]');
+        }
       });
   }
   return ok ? out : null;

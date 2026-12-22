@@ -1,11 +1,10 @@
 import React, { useMemo } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { convertLottieToYgganim } from '../convert/lottie-converter.js';
 import { PlayerProvider, YggCanvas, PlayerControls } from './PlayerContext.js';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 
 function staticProp(value: number | number[]) {
   return { a: 0, k: value };

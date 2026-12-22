@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Lottie JSON -> .yggab.
  *
@@ -745,7 +744,7 @@ function scalarField(name: string, prop: any): Record<string, unknown> {
 }
 
 /** Effect controls (sliders, colors, ...) are kept so expressions can read them; blur and drop shadow are also drawn (convertFilters). */
-function convertEffects(ef: any[] | undefined, expressions: ExpressionT[]): EffectT[] {
+function convertEffects(ef: any[] | undefined): EffectT[] {
   const out: EffectT[] = [];
   for (const e of ef ?? []) {
     if (!Array.isArray(e.ef)) continue;
@@ -811,7 +810,7 @@ function convertLayer(l: LottieLayer, opts: ConvertOptions, above?: LottieLayer)
     note(at, 'path', m.pt);
     masks.push(c);
   });
-  const effects = convertEffects(l.ef, expressions);
+  const effects = convertEffects(l.ef);
   const filters = convertFilters(l.ef, expressions);
   sink = null;
   const tm = l.tm ? convertScalarProp(l.tm, 0) : null;

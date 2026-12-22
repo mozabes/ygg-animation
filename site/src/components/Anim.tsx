@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useImperativeHandle, useInsertionEffect, useRef, useState, type RefObject } from 'react';
 import { Button, Card, PauseIcon, PlayIcon, Range, Stack, Text } from '@mozabes/ygg-ui';
 import { createPlayerFromAnimation, decode, type AnimationT, type Overrides, type YggPlayer } from 'ygg-animation';
 
@@ -27,7 +27,10 @@ export function Anim({ src, anim, controls = true, loop = true, paused, override
   const showFrame = useRef<((f: number) => void) | null>(null);
   const player = useRef<YggPlayer | null>(null);
   const overridesRef = useRef(overrides);
-  overridesRef.current = overrides;
+  useInsertionEffect(() => {
+    overridesRef.current = overrides;
+  });
+  const userPaused = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [max, setMax] = useState(1);
   const [error, setError] = useState<string | null>(null);
@@ -50,28 +53,20 @@ export function Anim({ src, anim, controls = true, loop = true, paused, override
       };
       if (startPaused) made.seek(made.inPoint + (made.outPoint - made.inPoint) * 0.35);
     };
-    setError(null);
     // The player sizes a bare canvas to the composition's pixels; size it to its box instead.
     const start = (a: AnimationT) => {
       cv.style.width = '100%';
       cv.style.height = 'auto';
       cv.style.aspectRatio = `${a.width} / ${a.height}`;
       attach(createPlayerFromAnimation(cv, a, opts));
+      setError(null);
     };
-    try {
-      if (anim) start(anim);
-      else {
-        fetch(src!)
+    const load = anim
+      ? Promise.resolve(anim)
+      : fetch(src!)
           .then((r) => r.arrayBuffer())
-          .then((buf) => decode(new Uint8Array(buf)))
-          .then((a) => {
-            if (!dead) start(a);
-          })
-          .catch((e) => !dead && setError(String(e)));
-      }
-    } catch (e) {
-      setError(String(e));
-    }
+          .then((buf) => decode(new Uint8Array(buf)));
+    load.then((a) => !dead && start(a)).catch((e) => !dead && setError(String(e)));
     // Play only while on screen.
     const io = new IntersectionObserver(([entry]) => {
       const q = player.current;
@@ -88,14 +83,13 @@ export function Anim({ src, anim, controls = true, loop = true, paused, override
       player.current = null;
       onPlayer?.(null);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [src, anim, loop, paused]);
 
   useEffect(() => {
     player.current?.setOverrides(overrides ?? null);
   }, [overrides]);
 
-  const userPaused = useRef(false);
   const toggle = () => {
     const p = player.current;
     if (!p) return;
@@ -139,12 +133,7 @@ export function Anim({ src, anim, controls = true, loop = true, paused, override
 /** The timeline. It holds the frame itself, so playing re-renders only this. */
 function Scrubber({ max, show, onSeek }: { max: number; show: RefObject<((f: number) => void) | null>; onSeek: (f: number) => void }) {
   const [frame, setFrame] = useState(0);
-  useEffect(() => {
-    show.current = setFrame;
-    return () => {
-      show.current = null;
-    };
-  }, [show]);
+  useImperativeHandle(show, () => setFrame, []);
   return (
     <>
       <Range

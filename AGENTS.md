@@ -130,4 +130,4 @@ FLUSH=gpu npm run bench:render   # with dev running: against lottie-web on the G
 npx tsx bench/generate-heavy.ts <dir>   # heavy scenes; then FLUSH=gpu node bench/render.mjs <dir>/720
 ```
 
-Uses npm (not Yarn). Storybook packages are pinned to one exact version; keep them in step.
+`npm run lint` is oxlint. Uses npm (not Yarn). Storybook packages are pinned to one exact version; keep them in step.

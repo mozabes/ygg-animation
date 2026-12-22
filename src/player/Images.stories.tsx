@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { Meta, StoryObj } from '@storybook/react';
+import type { Meta, StoryObj } from '@storybook/react-vite';
 import { PlayerControls, PlayerProvider, YggCanvas } from './PlayerContext.js';
 import { useSampleData } from './story-helpers.js';
 import type { ImageInput } from './images.js';

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Button, Container, FeatureCard, Grid, Heading, Hero, Link, SimpleTable, Stack, StatCard, Tabs, Text } from '@mozabes/ygg-ui';
 import { Anim } from '../components/Anim';
 import { Code, Command } from '../components/Code';

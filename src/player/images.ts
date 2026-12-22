@@ -105,7 +105,7 @@ export class ImageStore {
   private destroyed = false;
 
   constructor(
-    private anim: AnimationT,
+    anim: AnimationT,
     private sources: ImageSources,
     private onChange: () => void,
   ) {
@@ -216,7 +216,7 @@ export class ImageStore {
 
   /** Use `input` for `id` (null: go back to the file's own picture), then redraw. */
   async set(id: string, input: ImageInput | null): Promise<void> {
-    this.sources.images = { ...(this.sources.images ?? {}), [id]: input };
+    this.sources.images = { ...this.sources.images, [id]: input };
     if (input === null) {
       const old = this.loaded.get(id);
       if (old) this.dropMips(old);

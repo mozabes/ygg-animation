@@ -8,7 +8,7 @@
  * - Shadow: the canvas shadow (blur = 2 x sigma, sigma = softness / 4), offset by `distance` towards
  *   `direction` (degrees clockwise from up), drawn under the layer. Every browser has it.
  */
-import { BlurDimensions, FilterItem, type DropShadowFilterT, type FilterT, type GaussianBlurFilterT, type LayerT } from '../schema/ygg-animation.js';
+import { BlurDimensions, FilterItem, type DropShadowFilterT, type GaussianBlurFilterT, type LayerT } from '../schema/ygg-animation.js';
 import { resolveColor, resolveScalar } from './properties.js';
 import type { Mat2D } from './matrix.js';
 

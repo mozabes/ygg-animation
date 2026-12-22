@@ -18,10 +18,10 @@ import { createElement as h } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPlayerFromAnimation, parseYgga } from 'ygg-animation';
 import { PlayerProvider, YggCanvas } from 'ygg-animation/react';
-window.make = (doc, options = {}) => {
-  const canvas = document.body.appendChild(document.createElement('canvas'));
-  canvas.style.cssText = 'width:' + doc.width + 'px;height:' + doc.height + 'px';
-  const player = createPlayerFromAnimation(canvas, parseYgga(doc), { dpr: 1, autoplay: false, ...options });
+window.make = (doc, options = {}, target = document.body.appendChild(document.createElement('canvas'))) => {
+  target.style.cssText = 'width:' + doc.width + 'px;height:' + doc.height + 'px';
+  const player = createPlayerFromAnimation(target, parseYgga(doc), { dpr: 1, autoplay: false, ...options });
+  const canvas = player.canvas;
   return { player, canvas, at: (x, y) => [...canvas.getContext('2d').getImageData(x, y, 1, 1).data] };
 };
 const app = createRoot(document.getElementById('app'));
@@ -73,6 +73,28 @@ const early = await page.evaluate(async (d) => {
   return ended;
 }, doc([{ type: 'shape', position: [50, 50], shapes: square('#ff0000') }]));
 check('a two second clip never ends at once on a busy page', early === 0, early);
+
+// What a browser does to a canvas when its graphics process restarts: empties it, then says it can be drawn to.
+const restored = await page.evaluate(async (d) => {
+  const lose = (c) => (c.getContext('2d').reset(), c.dispatchEvent(new Event('contextrestored')));
+  const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const alone = window.make(d);
+  const box = document.body.appendChild(document.createElement('div'));
+  const staged = window.make(d, {}, box);
+  for (const c of [alone.canvas, staged.canvas]) lose(c);
+  const lost = [alone, staged].map((m) => m.at(50, 50)[3]);
+  await frames();
+  const back = [alone, staged].map((m) => m.at(50, 50));
+  for (const m of [alone, staged]) m.player.destroy();
+  lose(alone.canvas);
+  await frames();
+  const after = alone.at(50, 50)[3];
+  alone.canvas.remove();
+  box.remove();
+  return { lost, back, after };
+}, doc([{ type: 'shape', position: [50, 50], shapes: square('#ff0000') }]));
+check('a canvas the browser emptied is drawn again', String(restored.lost) === '0,0' && restored.back.every((c) => String(c) === '255,0,0,255'), restored);
+check('and not once the player is destroyed', restored.after === 0, restored);
 
 const fade = { keys: [{ t: 0, v: 100, ease: [0.3, 0, 0.5, 1.4] }, { t: 59, v: 0 }] };
 const alphas = (layer) => page.evaluate((d) => {

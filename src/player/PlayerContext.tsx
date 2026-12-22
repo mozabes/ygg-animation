@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState, useMemo, useContext, createContext, useCallback } from 'react';
+import React, { useRef, useEffect, useInsertionEffect, useState, useMemo, useContext, createContext, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import type { Overrides } from './bindings.js';
 import type { ImageInput } from './images.js';
@@ -79,21 +79,24 @@ interface PlayerProviderProps {
 export function PlayerProvider({ data = null, anim = null, autoplay = true, options, overrides = null, images = null, onReady, onLoop, onComplete, onError, children }: PlayerProviderProps) {
   // The latest handlers, so a new function each render does not start the player over.
   const events = useRef({ onReady, onLoop, onComplete, onError });
-  events.current = { onReady, onLoop, onComplete, onError };
   // Out of view the player is paused, and goes on when it is back if it was playing.
   const hidden = useRef(false);
   const resume = useRef(false);
   const imagesRef = useRef<Record<string, ImageInput | null> | null>(images);
-  imagesRef.current = images;
   const appliedImages = useRef<Record<string, ImageInput | null>>({});
   const overridesRef = useRef<Overrides | null>(overrides);
-  overridesRef.current = overrides;
+  useInsertionEffect(() => {
+    events.current = { onReady, onLoop, onComplete, onError };
+    imagesRef.current = images;
+    overridesRef.current = overrides;
+  });
   const playerRef = useRef<YggPlayer | null>(null);
   const frameSubs = useRef<Set<FrameCallback>>(new Set());
   const stateSubs = useRef<Set<StateCallback>>(new Set());
   const canvasRef = useRef<HTMLElement | null>(null);
-  // A canvas that comes or goes after the provider has mounted (shown on a condition, say) needs a new player.
-  const mounted = useRef(false);
+  // A canvas that comes or goes after the provider has mounted (shown on a condition, say) needs a new player,
+  // unless the effect below has already made one for it, for another change in the same render.
+  const madeFor = useRef<HTMLElement | null>(null);
   const [canvasChange, setCanvasChange] = useState(0);
   const stateRef = useRef<PlayerState>({ playing: false, frame: 0, totalFrames: 0, frameRate: 0, inPoint: 0 });
 
@@ -111,7 +114,9 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
       registerCanvas(el) {
         if (canvasRef.current === el) return;
         canvasRef.current = el;
-        if (mounted.current) setCanvasChange((n) => n + 1);
+        queueMicrotask(() => {
+          if (canvasRef.current !== madeFor.current) setCanvasChange((n) => n + 1);
+        });
       },
       subscribe(cb) {
         frameSubs.current.add(cb);
@@ -148,18 +153,14 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
     } as PlayerContextValue & { _notifyState(): void; _notifyFrame(f: number): void };
   }, []);
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => void (mounted.current = false);
-  }, []);
-
   const optionsKey = JSON.stringify(options ?? {});
   useEffect(() => {
     const canvas = canvasRef.current;
+    madeFor.current = canvas;
     if (!canvas || (!data && !anim)) return;
     const internal = ctx as PlayerContextValue & { _notifyState(): void; _notifyFrame(f: number): void };
-    const opts = { ...options, overrides: overridesRef.current ?? undefined, images: { ...(imagesRef.current ?? {}) } as Record<string, ImageInput> };
-    appliedImages.current = { ...(imagesRef.current ?? {}) };
+    const opts = { ...options, overrides: overridesRef.current ?? undefined, images: { ...imagesRef.current } as Record<string, ImageInput> };
+    appliedImages.current = { ...imagesRef.current };
     let player: YggPlayer;
     try {
       player = anim ? createPlayerFromAnimation(canvas, anim, opts) : createPlayer(canvas, data!, opts);
@@ -209,7 +210,7 @@ export function PlayerProvider({ data = null, anim = null, autoplay = true, opti
       internal._notifyState();
     };
     // options are compared by value (optionsKey)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [data, anim, autoplay, optionsKey, options?.gpuDevice, ctx, canvasChange]);
 
   useEffect(() => {

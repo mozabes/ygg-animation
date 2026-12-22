@@ -65,7 +65,6 @@ const bool: Field = { kind: { k: 'bool' } };
 const scalar: Field = { kind: { k: 'scalar' } };
 const vector: Field = { kind: { k: 'vector' } };
 const color: Field = { kind: { k: 'color' } };
-const ease: Field = { key: 'easing', kind: { k: 'ease' } };
 
 const enumKind = (e: object): Kind => {
   const map: Record<number, string> = {};

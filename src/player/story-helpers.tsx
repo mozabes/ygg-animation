@@ -36,15 +36,14 @@ const sampleUrls = import.meta.glob('../../samples/**/*.{json,yggab}', { query: 
 export const sampleUrl = (path: string) => sampleUrls[`../../samples/${path}`];
 
 export function useSampleData(path: string): Uint8Array | null {
-  const [data, setData] = useState<Uint8Array | null>(null);
+  const [loaded, setLoaded] = useState<{ path: string; data: Uint8Array } | null>(null);
   useEffect(() => {
-    setData(null);
     fetch(sampleUrl(path))
       .then((r) => r.arrayBuffer())
-      .then((buf) => setData(new Uint8Array(buf)))
+      .then((buf) => setLoaded({ path, data: new Uint8Array(buf) }))
       .catch((err) => console.error(`Failed to load ${path}:`, err));
   }, [path]);
-  return data;
+  return loaded?.path === path ? loaded.data : null;
 }
 
 const labelStyle: React.CSSProperties = {

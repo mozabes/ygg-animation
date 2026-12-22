@@ -13,8 +13,9 @@ cases where lottie-web itself is wrong (see [Reference differences](#reference-d
 rules the renderer follows are written down in [docs/spec-rendering.md](docs/spec-rendering.md), and
 `npm run golden` keeps the player's own output from changing by accident. Both run in CI.
 
-Lives at `~/Yggdrasil/Projects/ygg-animation`, public repo
-[mozabes/ygg-animation](https://github.com/mozabes/ygg-animation).
+**Site:** https://ygg-animation.mikeobrien.io/ · **Storybook:** https://ygg-animation.mikeobrien.io/storybook/
+
+![An animation playing beside the text that describes it](.github/home.png)
 
 ## Install and use
 
@@ -441,6 +442,8 @@ exports in lottie-web's `test/animations`, 10 MB of JSON, up to 96 layers; Lotti
 - **Binary:** `.yggabz` is 0.56x the size of `.lottie` in total, and 0.45x to 0.55x on the three
   largest files. It is smaller on 5 of 11 files and larger on the small ones (1.05x to 1.27x, a few KB
   each). Raw `.yggab` is about 1.7x `.lottie`; compare it after gzip or brotli, not as stored.
+- **Player:** the files are smaller, the player isn't. `createPlayer` with FlatBuffers is 70 KB minified and gzipped.
+  lottie-web's canvas build is 66 KB, and its light build (svg only, no expressions) 46 KB.
 - **Brotli at transfer:** `.yggab` compresses to 0.79x of the brotli'd Lottie JSON in total (smaller on
   4 of 11 files, 0.65x on the largest).
 - **How paths are stored:** path coordinates are rounded to 1/64 of a unit on import (an error of at

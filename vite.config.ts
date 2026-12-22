@@ -1,9 +1,8 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import path from 'path';
-import { fileURLToPath } from 'node:url';
 
-const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
+const dirname = import.meta.dirname;
 
 export default defineConfig({
   plugins: [],

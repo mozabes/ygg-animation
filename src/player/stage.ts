@@ -224,7 +224,7 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
     added.push(canvas);
   }
 
-  const place = (list: Part[], frame: OpenFrame, view: StageView, layers: LayerT[]) => {
+  const place = (list: Part[], frame: OpenFrame, view: StageView) => {
     const { x, y } = view;
     const reach = 4 * Math.max(anim.width, anim.height);
     // Deal this frame's paint order into the canvases, one more each time a slot is passed.
@@ -280,7 +280,7 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
         const corners = projectRect(h, 0, 0, w, hgt);
         element.style.clipPath = `polygon(${(corners.length ? corners : [[0, 0]]).map(([px, py]) => `${px * x}px ${py * y}px`).join(',')})`;
       }
-      if (inner) place(part.parts, inner, view, anim.precomps[precompOf(layer)!.precomp].layers);
+      if (inner) place(part.parts, inner, view);
     }
   };
 
@@ -288,7 +288,7 @@ export function createStage(host: HTMLElement, anim: AnimationT, report: GpuErro
     canvases,
     surfaces,
     slots,
-    draw: (frame, view) => place(parts, frame, view, anim.layers),
+    draw: (frame, view) => place(parts, frame, view),
     setGpu(content, device) {
       let wanted = false;
       for (const gpu of gpus) {

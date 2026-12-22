@@ -247,6 +247,8 @@ interface Laid {
 
 const laidOut = new WeakMap<TextDocumentT, Laid>();
 
+// Lottie also breaks lines with U+0003.
+// oxlint-disable-next-line no-control-regex
 const NEWLINES = /\r\n|\r|\n|\u0003/;
 const isSpace = (ch: string) => ch === ' ' || ch === '\u00a0' || ch === '\t';
 

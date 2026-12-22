@@ -1,9 +1,9 @@
 {
   "compilerOptions": {
-    "target": "ES2021",
+    "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ES2021", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
     "strict": true,
     "skipLibCheck": true,
@@ -12,13 +12,12 @@
     "esModuleInterop": true,
     "noEmit": true,
     "types": ["vite/client"],
-    "baseUrl": ".",
     "paths": {
       "ygg-animation": ["../src/index.ts"],
       "ygg-animation/react": ["../src/react.ts"],
       "ygg-animation/element": ["../src/element.ts"],
-      "react": ["node_modules/@types/react"],
-      "react/*": ["node_modules/@types/react/*"]
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"]
     }
   },
   "include": ["src"]

@@ -106,7 +106,10 @@ export function closest(word: string, options: string[]): string | null {
   const w = word.toLowerCase();
   for (const o of options) {
     const d = distance(w, o.toLowerCase());
-    if (d < bestD) (bestD = d), (best = o);
+    if (d < bestD) {
+      bestD = d;
+      best = o;
+    }
   }
   return best;
 }

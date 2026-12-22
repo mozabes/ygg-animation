@@ -1,13 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { shapesOf } from '../layers.js';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import { convertLottie } from '../convert/lottie-converter.js';
-import { deserialize } from '../player/player.js';
 import { resolveGradient, resolveScalar, resolveVector, resolveColor } from '../player/properties.js';
 import { cubicLength, cubicPoint, cubicTAtLength, type Cubic } from '../player/geometry.js';
 import type { GroupShapeT, GradientFillShapeT, FillShapeT, TransformT } from '../schema/ygg-animation.js';
-import { ShapeItem, GradientStopsT, ColorStopT, AlphaStopT } from '../schema/ygg-animation.js';
+import { GradientStopsT, ColorStopT, AlphaStopT } from '../schema/ygg-animation.js';
 
 const ease = { o: { x: [0.333], y: [0] }, i: { x: [0.667], y: [1] } };
 
