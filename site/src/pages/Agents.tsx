@@ -63,10 +63,10 @@ export function Agents() {
 
       <Ruler label="The loop" />
       <Grid minColumnWidth="24rem" gap="large">
-        <FeatureCard label="01 WRITE" title="Text, not tool output">An animation is a JSON file with the schema's own camelCase names. Values read the way you would say them: <code>[100, 100]</code>, <code>"#e8452c"</code>, <code>"easeInOut"</code>.</FeatureCard>
-        <FeatureCard label="02 CHECK" title="Every problem at once"><code>npx ygga --check</code> lists all errors with a path and a "did you mean", so one pass fixes a draft.</FeatureCard>
-        <FeatureCard label="03 LOOK" title="See what it draws"><code>npx ygga --preview</code> puts six frames side by side in one PNG (<code>--preview=12</code> for more), so a file that checks but looks wrong gets caught. It uses an installed Chrome or Chromium.</FeatureCard>
-        <FeatureCard label="04 SHIP" title="Binary when done"><code>npx ygga anim.ygga</code> compiles to a compact <code>.yggab</code> that plays in the browser, with expressions, overrides and caching.</FeatureCard>
+        <FeatureCard headingLevel={2} label="01 WRITE" title="Text, not tool output">An animation is a JSON file with the schema's own camelCase names. Values read the way you would say them: <code>[100, 100]</code>, <code>"#e8452c"</code>, <code>"easeInOut"</code>.</FeatureCard>
+        <FeatureCard headingLevel={2} label="02 CHECK" title="Every problem at once"><code>npx ygga --check</code> lists all errors with a path and a "did you mean", so one pass fixes a draft.</FeatureCard>
+        <FeatureCard headingLevel={2} label="03 LOOK" title="See what it draws"><code>npx ygga --preview</code> puts six frames side by side in one PNG (<code>--preview=12</code> for more), so a file that checks but looks wrong gets caught. It uses an installed Chrome or Chromium.</FeatureCard>
+        <FeatureCard headingLevel={2} label="04 SHIP" title="Binary when done"><code>npx ygga anim.ygga</code> compiles to a compact <code>.yggab</code> that plays in the browser, with expressions, overrides and caching.</FeatureCard>
       </Grid>
 
       <Ruler label="Errors an agent can act on" from={12} />

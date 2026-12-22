@@ -107,9 +107,9 @@ export function Home() {
 
         <Ruler label="Why" from={12} />
         <Grid minColumnWidth="17rem" gap="large">
-          <FeatureCard label="01" title="Text you can hold in your head">A <code>.ygga</code> file is JSON with friendly values: <code>[100, 100]</code>, <code>"#e8452c"</code>, <code>"easeInOut"</code>. Small enough to write by hand, regular enough for an agent to write correctly, with errors that name the path and the fix.</FeatureCard>
-          <FeatureCard label="02" title="Fast where it counts">Scenes full of moving shapes and morphing paths play up to {stats.maxFrame.toFixed(0)}× faster per frame than lottie-web. Still art is marked for caching before the file ships (<code>ygga --optimize</code>), so the player never guesses; expressions run compiled. Where it is level or behind is measured below too.</FeatureCard>
-          <FeatureCard label="03" title="Checked, not hoped">Every feature has a sample, and every sample is compared pixel by pixel against a reference renderer, frame by frame, on every commit. Golden frames catch any drift. The text and binary forms round-trip every file without loss.</FeatureCard>
+          <FeatureCard headingLevel={2} label="01" title="Text you can hold in your head">A <code>.ygga</code> file is JSON with friendly values: <code>[100, 100]</code>, <code>"#e8452c"</code>, <code>"easeInOut"</code>. Small enough to write by hand, regular enough for an agent to write correctly, with errors that name the path and the fix.</FeatureCard>
+          <FeatureCard headingLevel={2} label="02" title="Fast where it counts">Scenes full of moving shapes and morphing paths play up to {stats.maxFrame.toFixed(0)}× faster per frame than lottie-web. Still art is marked for caching before the file ships (<code>ygga --optimize</code>), so the player never guesses; expressions run compiled. Where it is level or behind is measured below too.</FeatureCard>
+          <FeatureCard headingLevel={2} label="03" title="Checked, not hoped">Every feature has a sample, and every sample is compared pixel by pixel against a reference renderer, frame by frame, on every commit. Golden frames catch any drift. The text and binary forms round-trip every file without loss.</FeatureCard>
         </Grid>
 
         <Ruler label="Use it" from={24} />

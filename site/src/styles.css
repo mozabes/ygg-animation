@@ -85,5 +85,5 @@ td.item { width: 240px; font-weight: 600; }
 }
 
 /* ── Footer: dark in both themes ── */
-.site-footer { margin-top: 112px; --ygg-site-footer-border: 0; --ygg-site-footer-padding-block: 56px 40px; --ink: var(--code-ink); --ygg-text-strong: var(--code-ink); --ygg-text-muted: var(--code-mute); --ygg-body-color: var(--code-ink); background: var(--code-bg); }
+.site-footer { margin-top: 112px; --ygg-site-footer-border: 0; --ygg-site-footer-padding-block: 56px 40px; --ink: var(--code-ink); --ygg-text-strong: var(--code-ink); --ygg-text-muted: var(--code-mute); --ygg-text-faint: var(--code-mute); --ygg-text-accent: #ff6446; --ygg-body-color: var(--code-ink); background: var(--code-bg); }
 .footer-line { margin-top: 12px; max-width: 340px; }

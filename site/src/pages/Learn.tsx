@@ -23,7 +23,7 @@ export function LearnIndex() {
             {lessons.filter((l) => l.group === g).map((l) => (
               <Card key={l.slug} href={`/learn/${l.slug}`} gap="xSmall" className="lesson">
                 <Text mono size="xSmall" weight="semibold" tone="accent">{number(l)}</Text>
-                <Heading level={3} size="large">{l.title}</Heading>
+                <Heading level={2} size="large">{l.title}</Heading>
                 <Text size="small" tone="muted">{l.blurb}</Text>
               </Card>
             ))}
