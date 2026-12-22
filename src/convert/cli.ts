@@ -34,6 +34,8 @@ Options:
   --preview draw 6 frames (or --preview=N) into <file>.preview.png, using an installed Chrome
   --video   render to <file>.mp4 (or --video=out.mp4) with an installed Chrome and ffmpeg, frame by frame;
             --scale=1.5 (1280x720 -> 1920x1080), --grain[=5] film grain, --crf=20 quality,
+            --motion-blur[=180] shutter angle in degrees, --gpu to draw with the graphics card (fast 3D),
+            --jobs=4 browsers drawing at once,
             --keep-grain when the file draws its own grain (tunes the encoder; try --crf=24)
   --text    also write <file>.ygga (human-readable text) from whatever was read
   --z       also write <file>.yggabz (gzip)
@@ -42,7 +44,7 @@ Options:
   process.exit(1);
 }
 
-const FLAGS = ['check', 'preview', 'video', 'scale', 'grain', 'crf', 'keep-grain', 'text', 'z', 'bake', 'optimize'];
+const FLAGS = ['check', 'preview', 'video', 'scale', 'grain', 'crf', 'keep-grain', 'motion-blur', 'gpu', 'jobs', 'text', 'z', 'bake', 'optimize'];
 const unknown = args.filter((a) => a.startsWith('--') && !FLAGS.includes(a.slice(2).split('=')[0]));
 if (unknown.length) {
   for (const a of unknown) {
@@ -100,14 +102,24 @@ async function run(file: string) {
     }
     const out = video.includes('=') && files.length === 1 ? video.split('=')[1] : `${stem}.mp4`;
     const grainArg = args.find((a) => a === '--grain' || a.startsWith('--grain='));
+    const blur = args.find((a) => a === '--motion-blur' || a.startsWith('--motion-blur='));
     const started = Date.now();
+    let said = -1;
     try {
       const problems = await renderVideo(file, out, {
         scale: Number(value('scale') ?? 1),
         grain: grainArg ? Number(grainArg.split('=')[1] ?? 5) : 0,
         crf: value('crf') === undefined ? undefined : Number(value('crf')),
         keepGrain: args.includes('--keep-grain'),
-        progress: process.stderr.isTTY ? (n, total) => process.stderr.write(`\r${name}: frame ${n} / ${total}`) : undefined,
+        gpu: args.includes('--gpu'),
+        jobs: value('jobs') === undefined ? undefined : Number(value('jobs')),
+        motionBlur: blur ? Number(blur.split('=')[1] ?? 180) : 0,
+        progress: (n, total) => {
+          if (process.stderr.isTTY) return void process.stderr.write(`\r${name}: frame ${n} / ${total}`);
+          // Into a log or another program: a line for every percent.
+          const percent = Math.floor((n / total) * 100);
+          if (percent !== said) process.stderr.write(`${(said = percent)}%\n`);
+        },
       });
       if (process.stderr.isTTY) process.stderr.write('\n');
       console.log(`${name}: ${out} (${((Date.now() - started) / 1000).toFixed(1)} s)`);

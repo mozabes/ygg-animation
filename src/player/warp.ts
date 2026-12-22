@@ -101,8 +101,12 @@ function texture(gl: WebGL2RenderingContext): WebGLTexture {
   return t;
 }
 
-function upload(gl: WebGL2RenderingContext, picture: AnyCanvas) {
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+/**
+ * Put the used part of `picture` (its top left) in the bound texture. A pooled canvas can be much larger than what was
+ * drawn on it, by a size that depends on earlier frames, and its smaller copies would then differ from run to run.
+ */
+function upload(gl: WebGL2RenderingContext, picture: AnyCanvas, part: { w: number; h: number }) {
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, part.w, part.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture);
   gl.generateMipmap(gl.TEXTURE_2D);
 }
 
@@ -138,9 +142,7 @@ export function keepPicture(picture: AnyCanvas, part: Rect): Kept | null {
   if (!w) return null;
   const { gl } = w;
   const own = texture(gl);
-  // Only the part in use: a pooled canvas can be much larger than what was drawn on it.
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, part.w, part.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, picture);
-  gl.generateMipmap(gl.TEXTURE_2D);
+  upload(gl, picture, part);
   const size = { width: part.w, height: part.h };
   const at = { x: part.x, y: part.y, w: part.w, h: part.h };
   const valid = () => warper === w && !gl.isContextLost();
@@ -184,6 +186,6 @@ export function drawWarped(ctx: Ctx2D, picture: AnyCanvas, part: { x: number; y:
     return;
   }
   gpu.gl.bindTexture(gpu.gl.TEXTURE_2D, gpu.scratch);
-  upload(gpu.gl, picture);
-  paint(gpu, ctx, picture, part, h, into);
+  upload(gpu.gl, picture, part);
+  paint(gpu, ctx, { width: part.w, height: part.h }, part, h, into);
 }

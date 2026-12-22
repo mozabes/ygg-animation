@@ -45,14 +45,14 @@ import { ShapeItem, GradientType, LineCap, LineJoin, LayerContent, FillRule, Ble
 import { Mat2D } from './matrix.js';
 import { cameraOf, drawnMasks, ignoredByDepth, imageOf, joinsDepthRun, precompOf, shapesOf, solidOf, isUnseen } from '../layers.js';
 import {
-  affineOf, anchorOf, cameraAt, defaultCamera, depthOf, from2D, localMatrix, magnification, mat3From2D, mul3, mul4, planeMatrix, projectRect,
+  affineOf, anchorOf, cameraAt, defaultCamera, depthOf, from2D, localMatrix, magnification, mat3From2D, mul3, mul4, planeMatrix, projectRect, visiblePart,
   type Camera, type Mat3, type Mat4,
 } from './space.js';
 import { drawWarped, keepPicture, keptBytes, type Kept } from './warp.js';
 import { analyzeLayer, holdsStill, transformMoves } from './analysis.js';
 import type { LoadedImage } from './images.js';
 import type { Bindings } from './bindings.js';
-import { drawSystemText, textShapes, usesSystemFont } from './text.js';
+import { drawSystemText, systemTextBounds, textShapes, usesSystemFont } from './text.js';
 import {
   ellipsePath,
   polystarPath,
@@ -824,8 +824,8 @@ const FAR = 1 << 20;
 
 /** Where a layer's content is, in its own space; null when it draws nothing. */
 function localBounds(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, shapes?: ShapeState): Bounds | null {
-  // System text and unclipped precomps have no bounds to ask for: allow a composition's worth.
-  if (isShapeLike(layer) && !shapes) return { x: -comp.width, y: -comp.height, w: 2 * comp.width, h: 2 * comp.height };
+  // Where the browser can't measure its own font, allow a composition's worth.
+  if (isShapeLike(layer) && !shapes) return systemTextBounds(env.anim, layer, frame) ?? { x: -comp.width, y: -comp.height, w: 2 * comp.width, h: 2 * comp.height };
   if (precompOf(layer)) {
     const size = compSize(env, layer);
     return { x: -1, y: -1, w: size.width + 2, h: size.height + 2 };
@@ -839,14 +839,24 @@ const MAX_RASTER = 4096;
 /**
  * The scale to draw a layer flat at, so it stays sharp where the warp enlarges it most, but never a picture of
  * more than twice the frame's pixels: it is redrawn and uploaded every frame (a floor running past the camera
- * would otherwise ask for 4096 x 4096).
+ * would otherwise ask for 4096 x 4096). A picture to be kept is drawn once, so it may have three times that.
  */
 function rasterScale(h: Mat3, b: Bounds, env: RenderEnv, stepped = false): number {
   let wanted = Math.min(8, Math.max(1 / 16, magnification(h, b.x, b.y, b.w, b.h)));
   // A picture to be kept is drawn at the next step up, so a moving camera does not ask for a new one every frame.
   if (stepped) wanted = 2 ** (Math.ceil(Math.log2(wanted) * 2) / 2);
-  const area = Math.sqrt((2 * env.width * env.height) / Math.max(1, b.w * b.h));
+  const area = Math.sqrt(((stepped ? 6 : 2) * env.width * env.height) / Math.max(1, b.w * b.h));
   return Math.min(wanted, area, MAX_RASTER / Math.max(b.w, b.h, 1));
+}
+
+/** The part of a tilted layer that is on screen. The margin covers the warp's filtering and the edges' smoothing. */
+function visibleBounds(h: Mat3, b: Bounds, env: RenderEnv): Bounds | null {
+  const part = visiblePart(h, b.x, b.y, b.w, b.h, env.width, env.height, 4);
+  if (!part) return null;
+  // Whole units, so content does not crawl against its own pixels as the view moves.
+  const x = Math.max(b.x, Math.floor(part.x) - 1);
+  const y = Math.max(b.y, Math.floor(part.y) - 1);
+  return { x, y, w: Math.min(b.x + b.w, Math.ceil(part.x + part.w) + 1) - x, h: Math.min(b.y + b.h, Math.ceil(part.y + part.h) + 1) - y };
 }
 
 function polygonBox(points: [number, number][], env: RenderEnv): Box | null {
@@ -867,7 +877,9 @@ function renderPlane(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, h: M
   const usable = entry && entry.version === version && entry.picture.valid() ? entry : undefined;
   const build = () => (isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined);
   let shapes = usable ? undefined : build();
-  const bounds = usable ? usable.bounds : localBounds(env, comp, layer, frame, shapes);
+  let bounds = usable ? usable.bounds : localBounds(env, comp, layer, frame, shapes);
+  // A picture for this frame alone needs only what this frame shows, at whatever sharpness that asks for.
+  if (bounds && !keep) bounds = visibleBounds(h, bounds, env);
   if (!bounds) return;
   const screen = polygonBox(projectRect(h, bounds.x, bounds.y, bounds.w, bounds.h), env);
   if (!screen) return;

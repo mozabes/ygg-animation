@@ -392,10 +392,11 @@ A layer with `"threeD": true` is placed in depth, and a `camera` layer says wher
 - **Cost:** a tilted layer is drawn flat, uploaded and warped. While its content holds still (it may move, turn and
   fade) the picture is kept on the GPU and only warped again; content that animates is redrawn every frame, as is
   everything vector in a tilted precomp that holds a slot if any of it animates or moves. Kept pictures take up to 96–384 MB of GPU memory, by display
-  size; layers that don't fit are redrawn. `cache: false` turns keeping off. A flat picture is capped at twice the
-  frame's pixels, so a very large plane running past the camera softens up close. With n slots in a composition the player uses at most n + 1
+  size; layers that don't fit are redrawn. `cache: false` turns keeping off. A redrawn
+  layer is drawn only where it is on screen, so it stays sharp however large it is. A kept picture is capped at six times
+  the frame's pixels, so a very large still plane can soften up close. With n slots in a composition the player uses at most n + 1
   canvases for its vector layers, dealing them out again as the camera reorders them.
-- Not there: depth of field, motion blur, lights, 3D motion paths (z eases on its own), orthographic cameras,
+- Not there: depth of field, motion blur in live playback (`--video` has it), lights, 3D motion paths (z eases on its own), orthographic cameras,
   layers that turn to face the camera.
 - `npm run check:3d` compares the camera maths with lottie-web's HTML renderer and checks slot placement.
 
@@ -530,6 +531,8 @@ npx ygga ball.ygga          # -> ball.yggab
 npx ygga --preview ball.ygga  # ball.preview.png: six frames side by side (needs Chrome or Chromium)
 npx ygga --video ball.ygga    # ball.mp4, frame by frame (needs Chrome or Chromium and ffmpeg);
                               # --scale=1.5 for 1080p from 720p, --grain for film grain, --crf=20,
+                              # --gpu to draw with the graphics card (much faster with 3D layers),
+                              # --motion-blur for a 180° shutter (--motion-blur=90 for less),
                               # --keep-grain when the file draws its own grain
 npx ygga --check ball.ygga  # every problem, with its path and a "did you mean"; also broken parents,
                             # missing precomps, precomp loops and keyframes out of order

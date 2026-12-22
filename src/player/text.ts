@@ -499,50 +499,76 @@ export function usesSystemFont(anim: AnimationT, layer: LayerT, frame: number): 
   return true;
 }
 
-/** Draws the document with `fillText`; `ctx` already has the layer's transform. No animators. */
-export function drawSystemText(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, anim: AnimationT, layer: LayerT, frame: number, alpha: number) {
+/** The document as the browser's font will set it: `ctx` gets the font, and every row comes with its place. */
+function setSystemText(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, anim: AnimationT, layer: LayerT, frame: number) {
   const doc = docsOf(layer)[documentAt(layer, frame)];
   const font = library(anim).fonts.get(String(doc.font));
-  if (!font) return;
+  if (!font) return null;
   const weight = /bold/i.test(font.style) ? 'bold ' : '';
   const italic = /italic|oblique/i.test(font.style) ? 'italic ' : '';
   ctx.font = `${italic}${weight}${doc.size}px "${font.family}"`;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = doc.justify === 1 ? 'right' : doc.justify === 2 ? 'center' : 'left';
-  (ctx as CanvasRenderingContext2D).letterSpacing = `${(doc.tracking / 1000) * doc.size}px`;
-  const lineHeight = doc.lineHeight || doc.size * 1.2;
+  const tracking = (doc.tracking / 1000) * doc.size;
+  (ctx as CanvasRenderingContext2D).letterSpacing = `${tracking}px`;
   let rows = String(doc.text).split(NEWLINES);
   let left = 0;
   let top = 0;
   if (doc.boxSize.length) {
     // The browser's font measures; the same wrapping rule as for outline glyphs.
-    const tracking = (doc.tracking / 1000) * doc.size;
     (ctx as CanvasRenderingContext2D).letterSpacing = '0px';
     rows = rows.flatMap((row) => wrapLine(row, doc.boxSize[0], (ch) => ctx.measureText(ch).width, tracking));
     (ctx as CanvasRenderingContext2D).letterSpacing = `${tracking}px`;
     left = (doc.boxPosition[0] ?? 0) + doc.boxSize[0] * (doc.justify === 1 ? 1 : doc.justify === 2 ? 0.5 : 0);
     top = (doc.boxPosition[1] ?? 0) + (font.ascent * doc.size) / 100;
   }
+  const lineHeight = doc.lineHeight || doc.size * 1.2;
+  return { doc, rows: rows.map((text, row) => ({ text, x: left, y: top + row * lineHeight - doc.baselineShift })) };
+}
+
+let ruler: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null | undefined;
+
+/** Where `drawSystemText` puts ink, in the layer's own space; null when there is none or nothing to measure with. */
+export function systemTextBounds(anim: AnimationT, layer: LayerT, frame: number): { x: number; y: number; w: number; h: number } | null {
+  if (ruler === undefined) ruler = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1).getContext('2d') : typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+  const set = ruler && setSystemText(ruler, anim, layer, frame);
+  if (!set) return null;
+  const pad = set.doc.size * 0.1 + set.doc.strokeWidth;
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { text, x, y } of set.rows) {
+    const m = ruler!.measureText(text);
+    x0 = Math.min(x0, x - m.actualBoundingBoxLeft);
+    x1 = Math.max(x1, x + m.actualBoundingBoxRight);
+    y0 = Math.min(y0, y - m.actualBoundingBoxAscent);
+    y1 = Math.max(y1, y + m.actualBoundingBoxDescent);
+  }
+  return x1 > x0 && y1 > y0 ? { x: x0 - pad, y: y0 - pad, w: x1 - x0 + 2 * pad, h: y1 - y0 + 2 * pad } : null;
+}
+
+/** Draws the document with `fillText`; `ctx` already has the layer's transform. No animators. */
+export function drawSystemText(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, anim: AnimationT, layer: LayerT, frame: number, alpha: number) {
+  const set = setSystemText(ctx, anim, layer, frame);
+  if (!set) return;
+  const { doc } = set;
   const css = (c: number[]) => `rgb(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)})`;
   ctx.globalAlpha = alpha;
-  rows.forEach((line, row) => {
-    const y = top + row * lineHeight - doc.baselineShift;
+  for (const { text, x, y } of set.rows) {
     if (rgbOf(doc.stroke).length >= 3 && doc.strokeWidth > 0 && !doc.strokeOverFill) {
       ctx.lineWidth = doc.strokeWidth;
       ctx.strokeStyle = css(rgbOf(doc.stroke));
       ctx.lineJoin = 'round';
-      ctx.strokeText(line, left, y);
+      ctx.strokeText(text, x, y);
     }
     if (rgbOf(doc.fill).length >= 3) {
       ctx.fillStyle = css(rgbOf(doc.fill));
-      ctx.fillText(line, left, y);
+      ctx.fillText(text, x, y);
     }
     if (rgbOf(doc.stroke).length >= 3 && doc.strokeWidth > 0 && doc.strokeOverFill) {
       ctx.lineWidth = doc.strokeWidth;
       ctx.strokeStyle = css(rgbOf(doc.stroke));
       ctx.lineJoin = 'round';
-      ctx.strokeText(line, left, y);
+      ctx.strokeText(text, x, y);
     }
-  });
+  }
   ctx.globalAlpha = 1;
 }

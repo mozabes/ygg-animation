@@ -3,7 +3,7 @@ import { checkYgga, parseYgga, writeYgga } from '../ygga/index.js';
 import { convertLottie, packAnimation } from '../convert/lottie-converter.js';
 import { deserialize } from '../player/player.js';
 import { cameraOf } from '../layers.js';
-import { affineOf, cameraAt, defaultCamera, localMatrix, planeMatrix, projectRect, type Mat3 } from '../player/space.js';
+import { affineOf, cameraAt, defaultCamera, localMatrix, planeMatrix, projectRect, visiblePart, type Mat3 } from '../player/space.js';
 import { Mat2D } from '../player/matrix.js';
 import { Feature, ScalarValue, VectorValue } from '../schema/ygg-animation.js';
 
@@ -77,5 +77,20 @@ describe('3D layers and cameras', () => {
     const slot = { type: 'slot', name: 'card', width: 10, height: 10, threeD: true };
     expect(errors(doc([camera, slot]))).toEqual([]);
     expect(errors(doc([{ type: 'precomp', refId: 'c' }], [{ id: 'c', layers: [camera, slot] }])).join()).toMatch(/precomp with a camera cannot have a slot/);
+  });
+});
+
+describe('visiblePart', () => {
+  it('is the whole rectangle when all of it is in the picture', () => {
+    expect(visiblePart([1, 0, 10, 0, 1, 10, 0, 0, 1], 0, 0, 50, 40, 200, 100)).toEqual({ x: 0, y: 0, w: 50, h: 40 });
+  });
+  it('stops at the edges of the picture, in the rectangle\'s own units', () => {
+    // Twice the size, shifted left: only 20..120 of it lands in 0..200.
+    expect(visiblePart([2, 0, -40, 0, 2, 0, 0, 0, 1], 0, 0, 400, 40, 200, 100, 0)).toEqual({ x: 20, y: 0, w: 100, h: 40 });
+  });
+  it('leaves out what is behind the viewer, and everything when nothing shows', () => {
+    const part = visiblePart([1, 0, 0, 0, 1, 0, 0, -0.01, 1], 0, 0, 100, 400, 100, 400, 0)!;
+    expect(part.y + part.h).toBeLessThan(100);
+    expect(visiblePart([1, 0, 900, 0, 1, 0, 0, 0, 1], 0, 0, 50, 50, 200, 100)).toBeNull();
   });
 });

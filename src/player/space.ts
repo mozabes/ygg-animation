@@ -189,6 +189,39 @@ export function projectRect(h: Mat3, x: number, y: number, width: number, height
   return out;
 }
 
+/**
+ * The part of a rectangle that lands inside a `width` x `height` picture, as its bounds in the rectangle's own space;
+ * null when none of it does. `pad` is how far past the picture's edges to look, in pixels.
+ */
+export function visiblePart(h: Mat3, x: number, y: number, w: number, hgt: number, width: number, height: number, pad = 2): { x: number; y: number; w: number; h: number } | null {
+  let points: [number, number][] = [[x, y], [x + w, y], [x + w, y + hgt], [x, y + hgt]];
+  // Each edge of the picture, and the viewer's own plane, is a straight line in the rectangle's space.
+  const [X, Y, W] = [[h[0], h[1], h[2]], [h[3], h[4], h[5]], [h[6], h[7], h[8]]];
+  const edges = [
+    [W[0], W[1], W[2] - NEAR],
+    X.map((v, i) => v + pad * W[i]), X.map((v, i) => (width + pad) * W[i] - v),
+    Y.map((v, i) => v + pad * W[i]), Y.map((v, i) => (height + pad) * W[i] - v),
+  ];
+  for (const [a, b, c] of edges) {
+    const side = points.map(([u, v]) => a * u + b * v + c);
+    const kept: [number, number][] = [];
+    points.forEach((p, i) => {
+      const j = (i + 1) % points.length;
+      if (side[i] >= 0) kept.push(p);
+      if (side[i] >= 0 !== side[j] >= 0) {
+        const t = side[i] / (side[i] - side[j]);
+        kept.push([p[0] + (points[j][0] - p[0]) * t, p[1] + (points[j][1] - p[1]) * t]);
+      }
+    });
+    if (!kept.length) return null;
+    points = kept;
+  }
+  const us = points.map((p) => p[0]);
+  const vs = points.map((p) => p[1]);
+  const [x0, y0] = [Math.min(...us), Math.min(...vs)];
+  return { x: x0, y: y0, w: Math.max(...us) - x0, h: Math.max(...vs) - y0 };
+}
+
 /** The most device pixels one layer unit covers anywhere in the rectangle: the resolution to draw it flat at. */
 export function magnification(h: Mat3, x: number, y: number, width: number, height: number): number {
   let most = 0;
