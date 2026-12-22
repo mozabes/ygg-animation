@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Button, Container, Details, Eyebrow, FeatureCard, Grid, Heading, Hero, Link, Prose, SimpleTable, Stack, TableOfContents, Text } from '@mozabes/ygg-ui';
+import { Button, Container, Details, FeatureCard, Grid, Heading, Hero, Link, Prose, SimpleTable, Stack, TableOfContents, Text } from '@mozabes/ygg-ui';
 import { parseYgga } from 'ygg-animation';
 import { Anim } from '../components/Anim';
 import { Code } from '../components/Code';
@@ -50,7 +50,6 @@ export function Agents() {
     <Container size="custom">
       <Hero
         className="hero"
-        eyebrow="For agents"
         title={<>Made to be <em>written</em> by agents.</>}
         lede={<>Lottie was designed to be exported by a motion designer's tool, not typed. <code>.ygga</code> is the opposite: a small, regular text format with errors that say what to fix, so an agent can write an animation, check it, and get it right in a couple of tries.</>}
         actions={
@@ -121,7 +120,6 @@ export function Reference() {
       />
       <Prose className="article">
         <Link href="/agents" className="back-link">← For agents</Link>
-        <Eyebrow>Reference</Eyebrow>
         <Heading level={1}>The .ygga format</Heading>
         <p className="lede">Generated from the spec the reader and writer use, so it is the real format. The same content, with examples, is in <Link href={`${import.meta.env.BASE_URL}llms-full.txt`}>llms-full.txt</Link>.</p>
         <Heading level={2} id="rules">Rules</Heading>

@@ -5,7 +5,6 @@ export function NotFound() {
     <Container size="custom">
       <Hero
         className="hero"
-        eyebrow="404"
         title="No such frame."
         lede="That page isn't here."
         actions={

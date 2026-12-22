@@ -1,5 +1,5 @@
 import { useParams } from 'react-router-dom';
-import { Card, Container, Eyebrow, Grid, Heading, Hero, Link, PrevNext, SidebarItem, Stack, Text } from '@mozabes/ygg-ui';
+import { Card, Container, Grid, Heading, Hero, Link, PrevNext, SidebarItem, Stack, Text } from '@mozabes/ygg-ui';
 import { Ruler } from '../components/Ruler';
 import { lessonGroups, lessons } from '../content/lessons';
 import { NotFound } from './NotFound';
@@ -9,7 +9,6 @@ export function LearnIndex() {
     <Container size="custom">
       <Hero
         className="hero"
-        eyebrow="Learn"
         title={<>Animation, from <em>nothing</em>.</>}
         lede="You don't need to know any motion design to use this. Each lesson explains one idea in plain words, then lets you play with a real, editable example: change the text, and it animates as you type."
       >
@@ -50,7 +49,7 @@ export function Lesson() {
         <Stack as="nav" gap="large" className="side" aria-label="Lessons">
           {lessonGroups.map((g) => (
             <Stack key={g} gap="3xSmall">
-              <Eyebrow marker={false} className="side-title">{g}</Eyebrow>
+              <Text size="small" weight="semibold" tone="muted" className="side-title">{g}</Text>
               {lessons.filter((l) => l.group === g).map((l) => (
                 <SidebarItem key={l.slug} href={`/learn/${l.slug}`} prefix={<Text as="span" mono size="xSmall" tone="faint">{number(l)}</Text>} label={l.title.replace(/ \(and.*\)/, '')} />
               ))}
@@ -60,7 +59,6 @@ export function Lesson() {
         <article>
           <Link href="/learn" className="back-link">← All lessons</Link>
           <Stack gap="large" className="lesson-head">
-            <Eyebrow>Lesson {number(lesson)} · {lesson.group}</Eyebrow>
             <Heading level={1} display size="4xLarge">{lesson.title}</Heading>
           </Stack>
           {lesson.body()}

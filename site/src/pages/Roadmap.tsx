@@ -51,7 +51,7 @@ function StatusList({ items, badge }: { items: string[][]; badge: 'live' | 'soon
 export function Roadmap() {
   return (
     <Container size="custom">
-      <Hero className="hero" eyebrow="Roadmap" title="What's here, what's next." lede="Where the project is, and where it is going." />
+      <Hero className="hero" title="What's here, what's next." lede="Where the project is, and where it is going." />
       <Ruler label="Now" />
       <StatusList items={NOW} badge="live" />
       <Ruler label="Next" from={12} />
