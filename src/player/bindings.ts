@@ -297,6 +297,8 @@ export class Bindings {
   private depth = 0;
   /** Bumped whenever the set of bindings changes, so caches built on it can tell. */
   version = ++versions;
+  /** The version at which each layer's own bindings last changed. */
+  private changed = new Map<LayerT, number>();
 
   constructor(
     /** Every layer in the animation, main composition and precomps. */
@@ -342,11 +344,16 @@ export class Bindings {
     return this.byLayer.has(layer);
   }
 
-  /** True if the layer has a driven property whose value depends on the frame. */
-  isDynamic(layer: LayerT): boolean {
+  /** True if the layer has a driven property (whose path starts with `within`) with a value that depends on the frame. */
+  isDynamic(layer: LayerT, within = ''): boolean {
     const slots = this.byLayer.get(layer);
-    if (slots) for (const s of slots) if (s.dynamic) return true;
+    if (slots) for (const s of slots) if (s.dynamic && s.path.startsWith(within)) return true;
     return false;
+  }
+
+  /** Like `version`, but bumped only when this layer's own properties are bound or let go (replaced text aside). */
+  versionOf(layer: LayerT): number {
+    return this.changed.get(layer) ?? 0;
   }
 
   /**
@@ -379,6 +386,7 @@ export class Bindings {
 
   private refresh(slot: Slot) {
     this.version = ++versions;
+    this.changed.set(slot.layer, this.version);
     slot.dynamic = slot.expression !== undefined || (slot.override !== undefined && (slot.override as any).dynamic === true);
     if (!slot.expression && !slot.override) {
       restore(slot);
@@ -543,9 +551,10 @@ export class Bindings {
   dispose() {
     for (const slots of this.byLayer.values()) for (const slot of slots) restore(slot);
     for (const p of this.textPatches) textOf(p.layer)!.documents = p.original;
+    this.version = ++versions;
+    for (const layer of this.byLayer.keys()) this.changed.set(layer, this.version);
     this.byLayer.clear();
     this.known.clear();
     this.textPatches = [];
-    this.version = ++versions;
   }
 }

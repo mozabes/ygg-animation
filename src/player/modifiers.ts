@@ -307,26 +307,51 @@ export function twist(paths: SubPath[], degrees: number, centre: Pt): SubPath[] 
   let radius = 0;
   for (const p of paths) for (const v of p.v) radius = Math.max(radius, distance(v, centre));
   if (!radius) return paths;
-  const turn = (q: Pt): Pt => {
-    const a = (degrees * Math.PI) / 180 * Math.max(0, 1 - distance(q, centre) / radius);
-    const x = q[0] - centre[0];
-    const y = q[1] - centre[1];
-    return [centre[0] + x * Math.cos(a) - y * Math.sin(a), centre[1] + x * Math.sin(a) + y * Math.cos(a)];
+  const turn = (qx: number, qy: number): Pt => {
+    const x = qx - centre[0];
+    const y = qy - centre[1];
+    // Not Math.hypot, which is several times slower.
+    const a = (degrees * Math.PI) / 180 * Math.max(0, 1 - Math.sqrt(x * x + y * y) / radius);
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    return [centre[0] + x * cos - y * sin, centre[1] + x * sin + y * cos];
   };
   return paths.map((p) => {
     const n = p.v.length;
     const count = p.closed ? n : n - 1;
     if (count <= 0) return p;
     const out = empty(p.closed);
+    const first = turn(p.v[0][0], p.v[0][1]);
+    push(out, first, first, first);
     for (let k = 0; k < count; k++) {
-      let rest: Seg = [p.v[k], p.o[k], p.i[(k + 1) % n], p.v[(k + 1) % n]];
-      for (let step = 0; step < TWIST_STEPS; step++) {
-        const [piece, after] = step === TWIST_STEPS - 1 ? [rest, rest] : split(rest, 1 / (TWIST_STEPS - step));
-        rest = after;
-        if (!out.v.length) push(out, turn(piece[0]), turn(piece[0]), turn(piece[0]));
-        out.o[out.o.length - 1] = turn(piece[1]);
-        push(out, turn(piece[3]), turn(piece[3]), turn(piece[2]));
+      const next = (k + 1) % n;
+      let [x0, y0] = p.v[k];
+      let [x1, y1] = p.o[k];
+      let [x2, y2] = p.i[next];
+      const [x3, y3] = p.v[next];
+      // The same as `split`, a step at a time, in plain numbers: this runs for every piece of every frame.
+      for (let step = 0; step < TWIST_STEPS - 1; step++) {
+        const t = 1 / (TWIST_STEPS - step);
+        const s = 1 - t;
+        let ax = x0 * s + x1 * t, ay = y0 * s + y1 * t;
+        const bx = x1 * s + x2 * t, by = y1 * s + y2 * t;
+        let cx = x2 * s + x3 * t, cy = y2 * s + y3 * t;
+        let dx = ax * s + bx * t, dy = ay * s + by * t;
+        let ex = bx * s + cx * t, ey = by * s + cy * t;
+        const mx = dx * s + ex * t, my = dy * s + ey * t;
+        // Handles that sit on their point go onto the chord, as in `linearized`.
+        if (floatEqual(x0, ax) && floatEqual(y0, ay)) [ax, ay] = [x0 * (1 - 1 / 3) + mx * (1 / 3), y0 * (1 - 1 / 3) + my * (1 / 3)];
+        if (floatEqual(dx, mx) && floatEqual(dy, my)) [dx, dy] = [x0 * (1 - 2 / 3) + mx * (2 / 3), y0 * (1 - 2 / 3) + my * (2 / 3)];
+        if (floatEqual(mx, ex) && floatEqual(my, ey)) [ex, ey] = [mx * (1 - 1 / 3) + x3 * (1 / 3), my * (1 - 1 / 3) + y3 * (1 / 3)];
+        if (floatEqual(cx, x3) && floatEqual(cy, y3)) [cx, cy] = [mx * (1 - 2 / 3) + x3 * (2 / 3), my * (1 - 2 / 3) + y3 * (2 / 3)];
+        out.o[out.o.length - 1] = turn(ax, ay);
+        const end = turn(mx, my);
+        push(out, end, end, turn(dx, dy));
+        [x0, y0, x1, y1, x2, y2] = [mx, my, ex, ey, cx, cy];
       }
+      out.o[out.o.length - 1] = turn(x1, y1);
+      const end = turn(x3, y3);
+      push(out, end, end, turn(x2, y2));
     }
     if (p.closed) {
       // The last point repeats the first: fold it into it.

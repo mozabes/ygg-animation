@@ -212,6 +212,7 @@ export function createPlayerFromAnimation(target: HTMLCanvasElement | HTMLElemen
     images: new Map(),
     pool: new SurfacePool(),
     cache: options.cache === false ? undefined : createLayerCache(options.cache ?? 'exact'),
+    kept: typeof Path2D === 'undefined' ? undefined : new WeakMap(),
   };
   const store = new ImageStore(anim, { images: { ...options.images }, imageBase: options.imageBase, imageLoader: options.imageLoader }, () => {
     if (destroyed) return;

@@ -49,7 +49,7 @@ import {
   type Camera, type Mat3, type Mat4,
 } from './space.js';
 import { drawWarped, keepPicture, keptBytes, type Kept } from './warp.js';
-import { analyzeLayer, holdsStill, transformMoves } from './analysis.js';
+import { analyzeLayer, holdsStill, shapesHoldStill, transformMoves } from './analysis.js';
 import type { LoadedImage } from './images.js';
 import type { Bindings } from './bindings.js';
 import { drawSystemText, systemTextBounds, textShapes, usesSystemFont } from './text.js';
@@ -186,6 +186,8 @@ export interface RenderEnv {
   bindings?: Bindings;
   /** Drawn-once layers; absent when caching is off. */
   cache?: LayerCache;
+  /** Shapes that hold still, built once; absent to build them for every frame. */
+  kept?: KeptShapes;
 }
 
 /**
@@ -588,8 +590,13 @@ interface Size {
   height: number;
 }
 
+/** The layers of a composition by their index, looked up once. */
+const indexes = new WeakMap<LayerT[], Map<number, LayerT>>();
+
 function makeComp(env: RenderEnv, base: Mat2D, layers: LayerT[], frame: number, { width, height }: Size): Comp {
-  return { layers, byIndex: new Map(layers.map((l) => [l.index, l])), base, frame, worlds: new Map(), bindings: env.bindings, width, height, models: new Map() };
+  let byIndex = indexes.get(layers);
+  if (!byIndex) indexes.set(layers, (byIndex = new Map(layers.map((l) => [l.index, l]))));
+  return { layers, byIndex, base, frame, worlds: new Map(), bindings: env.bindings, width, height, models: new Map() };
 }
 
 /** The size of the composition inside a precomp layer. */
@@ -761,7 +768,7 @@ function renderLayer(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, alph
   const filtered = hasFilters(layer);
   const op = compositeOp(layer.blendMode);
   if (env.cache && layer.cache && !hasMatte && !forced && !layer.threeD && drawCached(ctx, env, comp, layer, world, opacity, op)) return;
-  const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined;
+  const shapes = isShapeLike(layer) && !isSystemText(env, layer, frame) ? shapesAt(env, layer, frame) : undefined;
 
   // Partial opacity only needs the layer flattened first when two paints can overlap; a single
   // paint (a solid, an image, one fill) at that alpha looks the same drawn directly.
@@ -875,7 +882,7 @@ function renderPlane(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, h: M
   const version = env.bindings?.version ?? 0;
   const entry = keep ? env.cache!.planes.get(layer) : undefined;
   const usable = entry && entry.version === version && entry.picture.valid() ? entry : undefined;
-  const build = () => (isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined);
+  const build = () => (isShapeLike(layer) && !isSystemText(env, layer, frame) ? shapesAt(env, layer, frame) : undefined);
   let shapes = usable ? undefined : build();
   let bounds = usable ? usable.bounds : localBounds(env, comp, layer, frame, shapes);
   // A picture for this frame alone needs only what this frame shows, at whatever sharpness that asks for.
@@ -925,7 +932,7 @@ function renderPlane(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, h: M
 function flatten(env: RenderEnv, comp: Comp, layer: LayerT, world: Mat2D, frame: number, given: ShapeState | undefined, matted = true): Surface | null {
   const hasMasks = drawnMasks(layer).length > 0;
   const hasMatte = matted && layer.matteType !== MatteType.None;
-  const shapes = given ?? (isShapeLike(layer) && !isSystemText(env, layer, frame) ? buildShapes(shapeList(env, layer, frame), frame) : undefined);
+  const shapes = given ?? (isShapeLike(layer) && !isSystemText(env, layer, frame) ? shapesAt(env, layer, frame) : undefined);
   let box = layerBox(env, layer, world, frame, shapes);
   if (box && hasMasks) box = maskBox(env, layer, world, frame, box);
   // Filters spread pixels: the surface reaches past the layer (and past the frame's edge, so a blur there
@@ -1121,7 +1128,7 @@ function drawContent(ctx: Ctx2D, env: RenderEnv, comp: Comp, layer: LayerT, worl
         ctx.restore();
         break;
       }
-      drawShapes(ctx, shapes ?? buildShapes(shapeList(env, layer, frame), frame), world, frame, alpha);
+      drawShapes(ctx, shapes ?? shapesAt(env, layer, frame), world, frame, alpha);
       break;
     case LayerContent.SolidLayer: {
       const solid = solidOf(layer)!;
@@ -1470,7 +1477,7 @@ function matteBox(env: RenderEnv, comp: Comp, layer: LayerT, frame: number, box:
   if (!draws(source)) return null;
   if (source.threeD) return box;
   const world = layerWorld(comp, source);
-  const shapes = isShapeLike(source) && !isSystemText(env, source, frame) ? buildShapes(shapeList(env, source, frame), frame) : undefined;
+  const shapes = isShapeLike(source) && !isSystemText(env, source, frame) ? shapesAt(env, source, frame) : undefined;
   let sb = layerBox(env, source, world, frame, shapes);
   if (hasFilters(source)) {
     // Its filters spread its pixels past its own box.
@@ -1526,6 +1533,15 @@ interface Style {
   opacity: number;
   elements: Elem[];
   closed: boolean;
+  /** What drawing it once worked out, when it is the same in every frame. */
+  kept?: KeptStyle;
+}
+
+interface KeptStyle {
+  inverse?: Mat2D | null;
+  paint?: string | CanvasGradient;
+  /** One path for a fill, one for each element for a stroke. */
+  paths?: Path2D[];
 }
 
 interface Modifier {
@@ -1551,6 +1567,42 @@ interface Copy {
 type Item = ShapeT | Copy;
 
 const isCopy = (i: Item): i is Copy => (i as Copy).copy === true;
+
+interface KeptLayer {
+  from: ShapeT[];
+  bindings: Bindings | undefined;
+  version: number;
+  /** Whether nothing in the shapes moves; not looked at until the layer is drawn a second time. */
+  still?: boolean;
+  state?: ShapeState;
+}
+
+export type KeptShapes = WeakMap<LayerT, KeptLayer>;
+
+/**
+ * A layer's shapes at `frame`: the ones built before if nothing in them changes. The layer itself may move and
+ * fade. They are kept from the second time on, so a picture drawn once, or an override replaced in every frame,
+ * doesn't pay for it.
+ */
+function shapesAt(env: RenderEnv, layer: LayerT, frame: number): ShapeState {
+  const from = shapeList(env, layer, frame);
+  const { kept, bindings } = env;
+  if (!kept) return buildShapes(from, frame);
+  const version = bindings?.versionOf(layer) ?? 0;
+  const known = kept.get(layer);
+  if (!known || known.from !== from || known.bindings !== bindings || known.version !== version) {
+    kept.set(layer, { from, bindings, version });
+    return buildShapes(from, frame);
+  }
+  // Text that changes is laid out into a new list, so the same list is the same picture.
+  known.still ??= layer.contentType === LayerContent.TextLayer || shapesHoldStill(env, layer);
+  if (!known.still) return buildShapes(from, frame);
+  if (!known.state) {
+    known.state = buildShapes(from, frame);
+    for (const style of known.state.styles) style.kept = {};
+  }
+  return known.state;
+}
 
 /** Collect a shape layer's styles and their contours (modifiers applied) for one frame. */
 function buildShapes(shapes: ShapeT[], frame: number): ShapeState {
@@ -1618,19 +1670,31 @@ function walk(source: Item[], matrix: Mat2D, opacity: number, st: ShapeState) {
   for (const m of ownModifiers) m.closed = true;
 }
 
+const outlines = new WeakMap<object, { of: number[]; paths: ShapePaths }>();
+
+/** The outline made from the numbers `of`: the last one, if they are what they were (paths are not edited once built). */
+function outline(item: object, of: number[], make: () => SubPath): ShapePaths {
+  const last = outlines.get(item);
+  if (last && last.of.every((it, i) => it === of[i])) return last.paths;
+  const paths = [make()];
+  outlines.set(item, { of, paths });
+  return paths;
+}
+
 function geometry(s: ShapeT, frame: number): ShapePaths {
   switch (s.itemType) {
     case ShapeItem.RectShape: {
       const r = s.item as RectShapeT;
       const [px, py] = resolveVector(r.positionType, r.position, frame);
       const [w, h] = resolveVector(r.sizeType, r.size, frame);
-      return [rectPath(px, py, w, h, resolveScalar(r.roundnessType, r.roundness, frame, 0), r.direction)];
+      const round = resolveScalar(r.roundnessType, r.roundness, frame, 0);
+      return outline(r, [px, py, w, h, round], () => rectPath(px, py, w, h, round, r.direction));
     }
     case ShapeItem.EllipseShape: {
       const e = s.item as EllipseShapeT;
       const [px, py] = resolveVector(e.positionType, e.position, frame);
       const [w, h] = resolveVector(e.sizeType, e.size, frame);
-      return [ellipsePath(px, py, w, h, e.direction)];
+      return outline(e, [px, py, w, h], () => ellipsePath(px, py, w, h, e.direction));
     }
     case ShapeItem.PathShape: {
       const p = s.item as PathShapeT;
@@ -1640,20 +1704,14 @@ function geometry(s: ShapeT, frame: number): ShapePaths {
     case ShapeItem.PolystarShape: {
       const p = s.item as PolystarShapeT;
       const [px, py] = resolveVector(p.positionType, p.position, frame);
-      return [
-        polystarPath(
-          p.starType !== PolystarType.Polygon,
-          px,
-          py,
-          resolveScalar(p.pointsType, p.points, frame, 5),
-          resolveScalar(p.rotationType, p.rotation, frame, 0) * DEG,
-          resolveScalar(p.outerRadiusType, p.outerRadius, frame, 0),
-          resolveScalar(p.outerRoundnessType, p.outerRoundness, frame, 0) / 100,
-          resolveScalar(p.innerRadiusType, p.innerRadius, frame, 0),
-          resolveScalar(p.innerRoundnessType, p.innerRoundness, frame, 0) / 100,
-          p.direction,
-        ),
-      ];
+      const points = resolveScalar(p.pointsType, p.points, frame, 5);
+      const turn = resolveScalar(p.rotationType, p.rotation, frame, 0) * DEG;
+      const outer = resolveScalar(p.outerRadiusType, p.outerRadius, frame, 0);
+      const outerRound = resolveScalar(p.outerRoundnessType, p.outerRoundness, frame, 0) / 100;
+      const inner = resolveScalar(p.innerRadiusType, p.innerRadius, frame, 0);
+      const innerRound = resolveScalar(p.innerRoundnessType, p.innerRoundness, frame, 0) / 100;
+      return outline(p, [px, py, points, turn, outer, outerRound, inner, innerRound], () =>
+        polystarPath(p.starType !== PolystarType.Polygon, px, py, points, turn, outer, outerRound, inner, innerRound, p.direction));
     }
     default:
       return [];
@@ -1721,7 +1779,7 @@ function mergePaths(shapes: Elem[], item: MergePathsShapeT) {
 }
 
 /** The last result of each merge, with what it was made from. */
-const merges = new WeakMap<MergePathsShapeT, { from: string; paths: ShapePaths }>();
+const merges = new WeakMap<MergePathsShapeT, { from: number[]; paths: ShapePaths }>();
 
 /**
  * Combine, unless the inputs are what they were last time: a boolean costs the square of the edge
@@ -1729,13 +1787,16 @@ const merges = new WeakMap<MergePathsShapeT, { from: string; paths: ShapePaths }
  * so a merged group that only moves is combined once.
  */
 function combineOnce(item: MergePathsShapeT, operands: ShapePaths[]): ShapePaths {
-  let from = String(item.mode);
+  const from: number[] = [item.mode];
   for (const paths of operands) {
-    from += '|';
-    for (const p of paths) from += `${p.closed ? 'c' : 'o'}${p.v.join()};${p.i.join()};${p.o.join()}/`;
+    from.push(paths.length);
+    for (const p of paths) {
+      from.push(p.v.length, p.closed ? 1 : 0);
+      for (const list of [p.v, p.i, p.o]) for (const q of list) from.push(q[0], q[1]);
+    }
   }
   const last = merges.get(item);
-  if (last?.from === from) return last.paths;
+  if (last && last.from.length === from.length && last.from.every((it, i) => it === from[i])) return last.paths;
   const { mode } = item;
   const paths = combinePaths(operands, mode === MergeMode.Subtract ? 'subtract' : mode === MergeMode.Intersect ? 'intersect' : mode === MergeMode.Exclude ? 'exclude' : 'add');
   merges.set(item, { from, paths });
@@ -1846,68 +1907,83 @@ const rgb = (r: number, g: number, b: number) => `rgb(${Math.floor(r * 255)},${M
 const CAPS: Record<number, CanvasLineCap> = { [LineCap.Butt]: 'butt', [LineCap.Round]: 'round', [LineCap.Square]: 'square' };
 const JOINS: Record<number, CanvasLineJoin> = { [LineJoin.Miter]: 'miter', [LineJoin.Round]: 'round', [LineJoin.Bevel]: 'bevel' };
 
+/** The outlines of a style's elements, in its own space. */
+function traceElements(sink: Ctx2D | Path2D, elements: Elem[], inverse: Mat2D) {
+  for (const e of elements) {
+    const rel = Mat2D.mul(inverse, e.matrix);
+    tracePaths(sink, e.paths, rel.isIdentity() ? undefined : rel);
+  }
+}
+
+function fillStyleOf(ctx: Ctx2D, s: ShapeT, frame: number): string | CanvasGradient {
+  if (s.itemType === ShapeItem.GradientFillShape || s.itemType === ShapeItem.GradientStrokeShape) return gradient(ctx, s.item as GradientFillShapeT | GradientStrokeShapeT, frame);
+  const f = s.item as FillShapeT | StrokeShapeT;
+  const [r, g, b] = resolveColor(f.colorType, f.color, frame);
+  return rgb(r, g, b);
+}
+
 function drawStyle(ctx: Ctx2D, style: Style, world: Mat2D, frame: number, alpha: number) {
-  if (!style.elements.length) return;
-  const inv = style.matrix.invert();
+  const { elements, kept, shape: s } = style;
+  if (!elements.length) return;
+  const inv = kept?.inverse ?? style.matrix.invert();
   if (!inv) return;
-  const s = style.shape;
+  if (kept) kept.inverse = inv;
+  const item = s.item as FillShapeT | GradientFillShapeT | StrokeShapeT | GradientStrokeShapeT;
+  const opacity = alphaOf(alpha * style.opacity * (resolveScalar(item.opacityType, item.opacity, frame, 100) / 100));
+  const paint = () => {
+    if (!kept) return fillStyleOf(ctx, s, frame);
+    return (kept.paint ??= fillStyleOf(ctx, s, frame));
+  };
+  if (s.itemType === ShapeItem.FillShape || s.itemType === ShapeItem.GradientFillShape) {
+    const rule = (item as FillShapeT | GradientFillShapeT).rule === FillRule.EvenOdd ? 'evenodd' : 'nonzero';
+    // No save and restore, which cost more than a small fill: whatever draws next sets its own transform and paint.
+    setWorld(ctx, Mat2D.mul(world, style.matrix));
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = paint();
+    if (kept) {
+      if (!kept.paths) {
+        const path = new Path2D();
+        traceElements(path, elements, inv);
+        kept.paths = [path];
+      }
+      ctx.fill(kept.paths[0], rule);
+    } else {
+      ctx.beginPath();
+      traceElements(ctx, elements, inv);
+      ctx.fill(rule);
+    }
+    ctx.globalAlpha = 1;
+    return;
+  }
+  const st = item as StrokeShapeT | GradientStrokeShapeT;
+  const width = resolveScalar(st.widthType, st.width, frame, 1);
+  if (width <= 0) return;
   ctx.save();
   setWorld(ctx, Mat2D.mul(world, style.matrix));
-  const trace = () => {
-    for (const e of style.elements) {
-      const rel = Mat2D.mul(inv, e.matrix);
-      tracePaths(ctx, e.paths, rel.isIdentity() ? undefined : rel);
-    }
-  };
-  switch (s.itemType) {
-    case ShapeItem.FillShape: {
-      const f = s.item as FillShapeT;
-      const [r, g, b] = resolveColor(f.colorType, f.color, frame);
-      ctx.globalAlpha = alphaOf(alpha * style.opacity * (resolveScalar(f.opacityType, f.opacity, frame, 100) / 100));
-      ctx.fillStyle = rgb(r, g, b);
+  ctx.globalAlpha = opacity;
+  ctx.strokeStyle = paint();
+  ctx.lineWidth = width;
+  ctx.lineCap = CAPS[st.lineCap] ?? 'round';
+  ctx.lineJoin = JOINS[st.lineJoin] ?? 'round';
+  if (st.lineJoin === LineJoin.Miter && st.miterLimit > 0) ctx.miterLimit = st.miterLimit;
+  const dash = dashPattern(st.dashes, frame);
+  if (dash) {
+    ctx.setLineDash(dash.array);
+    ctx.lineDashOffset = dash.offset;
+  }
+  // Each shape is stroked separately, so overlapping strokes build up like the reference.
+  if (kept) {
+    kept.paths ??= elements.map((e) => {
+      const path = new Path2D();
+      traceElements(path, [e], inv);
+      return path;
+    });
+    for (const path of kept.paths) ctx.stroke(path);
+  } else {
+    for (const e of elements) {
       ctx.beginPath();
-      trace();
-      ctx.fill(f.rule === FillRule.EvenOdd ? 'evenodd' : 'nonzero');
-      break;
-    }
-    case ShapeItem.GradientFillShape: {
-      const f = s.item as GradientFillShapeT;
-      ctx.globalAlpha = alphaOf(alpha * style.opacity * (resolveScalar(f.opacityType, f.opacity, frame, 100) / 100));
-      ctx.fillStyle = gradient(ctx, f, frame);
-      ctx.beginPath();
-      trace();
-      ctx.fill(f.rule === FillRule.EvenOdd ? 'evenodd' : 'nonzero');
-      break;
-    }
-    case ShapeItem.StrokeShape:
-    case ShapeItem.GradientStrokeShape: {
-      const st = s.item as StrokeShapeT | GradientStrokeShapeT;
-      const width = resolveScalar(st.widthType, st.width, frame, 1);
-      if (width <= 0) break;
-      ctx.globalAlpha = alphaOf(alpha * style.opacity * (resolveScalar(st.opacityType, st.opacity, frame, 100) / 100));
-      if (s.itemType === ShapeItem.StrokeShape) {
-        const [r, g, b] = resolveColor((st as StrokeShapeT).colorType, (st as StrokeShapeT).color, frame);
-        ctx.strokeStyle = rgb(r, g, b);
-      } else {
-        ctx.strokeStyle = gradient(ctx, st as GradientStrokeShapeT, frame);
-      }
-      ctx.lineWidth = width;
-      ctx.lineCap = CAPS[st.lineCap] ?? 'round';
-      ctx.lineJoin = JOINS[st.lineJoin] ?? 'round';
-      if (st.lineJoin === LineJoin.Miter && st.miterLimit > 0) ctx.miterLimit = st.miterLimit;
-      const dash = dashPattern(st.dashes, frame);
-      // Each shape is stroked separately, so overlapping strokes build up like the reference.
-      for (const e of style.elements) {
-        ctx.beginPath();
-        const rel = Mat2D.mul(inv, e.matrix);
-        tracePaths(ctx, e.paths, rel.isIdentity() ? undefined : rel);
-        if (dash) {
-          ctx.setLineDash(dash.array);
-          ctx.lineDashOffset = dash.offset;
-        }
-        ctx.stroke();
-      }
-      break;
+      traceElements(ctx, [e], inv);
+      ctx.stroke();
     }
   }
   ctx.restore();

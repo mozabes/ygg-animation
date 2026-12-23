@@ -6,9 +6,9 @@
  * inside. Its transform and opacity are not part of that: they are applied when the layer is drawn,
  * so a static layer can move and fade and still be drawn from one picture.
  *
- * The player uses this only to check that a layer marked `cache` by `ygga optimize` really is static
- * under the current overrides; it never decides by cost what to cache. The cost model lives in the
- * tool (`src/ygga/optimize.ts`).
+ * The player uses this to check that a layer marked `cache` by `ygga optimize` really is static under
+ * the current overrides, and to build shapes that hold still only once. It never decides by cost which
+ * pictures to cache. The cost model lives in the tool (`src/ygga/optimize.ts`).
  */
 import type { AnimationT, LayerT, PrecompT } from '../schema/ygg-animation.js';
 import { precompOf, shapesOf, textOf } from '../layers.js';
@@ -126,4 +126,9 @@ export function holdsStill(env: AnalysisEnv, layer: LayerT): boolean {
 /** Does a layer's transform (opacity included) change from frame to frame? */
 export function transformMoves(env: AnalysisEnv, layer: LayerT): boolean {
   return containsAnimation(layer.transform) || !!env.bindings?.isDynamic(layer);
+}
+
+/** Are a shape layer's shapes the same in every frame? Its transform, masks and filters may change. */
+export function shapesHoldStill(env: AnalysisEnv, layer: LayerT): boolean {
+  return !env.bindings?.isDynamic(layer, 'shapes/') && !containsAnimation(shapesOf(layer));
 }

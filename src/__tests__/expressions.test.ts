@@ -4,7 +4,7 @@ import { Bindings } from '../player/bindings.js';
 import { installExpressions } from '../player/expressions.js';
 import { deserialize } from '../player/player.js';
 import { bakeExpressions } from '../player/bake.js';
-import { resolveScalar, resolveVector } from '../player/properties.js';
+import { resolvePath, resolveScalar, resolveVector } from '../player/properties.js';
 import type { AnimationT, LayerT } from '../schema/ygg-animation.js';
 
 const kf = (t: number, s: number[], e?: number[]) => ({ t, s, ...(e ? { e } : {}), i: { x: [1], y: [1] }, o: { x: [0], y: [0] } });
@@ -201,6 +201,17 @@ describe('baking', () => {
       const scale = (a: AnimationT) => resolveVector(a.layers[0].transform!.scaleType, a.layers[0].transform!.scale, 3);
       expect(scale(baked), result).toEqual(scale(live));
     }
+  });
+  it("bakes a mask that takes another mask's path", () => {
+    const mask = (nm: string, x: number, more: object = {}) => ({ nm, mode: 'a', inv: false, o: { a: 0, k: 100 }, x: { a: 0, k: 0 }, pt: { a: 0, k: { c: true, v: [[x, 0], [x + 10, 0], [x, 10]], i: [[0, 0], [0, 0], [0, 0]], o: [[0, 0], [0, 0], [0, 0]] }, ...more } });
+    const json = { v: '5.7.0', w: 100, h: 100, fr: 30, ip: 0, op: 5, layers: [
+      layer('Source', 1, {}, { op: 5, hasMask: true, masksProperties: [mask('M', 40)] }),
+      layer('Follower', 2, {}, { op: 5, hasMask: true, masksProperties: [mask('M', 0, { x: "var $bm_rt;\n$bm_rt = thisComp.layer('Source').mask('M').maskPath;" })] }),
+    ] } as unknown as LottieAnimation;
+    const anim = convertLottie(json);
+    expect(bakeExpressions(anim)).toBe(1);
+    const [source, follower] = ['Source', 'Follower'].map((n) => anim.layers.find((l) => l.name === n)!.masks[0]);
+    expect(resolvePath(follower.pathType, follower.path, 3)).toEqual(resolvePath(source.pathType, source.path, 3));
   });
   it('leaves the keyframes of a failing expression alone, and does not count it', () => {
     for (const source of ['$bm_rt = nope.x;', '$bm_rt = ((;']) {

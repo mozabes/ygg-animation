@@ -16,7 +16,7 @@ import {
   VectorKeyframeT,
 } from '../schema/ygg-animation.js';
 import { ColorValue, PathValue, ScalarValue, VectorValue } from '../schema/ygg-animation.js';
-import { Bindings, componentsOf, kindOf, locate } from './bindings.js';
+import { Bindings, componentsOf, kindOf, locate, type PropKind } from './bindings.js';
 import { installExpressions, type ExpressionOptions } from './expressions.js';
 import type { SubPath } from './geometry.js';
 import { finalizeAnimation, quantizePaths } from '../format.js';
@@ -67,6 +67,16 @@ function simplify(times: number[], comps: number[][], eps: number): number[] {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * What the player would take from an expression's result, as plain data. The result can be the expression runtime's
+ * own object, which leads to the whole composition. Where a path expression gave no path, the property keeps its own.
+ */
+function taken(kind: PropKind, v: unknown, own: unknown): unknown {
+  if (kind !== 'path') return componentsOf(kind, v);
+  const p = (Array.isArray((v as SubPath | null)?.v) ? v : own) as SubPath | null;
+  return p && { v: p.v, i: p.i, o: p.o, closed: p.closed };
+}
+
 /** The sample times: every `step` frames from in to out, always ending on the last frame. */
 function frames(layer: LayerT, step: number): number[] {
   const out: number[] = [];
@@ -101,15 +111,16 @@ export function bakeExpressions(anim: AnimationT, options: BakeOptions = {}): nu
       const target = locate(layer, path);
       if (!target) continue;
       const times = frames(layer, step);
-      const values = times.map((f) => bindings.read(layer, path, f));
-      const own = times.map((f) => bindings.readBase(layer, path, f));
+      const kind = kindOf(target.key, target.owner);
+      const base = times.map((f) => bindings.readBase(layer, path, f));
+      const own = base.map((v) => taken(kind, v, v));
+      const values = times.map((f, i) => taken(kind, bindings.read(layer, path, f), base[i]));
       // It changed nothing (or failed): the keyframes it has are better than samples of them.
       if (same(values, own)) {
         if (!failed.has(`${all.indexOf(layer)} ${path}`)) kept++;
         continue;
       }
-      // Where a path expression gave no path, the player keeps the property's own.
-      sampled.push({ target, times, values: kindOf(target.key, target.owner) === 'path' ? values.map((v, i) => (Array.isArray((v as SubPath | null)?.v) ? v : own[i])) : values });
+      sampled.push({ target, times, values });
     }
   }
   bindings.dispose(); // restores the original properties

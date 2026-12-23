@@ -87,7 +87,9 @@ string, never a hash, and sets it before loading).
 - `src/player/text.ts`: text layers (layout, animators). `bindings.ts`: property slots, overrides.
   `expressions.ts`: AE expression runtime. `bake.ts`: expressions to keyframes.
   `analysis.ts`: static-layer analysis; `render.ts` `drawCached` uses it to check a `cache` mark still holds.
-  The player caches only layers marked by `ygga --optimize` (`src/ygga/optimize.ts`, which holds the cost model).
+  `render.ts` `shapesAt` keeps the built shapes (outlines, `Path2D`s, paints) of a layer whose shapes hold still, from
+  its second draw on, until that layer's own bindings change (`Bindings.versionOf`). That is geometry, not pictures.
+  The player caches pictures only of layers marked by `ygga --optimize` (`src/ygga/optimize.ts`, which holds the cost model).
   `images.ts`: image assets (embedded, external, replaced at run time, shrunk copies).
 - `src/player/filters.ts`: layer filters (Gaussian blur, drop shadow), applied by `flatten` in render.ts after masks and
   before the matte. Reference is lottie-web's svg renderer (the harness widens its filter region, whose default cuts
