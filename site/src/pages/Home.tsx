@@ -33,6 +33,16 @@ player.onComplete = () => console.log('done');`,
 <YggAnimation src="/anim.yggab" autoplay loop label="A bouncing ball"
   overrides={{ ball: { 'transform.opacity': opacity } }} />   {/* a slider, live */}`,
   },
+  Rattle: {
+    lang: 'ts' as const,
+    code: `import { createPlayer, isSupported } from 'ygg-animation-rattle';
+
+// the same API, drawn with WebGPU from wasm; createPlayer returns a promise
+if (await isSupported()) {
+  const player = await createPlayer(canvas, bytes, { loop: true });
+  player.seek(45);
+}`,
+  },
   'From text': {
     lang: 'ts' as const,
     code: `import { parseYgga, createPlayerFromAnimation } from 'ygg-animation';
@@ -120,7 +130,7 @@ export function Home() {
               Write it, check it, build it, play it. Reach into a running animation from code with property overrides: wire a slider to a layer's rotation in one line.
             </Text>
             <Text size="large" tone="muted" className="measure">
-              Plays today in plain JavaScript, React, Vue, Svelte and Solid, and as a <code>&lt;ygg-animation&gt;</code> tag for Astro and plain HTML. The <code>ygga</code> command line checks, builds and converts. A Rust runtime reads the same files and draws them on the CPU and on the GPU.
+              Plays today in plain JavaScript, React, Vue, Svelte and Solid, and as a <code>&lt;ygg-animation&gt;</code> tag for Astro and plain HTML. The <code>ygga</code> command line checks, builds and converts. A Rust runtime reads the same files and draws them on the CPU and on the GPU, and a Rattle runtime plays them in the browser with WebGPU.
             </Text>
             <Link href="/learn/overrides">Try the sliders live →</Link>
           </Stack>
@@ -166,6 +176,7 @@ export function Home() {
         <Ruler label="Where it goes next" from={60} />
         <Grid minColumnWidth="17rem" gap="large">
           <FeatureCard title="Rust">A Rust runtime reads <code>.yggab</code>, evaluates any frame and draws it on the CPU or on the GPU with wgpu, checked against the same golden frames as the player. An experimental WebAssembly build draws in the browser with WebGPU. <Link href="https://github.com/mozabes/ygg-animation-rs">Source on GitHub</Link>.</FeatureCard>
+          <FeatureCard title="Rattle">A second player for the web, written in Rattle, Anthropic's verified language, and compiled to WebAssembly. It plays everything in the format, draws with WebGPU, and is faster than the JavaScript player on most heavy scenes. The code that reads a file's bytes is proved never to read outside the file. <Link href="https://github.com/mozabes/ygg-animation-rattle">Source on GitHub</Link>.</FeatureCard>
           <FeatureCard title="Swift and Kotlin">Native runtimes for iOS and Android, reading the same <code>.yggab</code> files.</FeatureCard>
           <FeatureCard title="More ways in">An After Effects exporter, and helping agents design animations well, not only write valid ones.</FeatureCard>
         </Grid>

@@ -14,6 +14,7 @@ const NOW = [
   ['JavaScript and React', 'createPlayer on any canvas, and React bindings: PlayerProvider, YggCanvas, controls.'],
   ['Vue, Svelte and Solid', 'A Vue 3 component, a Svelte action and a Solid 2 component, behaving the same way as the element.'],
   ['Custom element', 'One <ygg-animation> tag for Astro, plain HTML and any other framework.'],
+  ['Rattle runtime', 'A second player for the web, written in Rattle, compiled to WebAssembly and drawn with WebGPU. It has the same API and plays everything in the format: text, expressions, slots, 3D and sound. Faster than the Canvas 2D player on most heavy scenes; it needs WebGPU and about 0.8 MB of gzipped wasm, so the Canvas 2D player is still the one for small icons. The code that reads a file\'s bytes is proved never to read outside the file. Tried in Chromium. The code is at github.com/mozabes/ygg-animation-rattle.'],
   ['Command line', 'ygga checks, previews, builds and converts. Lottie files come in through the same command.'],
   ['Shaping and text layout', 'Zig zag, offset path, pucker & bloat, twist, merge paths, mask feather, box text and text on a path. Twist, merge paths and mask feather are not yet verified.'],
   ['Skill for agents', 'Ships in the package: how to write a .ygga, check it, look at a picture of it, and build it.'],
