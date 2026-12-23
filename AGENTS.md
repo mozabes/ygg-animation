@@ -35,7 +35,7 @@ string, never a hash, and sets it before loading).
   The Rust reader is generated from the same file: after a schema change run `scripts/generate.sh` in
   `../ygg-animation-rs` and `cargo test --release` there.
   Exception, on purpose (2026-12-09): `samples/real/` adrock, bacon, banner, bm_ronda and bodymovin `.yggab` are
-  older conversions. Converting them again keeps their merge paths, so they need `Feature.Shaping`: the Rust runtime
+  older conversions. Converting them again keeps their merge paths, so they need `Feature.Shaping`: older readers
   would refuse them and the bench numbers would move. Leave those five until that is a decision. (None of them uses
   mask expressions, which need the mask names newer conversions carry.)
 - **Portable names.** The format and concept names stay 1:1 with the Rust port, `ygg-animation-rs` (see

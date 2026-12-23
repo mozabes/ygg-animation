@@ -94,8 +94,8 @@ Blur's sigma is 0.3 x `blurriness`. A shadow's `direction` is degrees clockwise 
 glow: a blurred copy of a shape under the sharp one, often with a `screen` blend mode.
 
 `twist`, `mergePaths` and mask `feather` have not been checked against After Effects: preview them.
-The Rust runtime draws filters. It refuses files that use any of the modifiers from `zigZag` down, mask feather,
-box text or text on a path, and plain text layers draw nothing there.
+The Rust runtime draws all of these, and text whose characters are outlines in the file. It has no system fonts and
+runs no expressions: bake those first.
 
 ## Slots
 

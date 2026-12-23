@@ -454,9 +454,6 @@ export const lessons: Lesson[] = [
             <tr><td><code>twist</code></td><td>turns by <code>angle</code> at <code>center</code>, less further out</td><td>no: lottie-web has none, and it is not checked against After Effects</td></tr>
           </tbody>
         </SimpleTable>
-        <Callout kind="trap" title="Not in the Rust runtime yet">
-          <p>The Rust runtime refuses files that use these, merge paths, mask feather, box text or text on a path, and says why, instead of drawing them wrong.</p>
-        </Callout>
         <Callout kind="agent">
           <p><code>{'{ "type": "zigZag", "size", "ridges", "point" }'}</code>, <code>{'{ "type": "offsetPath", "amount", "join", "miterLimit" }'}</code>, <code>{'{ "type": "puckerBloat", "amount" }'}</code>, <code>{'{ "type": "twist", "angle", "center" }'}</code>. Each acts on the shapes above it.</p>
         </Callout>

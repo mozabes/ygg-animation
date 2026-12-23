@@ -139,8 +139,7 @@ const bytes = convertLottieToYgganim(json, { onUnsupported: (f) => console.warn(
 
 \* Not checked against After Effects, and lottie-web does not draw them, so there is no reference. Feather blurs
 the edge with one radius (x and y are averaged) and needs canvas `filter` (older Safari draws a hard edge). Merge
-paths turns curves into fine polygons. The Rust runtime refuses files that use any of zig zag, offset path, pucker &
-bloat, twist, merge paths, feather, box text or text on a path.
+paths turns curves into fine polygons. The Rust runtime draws all of these too.
 
 Fills and strokes follow Lottie's stacking rules: a style applies to every shape above it in
 its group (and nested groups), styles draw bottom-up, and a stroke keeps its group's scale
